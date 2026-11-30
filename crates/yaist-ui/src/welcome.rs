@@ -105,7 +105,8 @@ pub fn mode(d: &Distro) -> (&'static str, &'static str) {
 /// What a starting point does when chosen.
 #[derive(Clone, Copy, Debug)]
 pub enum Start {
-    /// Run (reads) or propose (changes) an action; a form opens if it needs input.
+    /// Go to the action's module, then run (reads) or propose (changes) the
+    /// action there; a form opens if it needs input.
     Action(&'static str),
     /// Open a module's panel.
     Module(&'static str),
@@ -118,28 +119,10 @@ pub struct StartItem {
     pub start: Start,
 }
 
+/// Where to start. Updates aren't among them: the updates banner above
+/// already offers them as soon as there are any.
 pub fn start_items(d: &Distro) -> Vec<StartItem> {
-    let update = if d.transactional {
-        StartItem {
-            title: "Install updates",
-            text: "Updates go into a new snapshot; reboot to use them, or roll back.",
-            start: Start::Action("packages.update_system"),
-        }
-    } else if d.rolling {
-        StartItem {
-            title: "Update Tumbleweed",
-            text: "Bring the system up to the latest snapshot with zypper dup.",
-            start: Start::Action("packages.update_system"),
-        }
-    } else {
-        StartItem {
-            title: "Install updates",
-            text: "Get the latest maintenance and security updates.",
-            start: Start::Action("packages.update_system"),
-        }
-    };
     let mut items = vec![
-        update,
         codecs(d),
         StartItem {
             title: "Find software",
@@ -148,8 +131,13 @@ pub fn start_items(d: &Distro) -> Vec<StartItem> {
         },
         StartItem {
             title: "Gaming & media",
-            text: "Steam, graphics drivers and controllers, set up for this system.",
+            text: "The graphics driver (NVIDIA too), Steam and controllers, set up for this system.",
             start: Start::Module("media"),
+        },
+        StartItem {
+            title: "Set up a printer",
+            text: "Find printers on the network and on USB, and add them.",
+            start: Start::Action("printers.find"),
         },
         StartItem {
             title: "Take a snapshot",
@@ -163,6 +151,17 @@ pub fn start_items(d: &Distro) -> Vec<StartItem> {
         StartItem { title: "Community software", text: "Add repositories from the Open Build Service.", start: Start::Module("repos") }
     });
     items
+}
+
+impl Start {
+    /// The module to show: the action's own (action ids are
+    /// `<module>.<action>`).
+    pub fn module(self) -> &'static str {
+        match self {
+            Start::Module(m) => m,
+            Start::Action(a) => a.split_once('.').map_or(a, |(m, _)| m),
+        }
+    }
 }
 
 /// Usually the first thing people want: videos and music that play. Packman
@@ -297,10 +296,27 @@ mod tests {
     #[test]
     fn codecs_are_a_starting_point() {
         let leap = Distro { id: "opensuse-leap".into(), ..Default::default() };
-        assert!(matches!(start_items(&leap)[1].start, Start::Action("media.packman_codecs")));
+        assert!(matches!(start_items(&leap)[0].start, Start::Action("media.packman_codecs")));
         let immutable = Distro { transactional: true, ..leap };
-        assert!(matches!(start_items(&immutable)[1].start, Start::Module("media")));
+        assert!(matches!(start_items(&immutable)[0].start, Start::Module("media")));
         assert!(help().url.starts_with("https://forums.opensuse.org"));
+    }
+
+    #[test]
+    fn starting_points_open_their_module() {
+        let reg = yaist_modules::registry();
+        let leap = Distro { id: "opensuse-leap".into(), ..Default::default() };
+        let tw = Distro { id: "opensuse-tumbleweed".into(), rolling: true, transactional: true, ..Default::default() };
+        for item in start_items(&leap).into_iter().chain(start_items(&tw)) {
+            assert!(reg.modules.iter().any(|m| m.id == item.start.module()), "{}", item.title);
+            if let Start::Action(id) = item.start {
+                assert!(reg.get(id).is_some(), "{id}");
+            }
+        }
+        assert_eq!(Start::Action("packages.search").module(), "packages");
+        // The updates banner offers updates; no card repeats it.
+        assert!(start_items(&leap).iter().all(|i| !matches!(i.start, Start::Action("packages.update_system"))));
+        assert_eq!(start_items(&leap).len(), 6);
     }
 
     #[test]

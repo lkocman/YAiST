@@ -326,10 +326,12 @@ fn migrate_sle(email: &str, regcode_file: &str, disable: &[String]) -> R {
 
 /// Full multimedia codecs from Packman, via opi (adds Packman and switches the
 /// multimedia packages to its builds). Third-party; not for immutable systems.
+/// That replaces many packages, so a snapshot comes first to roll back to.
 fn codecs_packman() -> R {
     if transactional() {
         return Err("Packman codecs are not supported on immutable systems; use Flatpak apps, which bring their own codecs".into());
     }
+    snapshot_before(false, "before Packman codecs", false)?;
     zypper(&["install", "opi"])?;
     exec("/usr/bin/opi", &["-n", "codecs"])
 }
@@ -349,7 +351,7 @@ fn snapshot_before(tx: bool, description: &str, continuing: bool) -> R {
     }
     if continuing {
         if let Some(n) = snapshot_named(description) {
-            println!("==> snapshot {n} taken before the upgrade");
+            println!("==> snapshot {n} taken before the change");
         }
         return Ok(());
     }
@@ -368,7 +370,7 @@ fn snapshot_before(tx: bool, description: &str, continuing: bool) -> R {
         return Err(format!("taking a snapshot failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     // yaist_ui::snapshot_before reads this line.
-    println!("==> snapshot {number} taken before the upgrade");
+    println!("==> snapshot {number} taken before the change");
     Ok(())
 }
 

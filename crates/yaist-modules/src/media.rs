@@ -50,7 +50,7 @@ const OPENH264: ActionSpec = ActionSpec {
 const PACKMAN: ActionSpec = ActionSpec {
     id: "media.packman_codecs",
     title: "Full codecs (Packman)",
-    description: "Install full multimedia codecs from Packman, a third-party repository, with opi: switches ffmpeg, GStreamer and VLC codecs to Packman's builds. Not for immutable systems; Flatpak apps bring their own codecs instead.",
+    description: "Install full multimedia codecs from Packman, a third-party repository, with opi: switches ffmpeg, GStreamer and VLC codecs to Packman's builds. Takes a snapshot first, to roll back to. Not for immutable systems; Flatpak apps bring their own codecs instead.",
     risk: Risk::Dangerous,
     params: &[],
 };
@@ -69,8 +69,8 @@ pub fn register(reg: &mut Registry) {
     reg.action(GAMING, |ctx, _| async move { set_up(&ctx, &["graphics", "steam", "controllers", "selinux"]).await });
     reg.action(OPENH264, |ctx, _| async move { set_up(&ctx, &["openh264"]).await });
     reg.action(PACKMAN, |ctx, _| async move {
-        helper::run(&ctx, &["codecs-packman"]).await?;
-        Ok(Output::Done("Installed full codecs from Packman".into()))
+        let out = helper::run(&ctx, &["codecs-packman"]).await?;
+        Ok(Output::Done(packman_done(&out)))
     });
 
     reg.shell(STATUS.id, |_, _| {
@@ -79,7 +79,26 @@ pub fn register(reg: &mut Registry) {
     reg.shell(SET_UP.id, |a, d| shell(&[a.str("item")], d));
     reg.shell(GAMING.id, |_, d| shell(&["graphics", "steam", "controllers", "selinux"], d));
     reg.shell(OPENH264.id, |_, d| shell(&["openh264"], d));
-    reg.shell(PACKMAN.id, |_, _| vec!["sudo zypper install opi".into(), "opi codecs".into()]);
+    reg.shell(PACKMAN.id, |_, _| {
+        vec![
+            "sudo snapper create --description 'before Packman codecs' --userdata important=yes".into(),
+            "sudo zypper install opi".into(),
+            "opi codecs".into(),
+        ]
+    });
+}
+
+/// What to say after switching to Packman: how to go back, in words people
+/// remember and the assistant understands (it finds the snapshot by its
+/// description); the number is for the Roll back button and /commands.
+fn packman_done(helper_output: &str) -> String {
+    let snapshot = helper_output.lines().find_map(|l| l.strip_prefix("==> snapshot ")?.strip_suffix(" taken before the change")?.parse::<u32>().ok());
+    match snapshot {
+        Some(n) => format!(
+            "Installed full codecs from Packman. Not happy with the third-party packages? Say \"undo Packman\" to go back to the snapshot taken before (number {n})."
+        ),
+        None => "Installed full codecs from Packman".into(),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -357,4 +376,16 @@ fn shell(items: &[&str], d: &Distro) -> Vec<String> {
         cmds.insert(0, cmd);
     }
     cmds
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn packman_tells_how_to_go_back() {
+        let out = "==> /usr/bin/snapper -c root create …\n==> snapshot 57 taken before the change\n==> /usr/bin/opi -n codecs\n";
+        let done = super::packman_done(out);
+        assert!(done.contains("\"undo Packman\"") && done.contains("57"), "{done}");
+        // No snapper configuration: no snapshot, no tip.
+        assert_eq!(super::packman_done("==> /usr/bin/opi -n codecs\n"), "Installed full codecs from Packman");
+    }
 }

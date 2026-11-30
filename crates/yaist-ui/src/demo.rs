@@ -105,7 +105,7 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                 &[("target", "leap:16.1")],
                 &["/usr/bin/pkexec /usr/libexec/yaist/yaist-helper migrate leap:16.1 google-chrome"],
                 &[
-                    "==> snapshot 42 taken before the upgrade",
+                    "==> snapshot 42 taken before the change",
                     "==> /usr/bin/zypper --releasever 16.1 refresh",
                     "==> /usr/bin/zypper --releasever 16.1 dup --download-in-advance",
                     "Retrieving: 1843 packages, 2.1 GiB",
@@ -156,7 +156,7 @@ fn sample_updates(dup: bool) -> yaist_modules::UpdatePreview {
 }
 
 const UPGRADE_LOG: &[&str] = &[
-    "==> snapshot 42 taken before the upgrade",
+    "==> snapshot 42 taken before the change",
     "==> disabling repositories that may not work on Leap 16.1: google-chrome-beta",
     "==> /usr/bin/zypper --releasever 16.1 refresh",
     "==> /usr/bin/zypper --releasever 16.1 dup --download-in-advance",

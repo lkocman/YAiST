@@ -1214,12 +1214,11 @@ impl App {
     }
 
     fn start(&mut self, start: Start, v: &View) {
+        if let Some(i) = v.modules.iter().position(|m| m.spec.id == start.module()) {
+            self.acts.push(Act::Select(i));
+        }
         match start {
-            Start::Module(id) => {
-                if let Some(i) = v.modules.iter().position(|m| m.spec.id == id) {
-                    self.acts.push(Act::Select(i));
-                }
-            }
+            Start::Module(_) => {}
             Start::Action(id) => {
                 let Some(spec) = self.session.registry.get(id).copied() else { return };
                 if spec.params.iter().any(|p| p.required) {
@@ -1540,11 +1539,11 @@ impl App {
                 }
                 PlanStatus::Done(m) => {
                     status_line(ui, "done", t.good, m, t.ink);
-                    // Second thoughts after an upgrade: back to how it was.
+                    // Second thoughts after an upgrade or Packman: back to how it was.
                     if let Some(n) = yaist_ui::snapshot_before(p) {
                         ui.add_space(6.0);
                         if widgets::badge_button(ui, &format!("Roll back to snapshot {n}"), None)
-                            .on_hover_text("Proposes booting the snapshot taken before the upgrade; you confirm it first")
+                            .on_hover_text("Proposes booting the snapshot taken before the change; you confirm it first")
                             .clicked()
                         {
                             self.acts.push(rollback(n));
@@ -1604,7 +1603,7 @@ impl App {
                         }
                         if let Some(n) = yaist_ui::snapshot_before(p).filter(|_| verdict != Some("unchanged")) {
                             if widgets::button(ui, &format!("Roll back to snapshot {n}"), Kind::Secondary, 0.0)
-                                .on_hover_text("Proposes booting the snapshot taken before the upgrade; you confirm it first")
+                                .on_hover_text("Proposes booting the snapshot taken before the change; you confirm it first")
                                 .clicked()
                             {
                                 self.acts.push(rollback(n));
@@ -1805,7 +1804,9 @@ impl App {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if widgets::button(ui, "Review", Kind::Primary, 120.0).clicked() {
+                // Reads don't need reviewing: the button says what happens.
+                let go = if form.spec.risk == Risk::Read { form.spec.title } else { "Review" };
+                if widgets::button(ui, go, Kind::Primary, 120.0).clicked() {
                     submit = true;
                 }
                 if widgets::button(ui, "Cancel", Kind::Secondary, 0.0).clicked() {
