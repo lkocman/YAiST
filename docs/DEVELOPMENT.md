@@ -139,6 +139,14 @@ The GUI takes one shot and quits when told:
 | `YAIST_DEMO_SCENE` | shows a demo scene at start, without the `/demo` line |
 | `YAIST_DEMO_TYPE` | types this into the conversation input at start, without sending it; each tab presses Tab (e.g. `$'/demo \t\t'` shows the completion) |
 
+Shots for a pull request: those the handbook shows go into
+`docs/screenshots/` in the pull request itself. Shots only for the pull
+request's description go into a folder named after the pull request on the
+`pr-assets` branch, linked with a URL pinned to the commit
+(`https://raw.githubusercontent.com/lkocman/YAiST/<commit>/<folder>/<file>.png`).
+`pr-assets` is never merged and only ever added to: don't rewrite or delete
+it, or the images in older pull requests break.
+
 ## The openSUSE Handbook
 
 `docs/handbook` is a book (AsciiDoc, CC-BY-SA-4.0) with one chapter per
