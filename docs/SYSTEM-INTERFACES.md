@@ -255,6 +255,8 @@ migrate-rolling tumbleweed|slowroll [repo-alias-to-disable …]
 migrate-sle <email> <regcode-file> [repo-alias-to-disable …]
 nvidia-setup leap|tumbleweed
 codecs-packman
+selinux-set-mode enforcing|permissive
+selinux-allow-port <type> <port> tcp|udp | selinux-label-path <path> <type>
 ```
 
 polkit is the security gate. The client's *Confirm* button only lets the user review

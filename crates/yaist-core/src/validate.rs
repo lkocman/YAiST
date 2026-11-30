@@ -180,6 +180,119 @@ pub fn description(s: &str) -> R {
     Ok(())
 }
 
+// ---- SELinux (crates/yaist-modules/src/selinux.rs, yaist-helper) ----
+
+/// A file or directory for restorecon or `semanage fcontext`: absolute,
+/// without `.`/`..` parts, white space or control characters, and not `/`
+/// itself (relabelling everything is a reboot with an autorelabel).
+pub fn selinux_path(s: &str) -> R {
+    if !s.starts_with('/') || s.len() > 4096 {
+        return Err("use an absolute path such as /srv/www".into());
+    }
+    if s.trim_end_matches('/').is_empty() {
+        return Err("name a directory, not the whole file system (/)".into());
+    }
+    if s.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("the path must not contain spaces or control characters".into());
+    }
+    let inner = s.trim_end_matches('/');
+    if inner[1..].split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return Err("write the path without '..', '.' or '//'".into());
+    }
+    Ok(())
+}
+
+/// An SELinux type such as `http_port_t` or `httpd_sys_content_t`.
+pub fn selinux_type(s: &str) -> R {
+    let ok = s.len() > 2
+        && s.len() <= 128
+        && s.ends_with("_t")
+        && s.starts_with(|c: char| c.is_ascii_lowercase())
+        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if ok {
+        Ok(())
+    } else {
+        Err("expected an SELinux type: lowercase letters, digits and '_', ending in _t (e.g. http_port_t)".into())
+    }
+}
+
+/// One port, 1-65535 (no ranges).
+pub fn single_port(s: &str) -> R {
+    match s.parse::<u16>() {
+        Ok(n) if n > 0 => Ok(()),
+        _ => Err("expected a port number 1-65535".into()),
+    }
+}
+
+/// tcp or udp, the protocols `semanage port` takes for a port.
+pub fn tcp_udp(s: &str) -> R {
+    if s == "tcp" || s == "udp" {
+        Ok(())
+    } else {
+        Err("protocol must be tcp or udp".into())
+    }
+}
+
+/// The `semanage fcontext` pattern for a directory and everything under it:
+/// the path with regex characters escaped, then `(/.*)?`. Takes a path that
+/// passed [`selinux_path`].
+pub fn selinux_fcontext_spec(path: &str) -> String {
+    let mut spec = String::new();
+    for c in path.trim_end_matches('/').chars() {
+        if r"\.^$|?*+()[]{}".contains(c) {
+            spec.push('\\');
+        }
+        spec.push(c);
+    }
+    spec + "(/.*)?"
+}
+
+#[cfg(test)]
+mod selinux_tests {
+    use super::*;
+
+    #[test]
+    fn selinux_paths() {
+        assert!(selinux_path("/srv/www").is_ok());
+        assert!(selinux_path("/srv/www/").is_ok());
+        assert!(selinux_path("/home/alice/public_html").is_ok());
+        assert!(selinux_path("srv/www").is_err());
+        assert!(selinux_path("/").is_err());
+        assert!(selinux_path("//").is_err());
+        assert!(selinux_path("/srv/../etc").is_err());
+        assert!(selinux_path("/srv/./www").is_err());
+        assert!(selinux_path("/srv//www").is_err());
+        assert!(selinux_path("/srv/my www").is_err());
+        assert!(selinux_path("/srv/www\n/etc").is_err());
+        assert!(selinux_path("-R").is_err());
+    }
+
+    #[test]
+    fn selinux_types_ports_protocols() {
+        assert!(selinux_type("http_port_t").is_ok());
+        assert!(selinux_type("httpd_sys_content_t").is_ok());
+        assert!(selinux_type("http_port").is_err());
+        assert!(selinux_type("Http_port_t").is_err());
+        assert!(selinux_type("_t").is_err());
+        assert!(selinux_type("-t_t").is_err());
+        assert!(selinux_type("http-port_t").is_err());
+        assert!(single_port("8080").is_ok());
+        assert!(single_port("65535").is_ok());
+        assert!(single_port("0").is_err());
+        assert!(single_port("65536").is_err());
+        assert!(single_port("8000-8010").is_err());
+        assert!(tcp_udp("tcp").is_ok());
+        assert!(tcp_udp("udp").is_ok());
+        assert!(tcp_udp("sctp").is_err());
+    }
+
+    #[test]
+    fn fcontext_specs_escape_regex() {
+        assert_eq!(selinux_fcontext_spec("/srv/www/"), "/srv/www(/.*)?");
+        assert_eq!(selinux_fcontext_spec("/srv/www.example+1"), r"/srv/www\.example\+1(/.*)?");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
