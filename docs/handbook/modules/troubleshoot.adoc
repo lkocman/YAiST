@@ -1,0 +1,335 @@
+[[troubleshoot]]
+== Troubleshoot
+
+Sooner or later something stops working: the screen freezes, an app
+closes on its own, the sound is gone after a suspend. The reason is
+almost always written down somewhere, in the system journal, the kernel
+log or a crash record, but finding the right lines among thousands is
+hard, and so is knowing where to report them. Troubleshoot does both: it
+looks in the right places for the kind of problem you have, saves what it
+found in one file, and opens a bug report for the right part of openSUSE.
+
+Troubleshoot only reads. Nothing on your system changes, whichever
+button you press.
+
+In this chapter you will learn:
+
+* how to read the health check,
+* how to collect the logs for one kind of problem, and what is in the file,
+* how to look at app crashes, the kernel log and earlier boots,
+* how to report the problem to openSUSE.
+
+.Before you start
+* The administrator password, for most of it. On openSUSE the kernel log
+  and the system journal are readable by administrators only, so YAiST
+  asks for the password to read them, even though it changes nothing. App
+  crashes and the network are your own and need no password.
+* Nothing to install: Troubleshoot uses tools every openSUSE has
+  (`journalctl`, `coredumpctl`, `lspci`, `nmcli`, `wpctl`, `aplay`,
+  `rpm`). When one is missing, the report says so and goes on without it.
+
+[[troubleshoot-overview]]
+=== Health check
+
+Open *Troubleshoot* in the sidebar and press *Show Troubleshoot*. YAiST
+asks for the administrator password once, and the panel lists the kinds of
+problem it knows, each with what it sees right now:
+
+[cols="1,3"]
+|===
+|Problem |What YAiST checks
+
+|Freezes or hangs |whether the previous boot ended with a clean shutdown,
+and kernel dumps in `/var/crash`
+|An app crashes |app crashes of the last 7 days
+|Graphics or display |graphics driver problems in the kernel log, and
+whether you run Wayland or X11
+|Sound |sound driver problems in the kernel log
+|Network or Wi-Fi |whether NetworkManager is connected and reaches the
+internet
+|Won't boot or boots slowly |services that failed to start
+|Suspend or resume |how often the computer was suspended since it booted
+|Updates or packages |when packages last changed
+|Something else |errors in the journal since boot, and free disk space
+|===
+
+A row marked *check* is worth a look; *ok* means nothing stood out. Each
+row has two buttons: *Collect logs* and *Report*, both for that kind of
+problem.
+
+To ask the assistant, try _"my computer froze, what happened?"_ or _"an
+app keeps crashing"_. It asks what kind of problem you have, from the same
+list, and runs the same checks.
+
+// BEGIN GENERATED troubleshoot.overview -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot.overview]]
+[.operation]
+****
+A health check by kind of problem: whether the last shutdown was clean, recent app crashes and kernel dumps, graphics and sound driver errors, the network, failed services, suspends, the last package change, errors since boot and disk space. Asks for the administrator password, as the system logs are readable by administrators only; nothing is changed.
+
+*Command:* `/troubleshoot overview` +
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+sudo journalctl -b -1 -n 80
+sudo journalctl -b -p err
+coredumpctl list --since=-7d
+systemctl --failed
+nmcli general
+df -h / /home
+----
+****
+// END GENERATED
+
+[[troubleshoot-collect]]
+=== Collect logs
+
+Press *Collect logs* on the row of your problem. YAiST reads what belongs
+to that kind, for example the previous boot's end and kernel log for a
+freeze, or PipeWire's view and the sound cards for sound, and shows a
+short summary of what it found, followed by the report itself.
+
+It also saves everything to `~/yaist-report-<date>.txt` in your home
+folder, readable by you only, for attaching to a bug report. Collecting
+again on the same day replaces the file.
+
+[IMPORTANT]
+====
+Logs say more about you than you might expect. Before it saves the file,
+YAiST masks MAC addresses (the last three bytes; the first three name the
+maker, which helps with drivers, and the same bytes in IPv6 addresses made
+from them) and the names of Wi-Fi networks. Turn on
+*hide hostname* to also replace your computer's name. User names, IP
+addresses and paths to your files stay in. Read the file before you attach
+it anywhere, and delete what you don't want to share.
+====
+
+Collecting for app crashes or the network needs no password; the other
+kinds read the system journal and ask for it.
+
+// BEGIN GENERATED troubleshoot.collect -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot.collect]]
+[.operation]
+****
+Collect the logs and facts for one kind of problem, show what was found and save it, with MAC addresses and Wi-Fi network names masked, to ~/yaist-report-<date>.txt for attaching to a bug report. Reading the system journal asks for the administrator password; nothing is changed. Kinds: freeze = Freezes or hangs: the previous boot's errors, how it ended and its kernel log; kernel dumps in /var/crash. crash = An app crashes: app crashes of the last 7 days (coredumpctl), details of the newest and the package it belongs to. graphics = Graphics or display: graphics driver messages from the kernel, graphics cards and drivers (lspci -k), session type, NVIDIA packages. sound = Sound: PipeWire's view (wpctl status), sound cards (aplay -l), the PipeWire services, sound messages from the kernel. network = Network or Wi-Fi: NetworkManager's state and devices, addresses, routes, DNS, a ping to the router. boot = Won't boot or boots slowly: the list of boots, failed services, this boot's errors, what took long to start. suspend = Suspend or resume: the journal around suspending and resuming, this boot and the one before. updates = Updates or packages: the end of the zypper history, zypper's last errors, recently installed packages. other = Something else: errors from this boot, failed services, disk space.
+
+*Command:* `/troubleshoot collect freeze` +
+*Runs:* straight away; it only reads the system.
+
+[horizontal]
+`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `other` (required)
+`hide_hostname`:: Also replace this computer's name in the saved file (default: `false`)
+
+.In the terminal
+[source,shell]
+----
+sudo journalctl -b -1 -p err
+sudo journalctl -b -1 -n 80
+sudo journalctl -k -b -1
+ls /var/crash
+# save the output, remove MAC addresses and Wi-Fi names, attach it to the bug
+----
+****
+// END GENERATED
+
+[[troubleshoot-crashes]]
+=== Crashes
+
+When an app crashes, systemd-coredump keeps a record of it: which program,
+when, and with which signal (`SIGSEGV` for a bad memory access, `SIGABRT`
+when the program stopped itself). *Crashes* lists the ones from the last 7
+days. You see your own crashes without a password.
+
+Kernel dumps in `/var/crash` appear in the same list. They are only made
+when kdump is set up, and kdump is off on a fresh openSUSE.
+
+// BEGIN GENERATED troubleshoot.crashes -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot.crashes]]
+[.operation]
+****
+List the app crashes of the last 7 days (coredumpctl, the user's own) and kernel dumps in /var/crash. No password needed.
+
+*Command:* `/troubleshoot crashes` +
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+coredumpctl list --since=-7d
+ls /var/crash
+----
+****
+// END GENERATED
+
+=== Crash details
+
+Give *Crash details* the PID from the *Crashes* list to see the stack
+trace systemd-coredump saved and the package the program belongs to. The
+package tells you whom the bug is for. The stack trace has function names
+only where debug information is installed; developers can still use it
+without.
+
+// BEGIN GENERATED troubleshoot.crash_info -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot.crash_info]]
+[.operation]
+****
+Show one app crash: the stack trace coredumpctl kept and the package the program belongs to.
+
+*Command:* `/troubleshoot crash-info ID` +
+*Runs:* straight away; it only reads the system.
+
+[horizontal]
+`id`:: Process id of the crash, as listed by troubleshoot.crashes (required)
+
+.In the terminal
+[source,shell]
+----
+coredumpctl info ID
+rpm -qf <the Executable it shows>
+----
+****
+// END GENERATED
+
+[[troubleshoot-logs]]
+=== Kernel log
+
+The kernel log is what the kernel says about your hardware and drivers:
+what it found at boot, a USB stick plugged in, a graphics driver that
+hung. It is the same text `dmesg` shows. Choose the boot: `0` for this
+one, `-1` for the one before, which is the one you want after a freeze.
+
+YAiST asks for the administrator password here, because openSUSE lets only
+administrators read the kernel log. It changes nothing.
+
+// BEGIN GENERATED troubleshoot.kernel_log -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot.kernel_log]]
+[.operation]
+****
+Show the kernel log (what dmesg shows) of this boot or an earlier one. Asks for the administrator password, as the kernel log is readable by administrators only; nothing is changed.
+
+*Command:* `/troubleshoot kernel-log` +
+*Runs:* straight away; it only reads the system.
+
+[horizontal]
+`boot`:: Which boot: 0 is this one, -1 the one before, and so on (default: `0`)
+
+.In the terminal
+[source,shell]
+----
+sudo journalctl -k -b 0
+----
+****
+// END GENERATED
+
+=== Boot log
+
+*Boot log* shows the errors of one boot and the last lines it wrote. For
+an earlier boot (`-1` and below) YAiST also says whether it ended with a
+clean shutdown or reboot. If it didn't, the computer froze, lost power or
+was switched off with the power button.
+
+If YAiST finds no record of the previous boot, the journal isn't kept
+across reboots on this computer.
+
+// BEGIN GENERATED troubleshoot.boot_log -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot.boot_log]]
+[.operation]
+****
+Show the errors of a boot and how it ended: 0 is this boot, -1 the one before (useful after a freeze or a crash of the whole system). Asks for the administrator password, as the system journal is readable by administrators only; nothing is changed.
+
+*Command:* `/troubleshoot boot-log` +
+*Runs:* straight away; it only reads the system.
+
+[horizontal]
+`boot`:: Which boot: 0 is this one, -1 the one before, and so on (default: `0`)
+
+.In the terminal
+[source,shell]
+----
+sudo journalctl -b 0 -p err
+sudo journalctl -b 0 -n 80
+----
+****
+// END GENERATED
+
+[[troubleshoot-report]]
+=== Report
+
+*Report* opens a new openSUSE Bugzilla report in your browser, prefilled
+with your title, what happened, your system's version and the component
+for the kind of problem, so it reaches the people who look after that
+part:
+
+[cols="1,2"]
+|===
+|Problem |Bugzilla component
+
+|Freezes or hangs, suspend or resume |Kernel
+|An app crashes |your desktop's (GNOME, KDE Applications, Xfce), or Other
+|Graphics or display |X.Org, or X11 3rd Party Driver with NVIDIA's driver
+|Sound |Sound
+|Network or Wi-Fi |Network
+|Won't boot or boots slowly |Bootloader
+|Updates or packages |libzypp
+|Something else |Other
+|===
+
+Bugzilla can't take files through a link, so attach
+`~/yaist-report-<date>.txt` yourself, with *Add an attachment* on the
+report page. Collect the logs first: if there is no file from today, YAiST
+reminds you. Nothing is sent until you press *Submit Bug* in the browser.
+You need an openSUSE account to report; see <<community>> for where else
+to ask for help.
+
+// BEGIN GENERATED troubleshoot.report -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot.report]]
+[.operation]
+****
+Open a prefilled openSUSE Bugzilla report for one kind of problem, with the right component (freeze: Kernel; crash: the desktop's (GNOME, KDE Applications, Xfce) or Other; graphics: X.Org, or X11 3rd Party Driver with NVIDIA's driver; sound: Sound; network: Network; boot: Bootloader; suspend: Kernel; updates: libzypp; other: Other; ). Run <<troubleshoot.collect,Collect logs>> for the same kind first: the report asks the user to attach the file it saved, which Bugzilla can't take through a link. Nothing is sent until the user submits it.
+
+*Command:* `/troubleshoot report freeze TITLE` +
+*Runs:* straight away; it only reads the system.
+
+[horizontal]
+`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `other` (required)
+`title`:: One line saying what is wrong, e.g. 'No sound after resume' (required)
+`observation`:: What happened: what you did and what went wrong (optional)
+`reproducible`:: Does it happen again?: `always`, `sometimes`, `once`, `unknown` (default: `unknown`)
+
+.In the terminal, on Tumbleweed
+[source,shell]
+----
+# check for an existing report first, then:
+xdg-open 'https://bugzilla.opensuse.org/enter_bug.cgi?product=openSUSE%20Tumbleweed&component=Kernel'
+# and attach ~/yaist-report-<date>.txt by hand
+----
+
+.In the terminal, on Leap 16.0 and Leap 16.1 Immutable
+[source,shell]
+----
+# check for an existing report first, then:
+xdg-open 'https://bugzilla.opensuse.org/enter_bug.cgi?product=openSUSE%20Distribution&component=Kernel'
+# and attach ~/yaist-report-<date>.txt by hand
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED troubleshoot -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot-at-a-glance]]
+=== Troubleshoot at a glance
+
+.Troubleshoot: every operation
+[cols="3,4,2",options="header"]
+|===
+|Operation |Command |Runs
+|<<troubleshoot.overview,Health check>> |`/troubleshoot overview` |straight away
+|<<troubleshoot.collect,Collect logs>> |`/troubleshoot collect freeze` |straight away
+|<<troubleshoot.crashes,Crashes>> |`/troubleshoot crashes` |straight away
+|<<troubleshoot.crash_info,Crash details>> |`/troubleshoot crash-info ID` |straight away
+|<<troubleshoot.kernel_log,Kernel log>> |`/troubleshoot kernel-log` |straight away
+|<<troubleshoot.boot_log,Boot log>> |`/troubleshoot boot-log` |straight away
+|<<troubleshoot.report,Report>> |`/troubleshoot report freeze TITLE` |straight away
+|===
+// END GENERATED

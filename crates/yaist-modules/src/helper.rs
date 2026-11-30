@@ -24,3 +24,13 @@ pub async fn run(ctx: &Context, args: &[&str]) -> Result<String> {
     argv.extend_from_slice(args);
     ctx.run_privileged(&argv).await
 }
+
+/// Runs a reading operation of the helper as the user, without pkexec, for
+/// users who may already read what it reads (members of systemd-journal).
+pub async fn run_as_user(ctx: &Context, args: &[&str]) -> Result<String> {
+    let helper = path()?;
+    let helper = helper.to_str().ok_or_else(|| anyhow!("helper path is not UTF-8"))?;
+    let mut argv = vec![helper];
+    argv.extend_from_slice(args);
+    ctx.read_ok(&argv, &[0]).await
+}

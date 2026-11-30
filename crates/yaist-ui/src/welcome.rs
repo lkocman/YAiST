@@ -225,6 +225,7 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
     let leap = d.id == "opensuse-leap";
     match module {
         "system" => vec!["What time zone am I in?", "Change the hostname", "Keep the clock in sync", "Reboot the computer"],
+        "troubleshoot" => vec!["My computer froze, what happened?", "An app keeps crashing", "I have no sound", "Help me report a bug"],
         "packages" => vec!["Is my system up to date?", "Install VLC", "Find a PDF editor", "Which Flatpak apps do I have?"],
         "repos" => vec!["Which repositories do I have?", "Add Flathub", "Enable the non-OSS repository", "Add the games repository from OBS"],
         "snapshots" => vec![
