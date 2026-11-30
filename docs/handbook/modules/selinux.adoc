@@ -53,7 +53,6 @@ exists for your case.
 ****
 List SELinux booleans (policy switches such as httpd_can_network_connect) and their values.
 
-*Command:* `/selinux booleans` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -88,7 +87,6 @@ turn SELinux on.
 ****
 Show whether SELinux is enabled, its current and configured mode, and the policy.
 
-*Command:* `/selinux status` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -132,7 +130,6 @@ read; YAiST says so when it finds none.
 ****
 Show recent SELinux AVC denials from the audit log, each with a likely fix. Use this when something fails with 'permission denied' and SELinux may be the cause.
 
-*Command:* `/selinux denials` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -164,7 +161,6 @@ after a reboot can only be read as root, so YAiST sets it again to be sure.
 ****
 Turn an SELinux boolean on or off.
 
-*Command:* `/selinux set-boolean BOOLEAN false` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -315,7 +311,6 @@ is installed. YAiST stops and says what to do first when:
 ****
 Switch SELinux between enforcing and permissive, now and (by default) after reboots too. Permissive only logs denials and weakens security. Also turns a disabled SELinux on at the next boot, which then relabels every file and takes long.
 
-*Command:* `/selinux set-mode enforcing` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -336,16 +331,13 @@ sudo sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
 === SELinux at a glance
 
 .SELinux: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<selinux.booleans,Booleans>> |`/selinux booleans` |straight away
-|<<selinux.status,Status>> |`/selinux status` |straight away
-|<<selinux.denials,Recent denials>> |`/selinux denials` |straight away
-|<<selinux.set_boolean,Set boolean>> |`/selinux set-boolean BOOLEAN false` |after you confirm
-|<<selinux.set_mode,Set mode>> |`/selinux set-mode enforcing` |after you confirm (hard to undo)
-|<<selinux.restore_labels,Restore labels>> |`/selinux restore-labels PATH` |after you confirm
-|<<selinux.allow_port,Allow port>> |`/selinux allow-port TYPE PORT` |after you confirm
-|<<selinux.label_path,Label directory>> |`/selinux label-path PATH TYPE` |after you confirm
+|Operation |Runs
+|<<selinux.booleans,Booleans>> |straight away
+|<<selinux.status,Status>> |straight away
+|<<selinux.denials,Recent denials>> |straight away
+|<<selinux.set_boolean,Set boolean>> |after you confirm
+|<<selinux.set_mode,Set mode>> |after you confirm (hard to undo)
 |===
 // END GENERATED

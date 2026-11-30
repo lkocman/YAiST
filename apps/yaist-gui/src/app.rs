@@ -467,9 +467,7 @@ impl App {
 
 impl App {
     fn module_page(&mut self, ui: &mut Ui, v: &View) {
-        let t = Tokens::get(ui.ctx());
-        let i = v.selected;
-        let m = &v.modules[i];
+        let m = &v.modules[v.selected];
         if m.spec.id == "welcome" {
             return self.welcome_page(ui, v);
         }
@@ -479,6 +477,16 @@ impl App {
         if m.spec.id == "upgrade" {
             return self.upgrade_page(ui, v);
         }
+        // The whole page scrolls, the table's rows too: a table scrolling on
+        // its own got only the height left under the buttons and banners,
+        // which on a small screen or with big text is none.
+        egui::ScrollArea::vertical().id_salt(("module-page", m.spec.id)).auto_shrink(false).show(ui, |ui| self.module_body(ui, v));
+    }
+
+    fn module_body(&mut self, ui: &mut Ui, v: &View) {
+        let t = Tokens::get(ui.ctx());
+        let i = v.selected;
+        let m = &v.modules[i];
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             widgets::tag(ui, &format!("{:02}", i), t.module(i), t.invert_fg);
@@ -650,10 +658,14 @@ impl App {
             widgets::hud(ui, "  nothing here", t.faint);
             return;
         }
-        egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW_H, table.rows.len(), |ui, range| {
+        // The rows scroll with the page; only the ones in view are drawn.
+        ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for row in &table.rows[range] {
+            for row in &table.rows {
                 let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), egui::Sense::click());
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
                 if resp.contains_pointer() {
                     ui.painter().rect_filled(rect, CornerRadius::ZERO, t.sunken);
                 }
@@ -1337,7 +1349,7 @@ impl App {
                 let edit = fu.add(
                     egui::TextEdit::singleline(&mut self.input)
                         .lock_focus(completing)
-                        .hint_text(RichText::new("Ask YAiST, or type /help").color(t.faint))
+                        .hint_text(RichText::new("Ask YAiST, or type help").color(t.faint))
                         .frame(Frame::NONE)
                         .desired_width(field.width() - 24.0)
                         .font(FontId::new(14.0, egui::FontFamily::Proportional)),

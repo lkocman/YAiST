@@ -227,11 +227,33 @@ pub fn greeting_prompts(module: &str, d: &Distro, round: u64) -> Vec<&'static st
     pool.iter().cycle().skip(start).take(4.min(pool.len())).copied().collect()
 }
 
+/// Whether someone typed plain "help": answered by [`help_text`], not the
+/// assistant. `/help`, with the commands, is for developers.
+pub fn asks_for_help(text: &str) -> bool {
+    let t = text.trim();
+    t == "?" || t.trim_end_matches(['?', '!', '.']).eq_ignore_ascii_case("help")
+}
+
+/// What "help" answers: how to use YAiST in plain words, with requests to
+/// try and where to find people. No `/commands`.
+pub fn help_text(d: &Distro) -> String {
+    let mut s = String::from("Ask in your own words, for example:\n");
+    for q in suggestions(d) {
+        s.push_str(&format!("  › {q}\n"));
+    }
+    s.push_str(
+        "\nEach module on the left has a panel with buttons for what it can do. \
+         Anything that changes the system shows a plan first, with the commands it stands for, \
+         and runs only when you confirm.\n\n",
+    );
+    s.push_str(&format!("Stuck? Ask people on the openSUSE forums: {}", help().url));
+    s
+}
+
 /// Requests to try in the conversation.
 pub fn suggestions(d: &Distro) -> Vec<&'static str> {
     let mut s = vec!["Is my system up to date?", "Set up Steam", "Install VLC", "Open port 8080 for my dev server"];
     s.push(if d.id == "opensuse-leap" { "Upgrade to the next Leap" } else { "Take a snapshot before I update" });
-    s.push("zypper in fish");
     s
 }
 
@@ -313,6 +335,21 @@ mod tests {
         let seen: std::collections::HashSet<_> = (0..100).flat_map(|r| greeting_prompts("welcome", &leap, r)).collect();
         assert!(seen.contains("Play all video formats"));
         assert_eq!(greeting_prompts("firewall", &leap, 7), prompts("firewall", &leap)[..4]);
+    }
+
+    #[test]
+    fn plain_help_is_for_people() {
+        for t in ["help", " Help ", "help?", "?"] {
+            assert!(asks_for_help(t), "{t:?}");
+        }
+        for t in ["", "/help", "help me install vlc", "helpdesk"] {
+            assert!(!asks_for_help(t), "{t:?}");
+        }
+        let leap = Distro { id: "opensuse-leap".into(), ..Default::default() };
+        let text = help_text(&leap);
+        assert!(text.contains("forums.opensuse.org") && text.contains("Install VLC"));
+        // No commands to learn.
+        assert!(!text.contains(" /") && !text.contains("zypper"), "{text}");
     }
 
     #[test]

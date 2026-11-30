@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{bail, Result};
 use serde_json::{Map, Value};
-use yaist_core::{command, ActionSpec, Args, Distro, ModuleSpec, ParamKind, Registry, Risk};
+use yaist_core::{ActionSpec, Args, Distro, ModuleSpec, ParamKind, Registry, Risk};
 
 const BEGIN: &str = "// BEGIN GENERATED ";
 const END: &str = "// END GENERATED";
@@ -115,30 +115,28 @@ fn skeleton(m: &ModuleSpec) -> String {
     )
 }
 
-/// The table closing a chapter: every action, its command and whether it asks.
+/// The table closing a chapter: every action and whether it asks. The
+/// `/commands` are for developers and scripts (docs/SYSTEM-INTERFACES.md);
+/// people ask in their own words, so the handbook doesn't teach them.
 fn module_block(m: &ModuleSpec, actions: &[ActionSpec]) -> String {
     if actions.is_empty() {
         return String::new();
     }
     let mut s = format!("[[{}-at-a-glance]]\n=== {} at a glance\n\n", m.id, m.title);
-    s.push_str(&format!(".{}: every operation\n[cols=\"3,4,2\",options=\"header\"]\n|===\n|Operation |Command |Runs\n", m.title));
+    s.push_str(&format!(".{}: every operation\n[cols=\"3,2\",options=\"header\"]\n|===\n|Operation |Runs\n", m.title));
     for a in actions {
-        s.push_str(&format!("|<<{},{}>> |`{}` |{}\n", a.id, cell(a.title), cell(&command::format(a, &placeholders(a).0)), runs(a.risk)));
+        s.push_str(&format!("|<<{},{}>> |{}\n", a.id, cell(a.title), runs(a.risk)));
     }
     s.push_str("|===\n");
     s
 }
 
-/// One action: what it does, how it asks, its options and the terminal commands.
+/// One action: what it does, how it asks, its options and the terminal
+/// commands (not its `/command`, see [`module_block`]).
 fn action_block(reg: &Registry, a: &ActionSpec) -> String {
     let (args, ints) = placeholders(a);
-    let mut s = format!(
-        "[[{id}]]\n[.operation]\n****\n{desc}\n\n*Command:* `{cmd}` +\n*Runs:* {risk}\n",
-        id = a.id,
-        desc = link_actions(reg, a),
-        cmd = command::format(a, &args),
-        risk = risk_sentence(a.risk),
-    );
+    let mut s =
+        format!("[[{id}]]\n[.operation]\n****\n{desc}\n\n*Runs:* {risk}\n", id = a.id, desc = link_actions(reg, a), risk = risk_sentence(a.risk),);
     let shown: Vec<_> = a.params.iter().filter(|p| !p.secret || p.required).collect();
     if !shown.is_empty() {
         s.push_str("\n[horizontal]\n");

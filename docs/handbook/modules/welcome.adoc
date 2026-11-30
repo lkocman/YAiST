@@ -32,11 +32,11 @@ The sidebar:: One entry, or *module*, for each part of the system. Each
 chapter of this handbook covers one module, under the same name.
 The panel:: What the selected module shows: a table of users, snapshots or
 firewall rules, with buttons for what you can do. Buttons on a row act on
-that row.
-The conversation:: Where you talk to the assistant, and where YAiST shows
-plans, progress and results. You can also type commands here, such as
-`/firewall overview` or `/help`, and familiar terminal commands like
-`zypper in fish` are understood too.
+that row. A long table, such as the list of updates, scrolls with the rest
+of the panel.
+The conversation:: Where you ask the assistant, in your own words, and
+where YAiST shows plans, progress and results. Not sure what to ask? Type
+*help* for examples.
 
 On the Welcome page, a banner shows whether updates are waiting, with a
 button to install them. When a newer release of the openSUSE Leap you run
@@ -71,29 +71,6 @@ https://forums.opensuse.org/, where other openSUSE users answer questions.
 The button is on the Welcome page and under the suggested requests in the
 conversation.
 
-[[welcome-commands]]
-=== Typing commands
-
-A command starts with `/`, then the module and what to do, such as
-`/firewall open-port 8080`. `/help` lists the modules, and `/help firewall`
-lists what the Firewall module can do.
-
-You don't have to remember them: press kbd:[Tab] while typing a command, as
-in a terminal. `/fi` and kbd:[Tab] gives `/firewall`, or as much as all
-matching commands share. When kbd:[Tab] can add nothing more, it lists what
-can come next (<<fig-completion>>). Press kbd:[Tab] again to go through
-them and kbd:[Shift+Tab] to go back, or click one in the desktop window.
-After the command, kbd:[Tab] also offers the fixed choices, such as `tcp`
-and `udp` for a port, and the names of the settings you can add, such as
-`zone=`. Names, packages and other free text are yours to type.
-
-On anything that isn't a command, kbd:[Tab] moves to the next part of the
-window, as usual.
-
-[[fig-completion]]
-.kbd:[Tab] lists what can follow `/firewall`
-image::completion.png[The conversation input with /firewall open-port typed; above it the possible actions allow-service, available-services, open-port, overview and remove, with open-port picked,pdfwidth=100%]
-
 To make the text bigger, for screen sharing or reading comfort, use the
 *A-* and *A+* buttons in the header, kbd:[Ctrl+Plus] and kbd:[Ctrl+Minus],
 or kbd:[Ctrl+0] to go back to normal. YAiST remembers the size.
@@ -102,8 +79,8 @@ or kbd:[Ctrl+0] to go back to normal. YAiST remembers the size.
 === Plans: nothing changes until you confirm
 
 Operations that only read the system run straight away. Operations that
-change it, whether you pressed a button, typed a command or asked the
-assistant, first show a *plan card*:
+change it, whether you pressed a button or asked the assistant, first show
+a *plan card*:
 
 * what will be done, with the values filled in,
 * the terminal commands it stands for,
@@ -113,8 +90,7 @@ Before showing a plan, YAiST checks whether the change is already in
 place: the package is already installed, SELinux is already enforcing, the
 service is already running, the user is already in the group. Then there is
 nothing to confirm. YAiST says *Nothing to do* and why, and the assistant
-gets the same answer. `yaist run` prints it and stops, even without
-`--yes`. If YAiST can't tell, for example because a service doesn't exist,
+gets the same answer. If YAiST can't tell, for example because a service doesn't exist,
 the plan appears as usual.
 
 Plans for changes that are hard to undo, or that change what the system
@@ -137,17 +113,7 @@ fails, YAiST offers to prepare a bug report from it
 === YAiST in a terminal
 
 The same modules work without a desktop. `yaist` starts YAiST in the
-terminal, over SSH for example, and `yaist run` runs a single command:
-
-[source,shell]
-----
-yaist run /firewall overview
-yaist run /firewall open-port 8080 --yes
-----
-
-Changes need `--yes`; without it, `yaist run` says what it would do and stops.
-`yaist help` lists every command, and `yaist help firewall` those of one
-module.
+terminal, over SSH for example, with the same panels and conversation.
 
 // BEGIN GENERATED welcome -- written by `yaist docs` from the module's code; edit the code, not this block
 // END GENERATED

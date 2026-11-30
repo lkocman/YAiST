@@ -13,7 +13,6 @@
 ****
 List openSUSE community places: chat (Matrix), the 24x7 virtual bar (Jitsi, bar.opensuse.org), Kudos to thank people, forums, the events calendar, news, documentation, wiki, bug reports, the Open Build Service, openQA, software search and osdiff.
 
-*Command:* `/community links` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -34,7 +33,6 @@ xdg-open https://en.opensuse.org/Portal
 ****
 Open one of the community links in the web browser.
 
-*Command:* `/community visit LINK` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -69,7 +67,6 @@ image::report.png[A failed package install: hplip's %post script failed, with "R
 ****
 Prepare a bug report: a YAiST issue on GitHub (target yaist) when YAiST got something wrong, or an openSUSE Bugzilla report (target opensuse) for a problem in the distribution or a package. It opens prefilled in the browser; the user completes it there, and nothing is sent until they submit it.
 
-*Command:* `/community report-problem title=TITLE observation=OBSERVATION` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -93,11 +90,11 @@ xdg-open 'https://github.com/lkocman/YAiST/issues/new?template=bug_report.yml'
 === Community at a glance
 
 .Community: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<community.links,Community>> |`/community links` |straight away
-|<<community.visit,Visit>> |`/community visit LINK` |straight away
-|<<community.report_problem,Report a problem>> |`/community report-problem title=TITLE observation=OBSERVATION` |straight away
+|Operation |Runs
+|<<community.links,Community>> |straight away
+|<<community.visit,Visit>> |straight away
+|<<community.report_problem,Report a problem>> |straight away
 |===
 // END GENERATED
