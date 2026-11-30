@@ -29,6 +29,12 @@ zypper repos --uri
 
 // TODO(handbook): when and why to use this, then how it looks in YAiST.
 
+After an upgrade to a newer Leap has finished, the new release starts with
+the next reboot. Until then, asking for the same upgrade again, for example
+with the button on the Welcome page's new-release banner, gives *Nothing to
+do* and a reminder to reboot. An upgrade that stopped part way can still be
+continued: it isn't counted as done.
+
 // BEGIN GENERATED upgrade.migrate -- written by `yaist docs` from the module's code; edit the code, not this block
 [[upgrade.migrate]]
 [.operation]
