@@ -116,6 +116,8 @@ fn every_action_teaches_its_terminal_command() {
                     "email" => "geeko@example.org",
                     "regcode" => "ABCD-1234",
                     "version" => "16.1",
+                    "ip" => "192.168.1.20/24",
+                    "servers" => "9.9.9.9 1.1.1.1",
                     _ => "example",
                 },
             };

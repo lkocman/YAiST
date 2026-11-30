@@ -185,6 +185,9 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
         ],
         "upgrade" if leap => vec!["Is there a newer Leap?", "Upgrade to the next Leap", "Switch to Tumbleweed", "Move to SUSE Linux Enterprise"],
         "upgrade" => vec!["Where can I upgrade to?", "Update the system"],
+        "network" => {
+            vec!["Why doesn't my internet work?", "Use 9.9.9.9 as my DNS server", "Give this server a fixed address", "Make a bridge for my VMs"]
+        }
         "firewall" => vec!["Open port 8080 for my dev server", "Allow SSH through the firewall", "Which ports are open?", "What else can I allow?"],
         "users" => vec!["Who has an account here?", "Who can use sudo?", "Let my nephew tom log in, without sudo", "Which groups am I in?"],
         "selinux" => vec![

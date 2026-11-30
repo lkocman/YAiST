@@ -1715,6 +1715,11 @@ impl App {
         modal.show(ctx, |ui| {
             ui.set_width(560.0);
             ui.label(RichText::new(&q.title).font(FontId::new(22.0, theme::display())).color(t.ink_strong));
+            if let Some(deadline) = asked.deadline {
+                let left = deadline.saturating_duration_since(std::time::Instant::now()).as_secs();
+                ui.label(RichText::new(format!("Without an answer, this is undone in {left} s.")).size(13.5).strong().color(t.risk(Risk::Dangerous)));
+                ui.ctx().request_repaint_after(Duration::from_millis(250));
+            }
             ui.add_space(8.0);
             if !q.text.is_empty() {
                 Frame::new().fill(t.sunken).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {

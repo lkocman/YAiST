@@ -1270,13 +1270,20 @@ impl App {
             text.push("…".into());
         }
         let choice_lines: Vec<Vec<String>> = q.choices.iter().map(|c| wrap(&c.label, text_w.saturating_sub(6))).collect();
-        let height = text.len() + choice_lines.iter().map(Vec::len).sum::<usize>() + 5;
+        let countdown = asked
+            .deadline
+            .map(|d| format!("Without an answer, this is undone in {} s.", d.saturating_duration_since(std::time::Instant::now()).as_secs()));
+        let height = text.len() + choice_lines.iter().map(Vec::len).sum::<usize>() + 5 + if countdown.is_some() { 2 } else { 0 };
         let rect = self.popup(area, width, height as u16);
         f.render_widget(Clear, rect);
         let block = self.block(true).title(Line::from(vec![Span::raw(" "), self.hud(&q.title, t.ink_strong), Span::raw(" ")]));
         let inner = block.inner(rect);
         f.render_widget(block, rect);
         let mut lines: Vec<Line> = vec![Line::from("")];
+        if let Some(c) = countdown {
+            lines.push(Line::from(Span::styled(format!(" {c}"), self.style(t.ink_strong).add_modifier(Modifier::BOLD))));
+            lines.push(Line::from(""));
+        }
         lines.extend(text.into_iter().map(|l| Line::from(Span::styled(format!(" {l}"), self.style(t.ink)))));
         lines.push(Line::from(""));
         let sel = self.question_selected(asked);

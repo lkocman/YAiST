@@ -4,6 +4,7 @@
 
 use std::future::Future;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::BoxFuture;
 
@@ -35,6 +36,8 @@ pub type Asker = Arc<dyn Fn(Question) -> BoxFuture<Option<String>> + Send + Sync
 
 tokio::task_local! {
     static ASKER: Asker;
+    /// When the question being asked stops waiting (see [`ask_within`]).
+    static DEADLINE: Instant;
 }
 
 /// Runs `f` with `asker` answering the questions its actions ask.
@@ -54,4 +57,58 @@ pub async fn ask(q: Question) -> Option<String> {
     let label = answer.as_ref().and_then(|a| q.choices.iter().find(|c| &c.value == a)).map_or("no answer", |c| c.label.as_str());
     crate::log::line(&format!("> {label}"));
     answer
+}
+
+/// Like [`ask`], but waits only `limit`: no answer by then is `None`, as
+/// with nobody to ask. For changes that undo themselves unless the user
+/// keeps them (a network setup that may have cut the connection). Clients
+/// show the time left, from [`deadline`].
+pub async fn ask_within(q: Question, limit: Duration) -> Option<String> {
+    let until = Instant::now() + limit;
+    match tokio::time::timeout(limit, DEADLINE.scope(until, ask(q))).await {
+        Ok(answer) => answer,
+        Err(_) => {
+            crate::log::line("> no answer in time");
+            None
+        }
+    }
+}
+
+/// When the question being put to the client stops waiting, if it does:
+/// for askers, while [`ask_within`] calls them.
+pub fn deadline() -> Option<Instant> {
+    DEADLINE.try_with(|d| *d).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn question() -> Question {
+        Question {
+            title: "Keep this setup?".into(),
+            text: String::new(),
+            choices: vec![Choice { value: "keep".into(), label: "Keep".into(), default: false }],
+        }
+    }
+
+    #[tokio::test]
+    async fn no_answer_in_time_is_none() {
+        let seen = Arc::new(std::sync::Mutex::new(None));
+        let s = seen.clone();
+        let asker: Asker = Arc::new(move |_| {
+            *s.lock().unwrap() = deadline();
+            Box::pin(std::future::pending())
+        });
+        let answer = asking(asker, ask_within(question(), Duration::from_millis(50))).await;
+        assert_eq!(answer, None);
+        assert!(seen.lock().unwrap().is_some(), "the asker sees the deadline");
+    }
+
+    #[tokio::test]
+    async fn an_answer_in_time_counts() {
+        let asker: Asker = Arc::new(|_| Box::pin(async { Some("keep".to_owned()) }));
+        assert_eq!(asking(asker, ask_within(question(), Duration::from_secs(5))).await.as_deref(), Some("keep"));
+        assert_eq!(deadline(), None);
+    }
 }
