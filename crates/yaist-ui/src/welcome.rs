@@ -140,18 +140,22 @@ pub fn start_items(d: &Distro) -> Vec<StartItem> {
     };
     let mut items = vec![
         update,
-        StartItem {
-            title: "Take a snapshot",
-            text: "Save the system state with snapper, so you can roll back.",
-            start: Start::Action("snapshots.create"),
-        },
+        codecs(d),
         StartItem {
             title: "Find software",
             text: "Search the openSUSE repositories and install with one click.",
             start: Start::Action("packages.search"),
         },
-        StartItem { title: "Add a user", text: "Create an account for someone else on this computer.", start: Start::Action("users.create") },
-        StartItem { title: "Gaming & media", text: "Steam, graphics drivers and codecs, set up for this system.", start: Start::Module("media") },
+        StartItem {
+            title: "Gaming & media",
+            text: "Steam, graphics drivers and controllers, set up for this system.",
+            start: Start::Module("media"),
+        },
+        StartItem {
+            title: "Take a snapshot",
+            text: "Save the system state with snapper, so you can roll back.",
+            start: Start::Action("snapshots.create"),
+        },
     ];
     items.push(if d.id == "opensuse-leap" {
         StartItem { title: "New Leap release?", text: "See whether a newer openSUSE Leap is available.", start: Start::Module("upgrade") }
@@ -159,6 +163,53 @@ pub fn start_items(d: &Distro) -> Vec<StartItem> {
         StartItem { title: "Community software", text: "Add repositories from the Open Build Service.", start: Start::Module("repos") }
     });
     items
+}
+
+/// Usually the first thing people want: videos and music that play. Packman
+/// isn't for immutable systems, where Flatpak apps bring their own codecs.
+fn codecs(d: &Distro) -> StartItem {
+    if d.transactional {
+        StartItem { title: "Play all videos", text: "Flatpak apps bring their own codecs; see what is set up.", start: Start::Module("media") }
+    } else {
+        StartItem {
+            title: "Play all videos",
+            text: "Full multimedia codecs from Packman, so every video and song plays.",
+            start: Start::Action("media.packman_codecs"),
+        }
+    }
+}
+
+/// Where to ask people for help: the forums.
+pub fn help() -> &'static Link {
+    link("Forums").expect("the community links include the forums")
+}
+
+/// The label of the button that opens [`help`].
+pub const HELP_LABEL: &str = "Need help? Ask on the forums ↗";
+
+/// How often the conversation's greeting on the welcome screen shows other
+/// requests.
+pub const ROTATE_SECS: u64 = 20;
+
+/// The modules the welcome screen's greeting picks requests from, the most
+/// asked about first.
+const PICK_FROM: &[&str] =
+    &["packages", "media", "snapshots", "firewall", "upgrade", "repos", "system", "printers", "users", "selinux", "assistant", "community"];
+
+/// Requests for the conversation's greeting: the open module's own, or on
+/// the welcome screen four picked from different modules, other ones every
+/// [`ROTATE_SECS`] (`round` counts them).
+pub fn greeting_prompts(module: &str, d: &Distro, round: u64) -> Vec<&'static str> {
+    if module != "welcome" {
+        return prompts(module, d).into_iter().take(4).collect();
+    }
+    // The first request of every module, then the second of every one…, so
+    // four in a row come from four modules.
+    let lists: Vec<_> = PICK_FROM.iter().map(|m| prompts(m, d)).collect();
+    let longest = lists.iter().map(Vec::len).max().unwrap_or(0);
+    let pool: Vec<&str> = (0..longest).flat_map(|i| lists.iter().filter_map(move |l| l.get(i).copied())).collect();
+    let start = (round as usize * 4) % pool.len().max(1);
+    pool.iter().cycle().skip(start).take(4.min(pool.len())).copied().collect()
 }
 
 /// Requests to try in the conversation.
@@ -220,6 +271,37 @@ pub const ASCII_CHAMELEON: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_greeting_picks_from_every_module() {
+        let ids: Vec<_> = yaist_modules::registry().modules.iter().map(|m| m.id).filter(|id| *id != "welcome").collect();
+        let mut sorted = PICK_FROM.to_vec();
+        sorted.sort();
+        let mut want = ids.clone();
+        want.sort();
+        assert_eq!(sorted, want, "PICK_FROM must list every module");
+
+        let leap = Distro { id: "opensuse-leap".into(), ..Default::default() };
+        let first = greeting_prompts("welcome", &leap, 0);
+        assert_eq!(first.len(), 4);
+        // Four modules, the most asked about first.
+        assert_eq!(first[0], prompts("packages", &leap)[0]);
+        assert_eq!(first[1], prompts("media", &leap)[0]);
+        assert_ne!(greeting_prompts("welcome", &leap, 1), first);
+        // Every request comes round.
+        let seen: std::collections::HashSet<_> = (0..100).flat_map(|r| greeting_prompts("welcome", &leap, r)).collect();
+        assert!(seen.contains("Play all video formats"));
+        assert_eq!(greeting_prompts("firewall", &leap, 7), prompts("firewall", &leap)[..4]);
+    }
+
+    #[test]
+    fn codecs_are_a_starting_point() {
+        let leap = Distro { id: "opensuse-leap".into(), ..Default::default() };
+        assert!(matches!(start_items(&leap)[1].start, Start::Action("media.packman_codecs")));
+        let immutable = Distro { transactional: true, ..leap };
+        assert!(matches!(start_items(&immutable)[1].start, Start::Module("media")));
+        assert!(help().url.starts_with("https://forums.opensuse.org"));
+    }
 
     #[test]
     fn every_module_has_its_own_prompts() {

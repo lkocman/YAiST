@@ -84,7 +84,7 @@ pub struct App {
     choice: (u64, usize),
     /// Running upgrades whose "what's new" offer was declined.
     no_notes: std::collections::HashSet<u64>,
-    /// For the input field's pulse at start.
+    /// For the input field's pulse at start, and the greeting's rotation.
     opened: std::time::Instant,
 }
 
@@ -889,10 +889,14 @@ impl App {
             }
             ui.add_space(24.0);
 
-            widgets::eyebrow(ui, "04", "Join the community");
+            widgets::eyebrow(ui, "04", "Get help, join the community");
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                let help = welcome::help();
+                if widgets::button(ui, welcome::HELP_LABEL, Kind::Primary, 0.0).on_hover_text(help.text).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(help.url));
+                }
                 for title in welcome::FEATURED {
                     if let Some(l) = welcome::link(title) {
                         if widgets::button(ui, &format!("{} ↗", l.title), Kind::Secondary, 0.0).on_hover_text(l.text).clicked() {
@@ -900,7 +904,7 @@ impl App {
                         }
                     }
                 }
-                if widgets::button(ui, "All community places", Kind::Primary, 0.0).clicked() {
+                if widgets::button(ui, "All community places", Kind::Secondary, 0.0).clicked() {
                     if let Some(i) = v.modules.iter().position(|m| m.spec.id == "community") {
                         self.acts.push(Act::Select(i));
                     }
@@ -1391,12 +1395,18 @@ impl App {
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            for q in yaist_ui::welcome::prompts(v.modules[v.selected].spec.id, &v.distro_info).into_iter().take(4) {
+            let round = self.opened.elapsed().as_secs() / welcome::ROTATE_SECS;
+            for q in welcome::greeting_prompts(v.modules[v.selected].spec.id, &v.distro_info, round) {
                 if widgets::chip(ui, q).clicked() {
                     self.acts.push(Act::Submit(q.to_owned()));
                 }
             }
         });
+        ui.add_space(10.0);
+        let help = welcome::help();
+        if widgets::button(ui, welcome::HELP_LABEL, Kind::Secondary, 0.0).on_hover_text(help.url).clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(help.url));
+        }
         ui.add_space(18.0);
     }
 

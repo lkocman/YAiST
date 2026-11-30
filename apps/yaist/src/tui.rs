@@ -884,8 +884,14 @@ impl App {
         lines.push(Line::from(""));
         lines.push(Line::from(vec![
             Span::raw(" "),
-            self.hud("04 / join the community", t.faint),
+            self.hud("04 / get help, join the community", t.faint),
             self.hud("   more in the community module", t.faint),
+        ]));
+        let help = welcome::help();
+        lines.push(Line::from(vec![
+            Span::styled(" Need help?    ", self.style(t.ink_strong).add_modifier(Modifier::BOLD)),
+            Span::styled(help.url.to_owned(), self.style(t.accent)),
+            Span::styled("  Ask on the forums", self.style(t.muted)),
         ]));
         for title in welcome::FEATURED {
             if let Some(l) = welcome::link(title) {
@@ -912,9 +918,14 @@ impl App {
         if s.conversation.iter().all(|e| matches!(e, Entry::Notice(_) | Entry::Error(_))) {
             lines.push(Line::from(Span::styled(" How can I help?", self.style(t.ink_strong).add_modifier(Modifier::BOLD))));
             lines.push(Line::from(Span::styled(" Ask in plain language, for example:", self.style(t.muted))));
-            for q in welcome::prompts(s.modules[s.selected].spec.id, &s.distro).into_iter().take(4) {
+            let round = self.started.elapsed().as_secs() / welcome::ROTATE_SECS;
+            for q in welcome::greeting_prompts(s.modules[s.selected].spec.id, &s.distro, round) {
                 lines.push(Line::from(vec![Span::styled("   › ", self.style(t.accent)), Span::styled(q, self.style(t.ink))]));
             }
+            lines.push(Line::from(vec![
+                Span::styled(" Need help? Ask people on the forums: ", self.style(t.muted)),
+                Span::styled(welcome::help().url, self.style(t.accent)),
+            ]));
             lines.push(Line::from(""));
         }
         for e in &s.conversation {
