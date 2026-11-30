@@ -47,6 +47,8 @@ include::modules/selinux.adoc[]
 
 include::modules/snapshots.adoc[]
 
+include::modules/boot.adoc[]
+
 include::modules/printers.adoc[]
 
 = Desktop and hardware

@@ -183,6 +183,7 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
             "Roll back to yesterday's snapshot",
             "Which snapshots do I have?",
         ],
+        "boot" => vec!["Which kernels are installed?", "Boot with nomodeset", "Remove the oldest kernel", "Turn on crash dumps"],
         "upgrade" if leap => vec!["Is there a newer Leap?", "Upgrade to the next Leap", "Switch to Tumbleweed", "Move to SUSE Linux Enterprise"],
         "upgrade" => vec!["Where can I upgrade to?", "Update the system"],
         "firewall" => vec!["Open port 8080 for my dev server", "Allow SSH through the firewall", "Which ports are open?", "What else can I allow?"],
