@@ -180,6 +180,53 @@ pub fn description(s: &str) -> R {
     Ok(())
 }
 
+// Containers (distrobox).
+
+/// A distrobox name, as podman allows container names: a letter or digit,
+/// then letters, digits, '_', '.' or '-' (kept to 63, a hostname label).
+pub fn box_name(s: &str) -> R {
+    let first_ok = s.chars().next().is_some_and(|c| c.is_ascii_alphanumeric());
+    if !first_ok || s.len() > 63 || !chars_ok(s, "_.-") {
+        return Err("use letters, digits, '_', '.' or '-', starting with a letter or digit (max 63)".into());
+    }
+    Ok(())
+}
+
+/// An app for `distrobox-export --app`: a program or desktop file name such
+/// as `code` or `org.gnome.gedit`, no paths or options.
+pub fn box_app(s: &str) -> R {
+    let first_ok = s.chars().next().is_some_and(|c| c.is_ascii_alphanumeric());
+    if !first_ok || s.len() > 128 || !chars_ok(s, "_.+-") {
+        return Err("expected an app name like code or org.gnome.gedit".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod container_tests {
+    use super::*;
+
+    #[test]
+    fn box_names() {
+        for ok in ["tumbleweed", "leap15-6", "ubuntu-24-04", "dev_box.1", "Fedora"] {
+            assert!(box_name(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "-x", "--root", ".hidden", "_x", "a b", "a/b", "a;rm", "box$", &"a".repeat(64)] {
+            assert!(box_name(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn box_apps() {
+        for ok in ["code", "org.videolan.VLC", "gimp-2.10", "libreoffice+x"] {
+            assert!(box_app(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "-x", "--delete", "/usr/bin/code", "../x", "a b", "a;b", "a\nb"] {
+            assert!(box_app(bad).is_err(), "{bad}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

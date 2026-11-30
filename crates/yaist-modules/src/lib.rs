@@ -3,6 +3,7 @@
 
 mod assistant;
 pub mod community;
+mod containers;
 mod firewall;
 mod flatpak;
 pub mod handbook;
@@ -46,6 +47,7 @@ pub fn registry() -> Registry {
     selinux::register(&mut reg);
     packages::register(&mut reg);
     repos::register(&mut reg);
+    containers::register(&mut reg);
     media::register(&mut reg);
     assistant::register(&mut reg);
     printers::register(&mut reg);

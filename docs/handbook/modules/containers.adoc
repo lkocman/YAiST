@@ -1,0 +1,270 @@
+[[containers]]
+== Containers
+
+Sometimes you need a program that openSUSE doesn't package, a tool that
+only runs on Ubuntu, or an older Leap to build something for. A *box*
+gives you another Linux distribution next to openSUSE, in a window of its
+own, without touching your system. YAiST makes boxes with
+https://distrobox.it[distrobox], which runs them with podman as your own
+user: you never need the administrator password for a box, and what you
+install in one stays in it.
+
+A box shares your home directory with openSUSE. Files you save inside the
+box are your normal files, programs in the box see your documents, and
+removing a box leaves them where they are.
+
+In this chapter you will learn:
+
+* which distributions YAiST offers and how to create a box,
+* how to open a terminal in a box and put its apps in the menu,
+* how to keep a box up to date, and how to remove it.
+
+.Before you start
+* distrobox and podman. YAiST says when they are missing and installs both
+  when you create your first box (this one step asks for the administrator
+  password). On Leap 16.1 Immutable they go into a new snapshot: reboot,
+  then create the box.
+* Disk space and a network connection. Each distribution is downloaded
+  once, a few hundred MB, and every box grows with what you install in it.
+
+=== Boxes
+
+Open *Containers* in the sidebar. The table lists your boxes with the
+distribution they run, whether they are running or stopped, and the
+container image they were made from. A stopped box is fine: it starts when
+you open it. Each row has buttons to open a terminal, add an app to the
+menu, update the box and remove it.
+
+If distrobox or podman is missing, the panel says so instead of showing a
+table; use *Install distrobox*, or go straight to *Create box*, which
+installs them first.
+
+image::containers.png[The Containers panel on a system without distrobox: buttons Install distrobox and Create box, and a note that distrobox and podman are not installed,pdfwidth=100%]
+
+// BEGIN GENERATED containers.overview -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.overview]]
+[.operation]
+****
+List your distrobox containers (boxes) with their state and image. Says when distrobox or podman is missing.
+
+*Command:* `/containers overview` +
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+distrobox list
+----
+****
+// END GENERATED
+
+=== Install distrobox
+
+You only need this once, and only if you want distrobox before creating a
+box: *Create box* installs it too. This is the one step that asks for the
+administrator password, because distrobox and podman are system packages.
+
+// BEGIN GENERATED containers.install -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.install]]
+[.operation]
+****
+Install distrobox and podman, which run other distributions in containers as your user.
+
+*Command:* `/containers install` +
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo zypper install distrobox podman
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue pkg install distrobox podman
+----
+****
+// END GENERATED
+
+=== Create box
+
+Pick a distribution and, if you like, a name. YAiST offers these, each a
+fixed release, so a box never turns into a newer release behind your back:
+
+[cols="2,3,2",options="header"]
+|===
+|Choice |Distribution |Box name when you give none
+|`leap-15.6` |openSUSE Leap 15.6 |`leap15-6`
+|`leap-16.0` |openSUSE Leap 16.0 |`leap16-0`
+|`leap-16.1` |openSUSE Leap 16.1 |`leap16-1`
+|`tumbleweed` |openSUSE Tumbleweed (rolling) |`tumbleweed`
+|`fedora` |Fedora 45 |`fedora`
+|`ubuntu-24.04` |Ubuntu 24.04 LTS |`ubuntu-24-04`
+|`ubuntu-26.04` |Ubuntu 26.04 LTS |`ubuntu-26-04`
+|===
+
+Names use letters, digits, `-`, `_` and `.`; to have two boxes of the same
+distribution, give the second its own name. Creating a box downloads the
+distribution the first time and then sets the box up, which takes a few
+minutes; the log shows how far it got. distrobox also adds a menu entry
+for the box itself, which opens a terminal in it.
+
+To ask the assistant, try _"give me an Ubuntu box"_ or _"I need Leap 15.6
+to build my old project"_.
+
+// BEGIN GENERATED containers.create -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.create]]
+[.operation]
+****
+Create a box with another distribution (openSUSE Leap 15.6, 16.0 or 16.1, Tumbleweed, Fedora, Ubuntu 24.04 or 26.04) and set it up. Downloads several hundred MB the first time. Installs distrobox and podman first if needed.
+
+*Command:* `/containers create leap-15.6` +
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`image`:: Distribution to run in the box: `leap-15.6`, `leap-16.0`, `leap-16.1`, `tumbleweed`, `fedora`, `ubuntu-24.04`, `ubuntu-26.04` (required)
+`name`:: Name for the box; default: after the distribution, e.g. leap15-6 (optional)
+
+.In the terminal
+[source,shell]
+----
+distrobox create --yes --image registry.opensuse.org/opensuse/leap:15.6 --name leap15-6
+distrobox enter --no-tty leap15-6 -- true
+----
+****
+// END GENERATED
+
+=== Open terminal
+
+Opens a terminal window that runs inside the box: the prompt changes, and
+the commands you type are the box's. Install software there with the box's
+own tool, `sudo zypper install` in an openSUSE box, `sudo dnf install` in
+Fedora, `sudo apt install` in Ubuntu; no password is needed for `sudo`
+inside the box, and it doesn't reach your system.
+
+YAiST uses your desktop's default terminal where one is set, otherwise the
+first it finds (Ptyxis, GNOME Console, GNOME Terminal, Konsole, Xfce
+Terminal, xterm). Without a desktop, for example in the YAiST terminal
+over SSH, it shows the command to type instead.
+
+// BEGIN GENERATED containers.enter -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.enter]]
+[.operation]
+****
+Open a terminal window inside a box (distrobox enter). Without a desktop session, shows the command to run instead.
+
+*Command:* `/containers enter NAME` +
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`name`:: Name of the box, as listed (required)
+
+.In the terminal
+[source,shell]
+----
+distrobox enter NAME
+----
+****
+// END GENERATED
+
+=== Add app to menu
+
+After installing an app in the box, this puts it in your desktop's app
+menu, so it starts like any other app while it actually runs in the box.
+Give the program or the name of its desktop file, such as `code` for
+Visual Studio Code or `org.gnome.gedit`. To take an app out of the menu
+again, open a terminal in the box and run
+`distrobox-export --app NAME --delete`.
+
+// BEGIN GENERATED containers.export_app -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.export_app]]
+[.operation]
+****
+Put an app installed in a box into the desktop's app menu (distrobox-export --app), so it starts like any other app.
+
+*Command:* `/containers export-app NAME APP` +
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`name`:: Name of the box, as listed (required)
+`app`:: App to export, e.g. code or org.gnome.gedit (required)
+
+.In the terminal
+[source,shell]
+----
+distrobox enter NAME -- distrobox-export --app APP
+----
+****
+// END GENERATED
+
+=== Update box
+
+Installs all updates inside the box with the box's own package manager.
+Your openSUSE updates don't reach boxes, so update them now and then,
+especially ones you use for browsing or development.
+
+// BEGIN GENERATED containers.upgrade -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.upgrade]]
+[.operation]
+****
+Install all updates inside a box with its own package manager (distrobox upgrade).
+
+*Command:* `/containers upgrade NAME` +
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`name`:: Name of the box, as listed (required)
+
+.In the terminal
+[source,shell]
+----
+distrobox upgrade NAME
+----
+****
+// END GENERATED
+
+=== Remove
+
+Deletes the box with everything installed in it, and the menu entries it
+added. Your home directory is shared, so your files stay. The downloaded
+distribution image is kept, which makes a new box of the same distribution
+quick; `podman image prune` frees that space.
+
+// BEGIN GENERATED containers.remove -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.remove]]
+[.operation]
+****
+Delete a box and everything installed in it. Your home directory is shared with the box, so your files stay.
+
+*Command:* `/containers remove NAME` +
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`name`:: Name of the box, as listed (required)
+
+.In the terminal
+[source,shell]
+----
+distrobox rm --force NAME
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED containers -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers-at-a-glance]]
+=== Containers at a glance
+
+.Containers: every operation
+[cols="3,4,2",options="header"]
+|===
+|Operation |Command |Runs
+|<<containers.overview,Boxes>> |`/containers overview` |straight away
+|<<containers.install,Install distrobox>> |`/containers install` |after you confirm
+|<<containers.create,Create box>> |`/containers create leap-15.6` |after you confirm
+|<<containers.enter,Open terminal>> |`/containers enter NAME` |after you confirm
+|<<containers.export_app,Add app to menu>> |`/containers export-app NAME APP` |after you confirm
+|<<containers.upgrade,Update box>> |`/containers upgrade NAME` |after you confirm
+|<<containers.remove,Remove>> |`/containers remove NAME` |after you confirm (hard to undo)
+|===
+// END GENERATED
