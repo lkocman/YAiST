@@ -43,7 +43,6 @@ that runs. Older kernels are removed by zypper itself after updates.
 ****
 Show the boot loader, the running kernel, the default boot entry, the installed kernels, the boot options (configured and running), how many kernels zypper keeps, and whether crash dumps (kdump) are on.
 
-*Command:* `/boot overview` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -71,7 +70,6 @@ another. A new kernel from an update is used from the next boot.
 ****
 List the installed kernels: which one is running, which one boots by default, and the boot entry of each.
 
-*Command:* `/boot kernels` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -100,7 +98,6 @@ When the entry already starts by default, YAiST says *Nothing to do*.
 ****
 Make a boot entry the one the boot menu starts by default (update-bootloader --default). Use the entry names from <<boot.kernels,Kernels>>.
 
-*Command:* `/boot set-default ENTRY` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -158,7 +155,6 @@ If the option is already set to that value, YAiST says *Nothing to do*.
 ****
 Add a kernel boot option, or change its value (e.g. nomodeset, quiet, mitigations=auto), with update-bootloader. Takes a snapper snapshot first and shows the boot options before and after. Takes effect after a reboot.
 
-*Command:* `/boot add-option OPTION` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -194,7 +190,6 @@ says *Nothing to do*.
 ****
 Remove a kernel boot option with update-bootloader (a bare key such as splash removes it with any value). Takes a snapper snapshot first and shows the boot options before and after. Takes effect after a reboot.
 
-*Command:* `/boot remove-option OPTION` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -230,7 +225,6 @@ If you remove the default kernel, the newest one becomes the default.
 ****
 Uninstall one installed kernel with zypper; the boot menu is updated with it. Never the running kernel or the last one.
 
-*Command:* `/boot remove-kernel VERSION` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -275,7 +269,6 @@ When kdump is installed, enabled and its memory is reserved, YAiST says
 ****
 Turn on kdump: installs it if needed, reserves memory for it with the crashkernel= boot option (the size kdump calculates) and enables kdump.service. After the next reboot, a kernel crash leaves a dump in /var/crash for a bug report.
 
-*Command:* `/boot enable-kdump` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal, on Tumbleweed and Leap 16.0
@@ -301,15 +294,15 @@ sudo reboot
 === Boot at a glance
 
 .Boot: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<boot.overview,Boot overview>> |`/boot overview` |straight away
-|<<boot.kernels,Kernels>> |`/boot kernels` |straight away
-|<<boot.set_default,Boot by default>> |`/boot set-default ENTRY` |after you confirm
-|<<boot.add_option,Add boot option>> |`/boot add-option OPTION` |after you confirm (hard to undo)
-|<<boot.remove_option,Remove boot option>> |`/boot remove-option OPTION` |after you confirm (hard to undo)
-|<<boot.remove_kernel,Remove kernel>> |`/boot remove-kernel VERSION` |after you confirm (hard to undo)
-|<<boot.enable_kdump,Enable crash dumps>> |`/boot enable-kdump` |after you confirm
+|Operation |Runs
+|<<boot.overview,Boot overview>> |straight away
+|<<boot.kernels,Kernels>> |straight away
+|<<boot.set_default,Boot by default>> |after you confirm
+|<<boot.add_option,Add boot option>> |after you confirm (hard to undo)
+|<<boot.remove_option,Remove boot option>> |after you confirm (hard to undo)
+|<<boot.remove_kernel,Remove kernel>> |after you confirm (hard to undo)
+|<<boot.enable_kdump,Enable crash dumps>> |after you confirm
 |===
 // END GENERATED

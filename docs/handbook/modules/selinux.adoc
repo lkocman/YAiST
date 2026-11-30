@@ -194,7 +194,6 @@ first boot after turning SELinux on does.
 ****
 Give the files under a directory the SELinux labels the policy expects (restorecon). The fix for files moved or copied into place, which keep the label of where they came from.
 
-*Command:* `/selinux restore-labels PATH` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -222,7 +221,6 @@ does that, and changes the type when the port already has another one.
 ****
 Let a service use a port SELinux doesn't expect it on, by giving the port the service's port type (e.g. http_port_t for a web server on 8080). The fix for denials of name_bind or name_connect.
 
-*Command:* `/selinux allow-port TYPE PORT` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -254,7 +252,6 @@ also writes.
 ****
 Make a directory outside the usual places, and everything in it, carry an SELinux type for good (e.g. httpd_sys_content_t for a web root in /data/www), then relabel it.
 
-*Command:* `/selinux label-path PATH TYPE` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -339,5 +336,8 @@ sudo sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
 |<<selinux.denials,Recent denials>> |straight away
 |<<selinux.set_boolean,Set boolean>> |after you confirm
 |<<selinux.set_mode,Set mode>> |after you confirm (hard to undo)
+|<<selinux.restore_labels,Restore labels>> |after you confirm
+|<<selinux.allow_port,Allow port>> |after you confirm
+|<<selinux.label_path,Label directory>> |after you confirm
 |===
 // END GENERATED

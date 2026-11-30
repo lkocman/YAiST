@@ -45,7 +45,7 @@ countdown:
   got as far as the question).
 
 This happens for *Fixed address*, *Use DHCP*, *Create bridge* and *Remove
-bridge*. With `yaist run` the question appears in the terminal; pressing
+bridge*. When YAiST runs in a terminal, the question appears there; pressing
 Enter, or a script that doesn't answer, means *Undo*.
 
 [NOTE]
@@ -76,7 +76,6 @@ servers do I use?"_.
 ****
 List the network devices with their connection, state, addresses, gateway and DNS servers, and whether the addresses and DNS servers come from DHCP or were set by hand.
 
-*Command:* `/network overview` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -115,7 +114,6 @@ check.
 ****
 Find out why the network or the internet doesn't work. Checks, in order: the link (cable or Wi-Fi), the address, the router (ping), name lookups (DNS) and the internet, and says in plain words which step fails.
 
-*Command:* `/network diagnose` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -153,7 +151,6 @@ The change asks *Keep this setup?* afterwards (see <<network-keep>>).
 ****
 Give a connection a fixed address instead of one from DHCP, e.g. for a server. Afterwards the user is asked to keep the new setup; without an answer within a minute the previous setup comes back by itself, so a mistake can't lock out a remote machine.
 
-*Command:* `/network set-static-ip CONNECTION IP` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -185,7 +182,6 @@ lose its address.
 ****
 Let a connection get its address from DHCP (the router) again, instead of a fixed one. The user is asked to keep the new setup; without an answer the previous one comes back by itself.
 
-*Command:* `/network set-dhcp CONNECTION` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -218,7 +214,6 @@ The assistant understands _"use 9.9.9.9 as my DNS server"_.
 ****
 Use these DNS servers for a connection instead of the ones from DHCP, then reconnect it. Undo with <<network.use_dhcp_dns,DNS from DHCP>>.
 
-*Command:* `/network set-dns CONNECTION SERVERS` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -245,7 +240,6 @@ Forgets the DNS servers you set and uses the router's again.
 ****
 Forget the DNS servers set by hand for a connection and use the ones from DHCP again, then reconnect it.
 
-*Command:* `/network use-dhcp-dns CONNECTION` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -281,7 +275,6 @@ hand, YAiST says so instead of changing anything.
 ****
 Rewrite /etc/resolv.conf from the DNS servers NetworkManager has (netconfig update -f), for when name lookups fail although the network works. Only where netconfig manages /etc/resolv.conf, as on a default openSUSE installation.
 
-*Command:* `/network fix-dns` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal
@@ -320,7 +313,6 @@ Only wired (Ethernet) devices can be bridged; Wi-Fi can't. The change asks
 ****
 Create a network bridge (for virtual machines that should appear on the local network) with a wired device as its port. The device's addressing (DHCP or fixed) moves to the bridge. The user is asked to keep the new setup; without an answer within a minute the previous setup comes back by itself.
 
-*Command:* `/network create-bridge PORT` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -353,7 +345,6 @@ another network afterwards. This change also asks *Keep this setup?*.
 ****
 Remove a bridge made with <<network.create_bridge,Create bridge>>: its addressing moves back to the wired device and the bridge and its port connections are deleted. The user is asked to keep the new setup; without an answer the bridge comes back by itself.
 
-*Command:* `/network remove-bridge` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -374,17 +365,17 @@ sudo nmcli connection up '<old connection of the port>'
 === Network at a glance
 
 .Network: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<network.overview,Connections>> |`/network overview` |straight away
-|<<network.diagnose,Diagnose>> |`/network diagnose` |straight away
-|<<network.set_static_ip,Fixed address>> |`/network set-static-ip CONNECTION IP` |after you confirm (hard to undo)
-|<<network.set_dhcp,Use DHCP>> |`/network set-dhcp CONNECTION` |after you confirm
-|<<network.set_dns,Set DNS servers>> |`/network set-dns CONNECTION SERVERS` |after you confirm
-|<<network.use_dhcp_dns,DNS from DHCP>> |`/network use-dhcp-dns CONNECTION` |after you confirm
-|<<network.fix_dns,Fix DNS>> |`/network fix-dns` |after you confirm
-|<<network.create_bridge,Create bridge>> |`/network create-bridge PORT` |after you confirm (hard to undo)
-|<<network.remove_bridge,Remove bridge>> |`/network remove-bridge` |after you confirm (hard to undo)
+|Operation |Runs
+|<<network.overview,Connections>> |straight away
+|<<network.diagnose,Diagnose>> |straight away
+|<<network.set_static_ip,Fixed address>> |after you confirm (hard to undo)
+|<<network.set_dhcp,Use DHCP>> |after you confirm
+|<<network.set_dns,Set DNS servers>> |after you confirm
+|<<network.use_dhcp_dns,DNS from DHCP>> |after you confirm
+|<<network.fix_dns,Fix DNS>> |after you confirm
+|<<network.create_bridge,Create bridge>> |after you confirm (hard to undo)
+|<<network.remove_bridge,Remove bridge>> |after you confirm (hard to undo)
 |===
 // END GENERATED

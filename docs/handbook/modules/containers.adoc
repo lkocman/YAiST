@@ -47,7 +47,6 @@ image::containers.png[The Containers panel on a system without distrobox: button
 ****
 List your distrobox containers (boxes) with their state and image. Says when distrobox or podman is missing.
 
-*Command:* `/containers overview` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -70,7 +69,6 @@ administrator password, because distrobox and podman are system packages.
 ****
 Install distrobox and podman, which run other distributions in containers as your user.
 
-*Command:* `/containers install` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal, on Tumbleweed and Leap 16.0
@@ -119,7 +117,6 @@ to build my old project"_.
 ****
 Create a box with another distribution (openSUSE Leap 15.6, 16.0 or 16.1, Tumbleweed, Fedora, Ubuntu 24.04 or 26.04) and set it up. Downloads several hundred MB the first time. Installs distrobox and podman first if needed.
 
-*Command:* `/containers create leap-15.6` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -154,7 +151,6 @@ over SSH, it shows the command to type instead.
 ****
 Open a terminal window inside a box (distrobox enter). Without a desktop session, shows the command to run instead.
 
-*Command:* `/containers enter NAME` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -183,7 +179,6 @@ again, open a terminal in the box and run
 ****
 Put an app installed in a box into the desktop's app menu (distrobox-export --app), so it starts like any other app.
 
-*Command:* `/containers export-app NAME APP` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -210,7 +205,6 @@ especially ones you use for browsing or development.
 ****
 Install all updates inside a box with its own package manager (distrobox upgrade).
 
-*Command:* `/containers upgrade NAME` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -237,7 +231,6 @@ quick; `podman image prune` frees that space.
 ****
 Delete a box and everything installed in it. Your home directory is shared with the box, so your files stay.
 
-*Command:* `/containers remove NAME` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -256,15 +249,15 @@ distrobox rm --force NAME
 === Containers at a glance
 
 .Containers: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<containers.overview,Boxes>> |`/containers overview` |straight away
-|<<containers.install,Install distrobox>> |`/containers install` |after you confirm
-|<<containers.create,Create box>> |`/containers create leap-15.6` |after you confirm
-|<<containers.enter,Open terminal>> |`/containers enter NAME` |after you confirm
-|<<containers.export_app,Add app to menu>> |`/containers export-app NAME APP` |after you confirm
-|<<containers.upgrade,Update box>> |`/containers upgrade NAME` |after you confirm
-|<<containers.remove,Remove>> |`/containers remove NAME` |after you confirm (hard to undo)
+|Operation |Runs
+|<<containers.overview,Boxes>> |straight away
+|<<containers.install,Install distrobox>> |after you confirm
+|<<containers.create,Create box>> |after you confirm
+|<<containers.enter,Open terminal>> |after you confirm
+|<<containers.export_app,Add app to menu>> |after you confirm
+|<<containers.upgrade,Update box>> |after you confirm
+|<<containers.remove,Remove>> |after you confirm (hard to undo)
 |===
 // END GENERATED

@@ -67,7 +67,6 @@ list, and runs the same checks.
 ****
 A health check by kind of problem: whether the last shutdown was clean, recent app crashes and kernel dumps, graphics and sound driver errors, the network, failed services, suspends, the last package change, errors since boot and disk space. Asks for the administrator password, as the system logs are readable by administrators only; nothing is changed.
 
-*Command:* `/troubleshoot overview` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -115,7 +114,6 @@ kinds read the system journal and ask for it.
 ****
 Collect the logs and facts for one kind of problem, show what was found and save it, with MAC addresses and Wi-Fi network names masked, to ~/yaist-report-<date>.txt for attaching to a bug report. Reading the system journal asks for the administrator password; nothing is changed. Kinds: freeze = Freezes or hangs: the previous boot's errors, how it ended and its kernel log; kernel dumps in /var/crash. crash = An app crashes: app crashes of the last 7 days (coredumpctl), details of the newest and the package it belongs to. graphics = Graphics or display: graphics driver messages from the kernel, graphics cards and drivers (lspci -k), session type, NVIDIA packages. sound = Sound: PipeWire's view (wpctl status), sound cards (aplay -l), the PipeWire services, sound messages from the kernel. network = Network or Wi-Fi: NetworkManager's state and devices, addresses, routes, DNS, a ping to the router. boot = Won't boot or boots slowly: the list of boots, failed services, this boot's errors, what took long to start. suspend = Suspend or resume: the journal around suspending and resuming, this boot and the one before. updates = Updates or packages: the end of the zypper history, zypper's last errors, recently installed packages. other = Something else: errors from this boot, failed services, disk space.
 
-*Command:* `/troubleshoot collect freeze` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -151,7 +149,6 @@ when kdump is set up, and kdump is off on a fresh openSUSE.
 ****
 List the app crashes of the last 7 days (coredumpctl, the user's own) and kernel dumps in /var/crash. No password needed.
 
-*Command:* `/troubleshoot crashes` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -177,7 +174,6 @@ without.
 ****
 Show one app crash: the stack trace coredumpctl kept and the package the program belongs to.
 
-*Command:* `/troubleshoot crash-info ID` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -209,7 +205,6 @@ administrators read the kernel log. It changes nothing.
 ****
 Show the kernel log (what dmesg shows) of this boot or an earlier one. Asks for the administrator password, as the kernel log is readable by administrators only; nothing is changed.
 
-*Command:* `/troubleshoot kernel-log` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -239,7 +234,6 @@ across reboots on this computer.
 ****
 Show the errors of a boot and how it ended: 0 is this boot, -1 the one before (useful after a freeze or a crash of the whole system). Asks for the administrator password, as the system journal is readable by administrators only; nothing is changed.
 
-*Command:* `/troubleshoot boot-log` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -289,7 +283,6 @@ to ask for help.
 ****
 Open a prefilled openSUSE Bugzilla report for one kind of problem, with the right component (freeze: Kernel; crash: the desktop's (GNOME, KDE Applications, Xfce) or Other; graphics: X.Org, or X11 3rd Party Driver with NVIDIA's driver; sound: Sound; network: Network; boot: Bootloader; suspend: Kernel; updates: libzypp; other: Other; ). Run <<troubleshoot.collect,Collect logs>> for the same kind first: the report asks the user to attach the file it saved, which Bugzilla can't take through a link. Nothing is sent until the user submits it.
 
-*Command:* `/troubleshoot report freeze TITLE` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -321,15 +314,15 @@ xdg-open 'https://bugzilla.opensuse.org/enter_bug.cgi?product=openSUSE%20Distrib
 === Troubleshoot at a glance
 
 .Troubleshoot: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<troubleshoot.overview,Health check>> |`/troubleshoot overview` |straight away
-|<<troubleshoot.collect,Collect logs>> |`/troubleshoot collect freeze` |straight away
-|<<troubleshoot.crashes,Crashes>> |`/troubleshoot crashes` |straight away
-|<<troubleshoot.crash_info,Crash details>> |`/troubleshoot crash-info ID` |straight away
-|<<troubleshoot.kernel_log,Kernel log>> |`/troubleshoot kernel-log` |straight away
-|<<troubleshoot.boot_log,Boot log>> |`/troubleshoot boot-log` |straight away
-|<<troubleshoot.report,Report>> |`/troubleshoot report freeze TITLE` |straight away
+|Operation |Runs
+|<<troubleshoot.overview,Health check>> |straight away
+|<<troubleshoot.collect,Collect logs>> |straight away
+|<<troubleshoot.crashes,Crashes>> |straight away
+|<<troubleshoot.crash_info,Crash details>> |straight away
+|<<troubleshoot.kernel_log,Kernel log>> |straight away
+|<<troubleshoot.boot_log,Boot log>> |straight away
+|<<troubleshoot.report,Report>> |straight away
 |===
 // END GENERATED
