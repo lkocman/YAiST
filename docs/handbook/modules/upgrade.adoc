@@ -13,7 +13,6 @@
 ****
 Show everything this system could move to: a newer Leap, but also switching to another distribution (Tumbleweed, Slowroll, SUSE Linux Enterprise), or a full upgrade on rolling releases; what each means and which repositories it would disable. To answer whether a newer release is out, use <<upgrade.latest,Latest release>> instead.
 
-*Command:* `/upgrade targets` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -65,7 +64,6 @@ held up: it goes on as it started.
 ****
 Upgrade or migrate: target=leap:<version> (newer Leap release), tumbleweed (rolling release), slowroll (Tumbleweed with batched updates) or dup (full upgrade of a rolling release). Disables repositories that may not work on the target. Takes long; reboot afterwards. Takes a snapshot first and refuses without one, unless without_snapshot is set. For SUSE Linux Enterprise use <<upgrade.to_sle,SUSE Linux Enterprise>>.
 
-*Command:* `/upgrade migrate TARGET` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -118,7 +116,6 @@ sudo reboot
 ****
 Migrate Leap to SUSE Linux Enterprise Server for official support by SUSE (the same version, e.g. Leap 16.0 to SLES 16.0). Needs a subscription: the email and registration code from the SUSE Customer Center. The migration follows the community opensuse-migration-tool and is not itself supported by SUSE; the resulting SLES is. One-way.
 
-*Command:* `/upgrade to-sle EMAIL ••••••` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -173,7 +170,6 @@ image::whats-new.png[The conversation during an upgrade to Leap 16.1: six of 107
 ****
 The release notes of a Leap release (version, e.g. 16.1): the entries that concern this system's hardware, desktop and installed packages, and links to the full notes. Use it when the user asks what is new or what changes in a release.
 
-*Command:* `/upgrade release-notes VERSION` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -207,7 +203,6 @@ button that puts up the upgrade (<<welcome-window>>).
 ****
 Check whether this system runs the newest release of its own line: on openSUSE Leap, whether a newer Leap version is out (and which). Use it for 'am I on the latest version', 'is there a new release', 'is Leap 16.1 out'. Tumbleweed, Slowroll and SUSE Linux Enterprise are other distributions, not newer versions, and are not part of the answer.
 
-*Command:* `/upgrade latest` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -224,13 +219,13 @@ curl -s https://get.opensuse.org/api/v0/distributions.json
 === Upgrade at a glance
 
 .Upgrade: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<upgrade.targets,Upgrade options>> |`/upgrade targets` |straight away
-|<<upgrade.latest,Latest release>> |`/upgrade latest` |straight away
-|<<upgrade.migrate,Upgrade>> |`/upgrade migrate TARGET` |after you confirm (hard to undo)
-|<<upgrade.to_sle,SUSE Linux Enterprise>> |`/upgrade to-sle EMAIL ••••••` |after you confirm (hard to undo)
-|<<upgrade.release_notes,What's new>> |`/upgrade release-notes VERSION` |straight away
+|Operation |Runs
+|<<upgrade.targets,Upgrade options>> |straight away
+|<<upgrade.latest,Latest release>> |straight away
+|<<upgrade.migrate,Upgrade>> |after you confirm (hard to undo)
+|<<upgrade.to_sle,SUSE Linux Enterprise>> |after you confirm (hard to undo)
+|<<upgrade.release_notes,What's new>> |straight away
 |===
 // END GENERATED

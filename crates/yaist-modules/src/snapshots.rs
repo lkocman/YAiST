@@ -59,7 +59,7 @@ const ROLLBACK: ActionSpec = ActionSpec {
     id: "snapshots.rollback",
     title: "Roll back",
     description:
-        "Make a snapshot the system that boots next (snapper rollback). Takes effect after a reboot; the current state stays available as a snapshot.",
+        "Make a snapshot the system that boots next (snapper rollback). Takes effect after a reboot; the current state stays available as a snapshot. To undo a big change (\"undo Packman\", \"go back to before the upgrade\"), list the snapshots first and roll back to the newest one described \"before …\" that change, e.g. \"before Packman codecs\".",
     risk: Risk::Dangerous,
     params: &[NUMBER],
 };

@@ -179,13 +179,14 @@ pub fn reportable(plan: &Plan) -> bool {
     !plan.executed.is_empty() && !cancelled && plan.spec.id != REPORT_ACTION
 }
 
-/// The snapshot the helper took before an upgrade, as it said in the log
-/// (`==> snapshot N taken before the upgrade`): where a rollback goes back to.
+/// The snapshot the helper took before an upgrade or switching to Packman's
+/// codecs, as it said in the log (`==> snapshot N taken before the change`):
+/// where a rollback goes back to.
 pub fn snapshot_before(plan: &Plan) -> Option<u32> {
-    if plan.spec.module() != "upgrade" {
+    if plan.spec.module() != "upgrade" && plan.spec.id != "media.packman_codecs" {
         return None;
     }
-    plan.log.iter().find_map(|l| l.strip_prefix("==> snapshot ")?.strip_suffix(" taken before the upgrade")?.parse().ok())
+    plan.log.iter().find_map(|l| l.strip_prefix("==> snapshot ")?.strip_suffix(" taken before the change")?.parse().ok())
 }
 
 /// How the helper judged an upgrade (`==> verdict: …`): unchanged,
@@ -418,10 +419,11 @@ mod tests {
 
     #[test]
     fn rollback_target_from_the_helper_log() {
-        let log = ["==> /usr/bin/snapper -c root create …", "==> snapshot 412 taken before the upgrade", "==> /usr/bin/zypper …"];
+        let log = ["==> /usr/bin/snapper -c root create …", "==> snapshot 412 taken before the change", "==> /usr/bin/zypper …"];
         assert_eq!(snapshot_before(&plan("upgrade.migrate", &log)), Some(412));
         assert_eq!(snapshot_before(&plan("upgrade.migrate", &["==> /usr/bin/zypper …"])), None);
-        // Only upgrades offer it; another action's output can't fake one.
+        assert_eq!(snapshot_before(&plan("media.packman_codecs", &log)), Some(412));
+        // Only those offer it; another action's output can't fake one.
         assert_eq!(snapshot_before(&plan("packages.install", &log)), None);
     }
 

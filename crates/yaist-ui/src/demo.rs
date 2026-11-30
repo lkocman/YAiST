@@ -130,7 +130,7 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                 &[("target", "leap:16.1")],
                 &["/usr/bin/pkexec /usr/libexec/yaist/yaist-helper migrate leap:16.1 google-chrome"],
                 &[
-                    "==> snapshot 42 taken before the upgrade",
+                    "==> snapshot 42 taken before the change",
                     "==> /usr/bin/zypper --releasever 16.1 refresh",
                     "==> /usr/bin/zypper --releasever 16.1 dup --download-in-advance",
                     "Retrieving: 1843 packages, 2.1 GiB",
@@ -152,7 +152,7 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                 &[("target", "leap:16.1")],
                 &["/usr/bin/pkexec /usr/libexec/yaist/yaist-helper migrate-leap 16.1"],
                 &[
-                    "==> snapshot 42 taken before the upgrade",
+                    "==> snapshot 42 taken before the change",
                     "==> /usr/bin/zypper --non-interactive --releasever 16.1 --no-refresh dup --force-resolution --allow-vendor-change",
                     "(1680/1843) Installing: libxshmfence1-1.3.2-160100.2.1.x86_64 [error]",
                     "error: unpacking of archive failed on file /usr/lib64/libxshmfence.so.1.0.0;6745a3c1: cpio: write failed - No space left on device",
@@ -186,7 +186,7 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                 "upgrade.migrate",
                 &[("target", "leap:16.1")],
                 &["/usr/bin/pkexec /usr/libexec/yaist/yaist-helper migrate-leap 16.1"],
-                &["==> snapshot 42 taken before the upgrade", "==> upgraded to 16.1; reboot to finish", "==> verdict: migrated"],
+                &["==> snapshot 42 taken before the change", "==> upgraded to 16.1; reboot to finish", "==> verdict: migrated"],
                 PlanStatus::Done("Moved to openSUSE Leap 16.1; reboot to finish".into()),
             ),
         ],
@@ -228,7 +228,7 @@ fn sample_updates(dup: bool) -> yaist_modules::UpdatePreview {
 }
 
 const UPGRADE_LOG: &[&str] = &[
-    "==> snapshot 42 taken before the upgrade",
+    "==> snapshot 42 taken before the change",
     "==> disabling repositories that may not work on Leap 16.1: google-chrome-beta",
     "==> /usr/bin/zypper --releasever 16.1 refresh",
     "==> /usr/bin/zypper --releasever 16.1 dup --download-in-advance",

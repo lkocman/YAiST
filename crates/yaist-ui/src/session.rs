@@ -336,7 +336,7 @@ impl Session {
             })
             .collect();
         let distro_name = if ctx.distro.pretty.is_empty() { "this system".to_owned() } else { ctx.distro.pretty.clone() };
-        let mut conversation = vec![Entry::Notice(format!("YAiST on {distro_name}. Type /help for the list of commands."))];
+        let mut conversation = vec![Entry::Notice(format!("YAiST on {distro_name}. Type help if you're not sure what to ask."))];
         if !ctx.distro.is_opensuse() {
             conversation
                 .push(Entry::Error(format!("This doesn't look like openSUSE ({}); package and repository modules may not work.", ctx.distro.id)));
@@ -645,6 +645,12 @@ impl Jobs {
         if let Some(name) = text.strip_prefix("/demo").filter(|r| r.is_empty() || r.starts_with(' ')) {
             self.sh.push(Entry::Command(text.to_owned()));
             self.demo(name.trim());
+            return;
+        }
+        // Plain "help": how to use YAiST, in words; /help lists the commands.
+        if crate::welcome::asks_for_help(text) {
+            self.sh.push(Entry::User(text.to_owned()));
+            self.sh.push(Entry::Notice(crate::welcome::help_text(&self.sh.ctx.distro)));
             return;
         }
         // Familiar tool commands (zypper in fish, snapper list) are

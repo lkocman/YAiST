@@ -13,7 +13,6 @@
 ****
 Show what is set up for gaming and multimedia: graphics driver for the detected GPU, Steam, controllers, the SELinux gaming policy, codecs and Flathub.
 
-*Command:* `/media status` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -36,7 +35,6 @@ flatpak remotes --user
 ****
 Set up one item of the gaming and media checklist: graphics (Vulkan driver, or NVIDIA drivers), non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec) or flathub.
 
-*Command:* `/media set-up graphics` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -78,7 +76,6 @@ Set up one item of the gaming and media checklist: graphics (Vulkan driver, or N
 ****
 Everything for gaming in one go: graphics driver for the GPU, Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), controller support and the SELinux gaming policy.
 
-*Command:* `/media set-up-gaming` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal, on Tumbleweed
@@ -125,7 +122,6 @@ flatpak install --user flathub com.valvesoftware.Steam
 ****
 Install the official openh264 codec (H.264 for video calls and browsers) from openSUSE's codec repository. Safe default for most people.
 
-*Command:* `/media openh264` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal, on Tumbleweed
@@ -150,20 +146,31 @@ sudo transactional-update --continue pkg install libopenh264-8 mozilla-openh264
 
 === Full codecs (Packman)
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+Some videos and music don't play with the codecs openSUSE ships. Packman,
+a third-party repository, has builds of ffmpeg, GStreamer and VLC with all
+of them. Installing them replaces many multimedia packages with Packman's,
+so YAiST first takes a snapshot named *before Packman codecs*. If you
+are not happy with the third-party packages afterwards, say *undo
+Packman* in the conversation: the assistant finds that snapshot and
+proposes rolling back to it. *Roll back to snapshot N* on the finished
+plan does the same, and the Snapshots module lists the snapshot too. The
+rollback takes effect after a reboot. The *Play all videos* card on the Welcome page starts
+the same thing.
+
+// TODO(handbook): how it looks in YAiST.
 
 // BEGIN GENERATED media.packman_codecs -- written by `yaist docs` from the module's code; edit the code, not this block
 [[media.packman_codecs]]
 [.operation]
 ****
-Install full multimedia codecs from Packman, a third-party repository, with opi: switches ffmpeg, GStreamer and VLC codecs to Packman's builds. Not for immutable systems; Flatpak apps bring their own codecs instead.
+Install full multimedia codecs from Packman, a third-party repository, with opi: switches ffmpeg, GStreamer and VLC codecs to Packman's builds. Takes a snapshot first, to roll back to. Not for immutable systems; Flatpak apps bring their own codecs instead.
 
-*Command:* `/media packman-codecs` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 .In the terminal
 [source,shell]
 ----
+sudo snapper create --description 'before Packman codecs' --userdata important=yes
 sudo zypper install opi
 opi codecs
 ----
@@ -175,13 +182,13 @@ opi codecs
 === Gaming & media at a glance
 
 .Gaming & media: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<media.status,Gaming and media status>> |`/media status` |straight away
-|<<media.set_up,Set up>> |`/media set-up graphics` |after you confirm
-|<<media.set_up_gaming,Set up gaming>> |`/media set-up-gaming` |after you confirm
-|<<media.openh264,Install openh264>> |`/media openh264` |after you confirm
-|<<media.packman_codecs,Full codecs (Packman)>> |`/media packman-codecs` |after you confirm (hard to undo)
+|Operation |Runs
+|<<media.status,Gaming and media status>> |straight away
+|<<media.set_up,Set up>> |after you confirm
+|<<media.set_up_gaming,Set up gaming>> |after you confirm
+|<<media.openh264,Install openh264>> |after you confirm
+|<<media.packman_codecs,Full codecs (Packman)>> |after you confirm (hard to undo)
 |===
 // END GENERATED

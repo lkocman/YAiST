@@ -342,14 +342,13 @@ impl App {
     }
 
     fn start(&mut self, start: Start) {
+        let i = self.session.state().module_index(start.module());
+        if let Some(i) = i {
+            self.session.select(i);
+            self.table.select(Some(0));
+        }
         match start {
-            Start::Module(id) => {
-                let i = self.session.state().module_index(id);
-                if let Some(i) = i {
-                    self.session.select(i);
-                    self.table.select(Some(0));
-                }
-            }
+            Start::Module(_) => {}
             Start::Action(id) => {
                 let Some(spec) = self.session.registry.get(id).copied() else { return };
                 if spec.params.iter().any(|p| p.required) {
@@ -999,7 +998,7 @@ impl App {
         f.render_widget(block, input_area);
         let prompt = Span::styled(" › ", self.style(if focused { t.accent } else { t.faint }).add_modifier(Modifier::BOLD));
         let line = if self.input.is_empty() {
-            Line::from(vec![prompt, Span::styled("Ask YAiST, or type /help", self.style(t.faint))])
+            Line::from(vec![prompt, Span::styled("Ask YAiST, or type help", self.style(t.faint))])
         } else {
             Line::from(vec![prompt, Span::styled(self.input.clone(), self.style(t.ink_strong))])
         };

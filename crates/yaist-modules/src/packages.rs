@@ -22,9 +22,9 @@ const UPDATES: ActionSpec = ActionSpec {
 const SEARCH: ActionSpec = ActionSpec {
     id: "packages.search",
     title: "Search",
-    description: "Search packages by name in the enabled repositories, showing whether each is installed.",
+    description: "Find software to install: search the enabled repositories by package name, showing whether each is installed.",
     risk: Risk::Read,
-    params: &[Param::text("query", "Search term, e.g. nginx or *vim*").check(validate::search_term)],
+    params: &[Param::text("query", "The program's name, or part of it, e.g. vlc, gimp or libreoffice").check(validate::search_term)],
 };
 
 const INFO: ActionSpec = ActionSpec {

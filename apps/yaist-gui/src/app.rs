@@ -471,9 +471,7 @@ impl App {
 
 impl App {
     fn module_page(&mut self, ui: &mut Ui, v: &View) {
-        let t = Tokens::get(ui.ctx());
-        let i = v.selected;
-        let m = &v.modules[i];
+        let m = &v.modules[v.selected];
         if m.spec.id == "welcome" {
             return self.welcome_page(ui, v);
         }
@@ -483,6 +481,16 @@ impl App {
         if m.spec.id == "upgrade" {
             return self.upgrade_page(ui, v);
         }
+        // The whole page scrolls, the table's rows too: a table scrolling on
+        // its own got only the height left under the buttons and banners,
+        // which on a small screen or with big text is none.
+        egui::ScrollArea::vertical().id_salt(("module-page", m.spec.id)).auto_shrink(false).show(ui, |ui| self.module_body(ui, v));
+    }
+
+    fn module_body(&mut self, ui: &mut Ui, v: &View) {
+        let t = Tokens::get(ui.ctx());
+        let i = v.selected;
+        let m = &v.modules[i];
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             widgets::tag(ui, &format!("{:02}", i), t.module(i), t.invert_fg);
@@ -663,10 +671,14 @@ impl App {
             widgets::hud(ui, "  nothing here", t.faint);
             return;
         }
-        egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW_H, table.rows.len(), |ui, range| {
+        // The rows scroll with the page; only the ones in view are drawn.
+        ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for row in &table.rows[range] {
+            for row in &table.rows {
                 let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), egui::Sense::click());
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
                 if resp.contains_pointer() {
                     ui.painter().rect_filled(rect, CornerRadius::ZERO, t.sunken);
                 }
@@ -1229,12 +1241,11 @@ impl App {
     }
 
     fn start(&mut self, start: Start, v: &View) {
+        if let Some(i) = v.modules.iter().position(|m| m.spec.id == start.module()) {
+            self.acts.push(Act::Select(i));
+        }
         match start {
-            Start::Module(id) => {
-                if let Some(i) = v.modules.iter().position(|m| m.spec.id == id) {
-                    self.acts.push(Act::Select(i));
-                }
-            }
+            Start::Module(_) => {}
             Start::Action(id) => {
                 let Some(spec) = self.session.registry.get(id).copied() else { return };
                 if spec.params.iter().any(|p| p.required) {
@@ -1437,7 +1448,7 @@ impl App {
                 let edit = fu.add(
                     egui::TextEdit::singleline(&mut self.input)
                         .lock_focus(completing)
-                        .hint_text(RichText::new("Ask YAiST, or type /help").color(t.faint))
+                        .hint_text(RichText::new("Ask YAiST, or type help").color(t.faint))
                         .frame(Frame::NONE)
                         .desired_width(field.width() - 24.0)
                         .font(FontId::new(14.0, egui::FontFamily::Proportional)),
@@ -1649,7 +1660,7 @@ impl App {
                 }
                 PlanStatus::Done(m) => {
                     status_line(ui, "done", t.good, m, t.ink);
-                    // Second thoughts after an upgrade: back to how it was;
+                    // Second thoughts after an upgrade or Packman: back to how it was;
                     // and what the new release brings, to read before the
                     // reboot.
                     let snapshot = yaist_ui::snapshot_before(p);
@@ -1660,7 +1671,7 @@ impl App {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             if let Some(n) = snapshot {
                                 if widgets::badge_button(ui, &format!("Roll back to snapshot {n}"), None)
-                                    .on_hover_text("Proposes booting the snapshot taken before the upgrade; you confirm it first")
+                                    .on_hover_text("Proposes booting the snapshot taken before the change; you confirm it first")
                                     .clicked()
                                 {
                                     self.acts.push(rollback(n));
@@ -1735,7 +1746,7 @@ impl App {
                         }
                         if let Some(n) = yaist_ui::snapshot_before(p).filter(|_| verdict != Some("unchanged")) {
                             if widgets::button(ui, &format!("Roll back to snapshot {n}"), Kind::Secondary, 0.0)
-                                .on_hover_text("Proposes booting the snapshot taken before the upgrade; you confirm it first")
+                                .on_hover_text("Proposes booting the snapshot taken before the change; you confirm it first")
                                 .clicked()
                             {
                                 self.acts.push(rollback(n));
@@ -1979,7 +1990,9 @@ impl App {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if widgets::button(ui, "Review", Kind::Primary, 120.0).clicked() {
+                // Reads don't need reviewing: the button says what happens.
+                let go = if form.spec.risk == Risk::Read { form.spec.title } else { "Review" };
+                if widgets::button(ui, go, Kind::Primary, 120.0).clicked() {
                     submit = true;
                 }
                 if widgets::button(ui, "Cancel", Kind::Secondary, 0.0).clicked() {

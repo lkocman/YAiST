@@ -362,10 +362,13 @@ fn migrate_sle(email: &str, regcode_file: &str, without_snapshot: bool, disable:
 
 /// Full multimedia codecs from Packman, via opi (adds Packman and switches the
 /// multimedia packages to its builds). Third-party; not for immutable systems.
+/// That replaces many packages, so a snapshot comes first to roll back to.
 fn codecs_packman() -> R {
     if transactional() {
         return Err("Packman codecs are not supported on immutable systems; use Flatpak apps, which bring their own codecs".into());
     }
+    // Codecs are no upgrade: a snapshot when possible, never a refusal.
+    snapshot_before(false, "before Packman codecs", false, true)?;
     zypper(&["install", "opi"])?;
     exec("/usr/bin/opi", &["-n", "codecs"])
 }
@@ -385,7 +388,7 @@ fn snapshot_before(tx: bool, description: &str, continuing: bool, without: bool)
     if continuing {
         if readiness.can_roll_back() {
             if let Some(n) = snapshot_named(description) {
-                println!("==> snapshot {n} taken before the upgrade");
+                println!("==> snapshot {n} taken before the change");
             }
         }
         return Ok(());
@@ -394,7 +397,7 @@ fn snapshot_before(tx: bool, description: &str, continuing: bool, without: bool)
         return Err(problem);
     }
     if !readiness.can_roll_back() {
-        println!("    (no snapshot before the upgrade, as asked: {})", readiness.summary());
+        println!("    (no snapshot before the change, as asked: {})", readiness.summary());
         return Ok(());
     }
     let args =
@@ -412,7 +415,7 @@ fn snapshot_before(tx: bool, description: &str, continuing: bool, without: bool)
         return Err(format!("taking a snapshot failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     // yaist_ui::snapshot_before reads this line.
-    println!("==> snapshot {number} taken before the upgrade");
+    println!("==> snapshot {number} taken before the change");
     Ok(())
 }
 

@@ -165,11 +165,14 @@ system:
 | `/clear` | clears the conversation and the assistant's memory of it |
 | `/zoom in\|out\|reset\|150%` | text size (GUI) |
 | `/demo [scene]` | made-up cards for screenshots; not in `/help` |
+| `help` or `?` (no slash) | for people: what to ask, with examples, and the forums; no commands (`welcome::help_text`). The clients' hints point here, not to `/help` |
 
 `yaist_ui::complete::CLIENT_COMMANDS` lists them with their argument words.
 A new session command goes there too, so that Tab knows it.
 
 ## Completion
+
+![The conversation input with /firewall open-port typed; above it the possible actions allow-service, available-services, open-port, overview and remove, with open-port picked](screenshots/completion.png)
 
 `command::complete(registry, line, client_commands)` completes the last
 word of a line (the text before the cursor). It returns where that word
