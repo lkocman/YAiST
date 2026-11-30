@@ -106,9 +106,14 @@ the real change, report links open the browser).
 
 | Scene | Shows |
 |---|---|
+| `report-disk-full` | a Leap upgrade that ran out of disk space: "Probably not a bug", free space and continue |
 | `report-distro` | a package's `%post` script fails: "Report a Tumbleweed bug" suggested |
 | `report-yaist` | YAiST misreads zypper: "Report a YAiST issue" suggested |
+| `snapshots-off` | the Snapshots panel with snapper missing on btrfs: the switch off, "Set up snapshots" |
+| `snapshots-unavailable` | the Snapshots panel on ext4: snapshots unavailable, keep a backup |
+| `upgrade-done` | a finished upgrade: roll back, or "What's new in Leap 16.1" |
 | `upgrade-incomplete` | an upgrade that stopped part-way: continue it or roll back |
+| `upgrade-no-snapshot` | an upgrade proposed with snapshots off: "Set up snapshots first" instead of Confirm |
 | `upgrade-running` | an upgrade under way, offering what's new meanwhile ("Tell me" really reads the notes) |
 | `whats-new` | what that tells: the release-notes entries for this system and a summary |
 

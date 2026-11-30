@@ -136,6 +136,40 @@ pub fn button_sized(ui: &mut Ui, text: &str, kind: Kind, width: f32, height: f32
     }
 }
 
+/// A big on/off switch for a feature of the system, square like the rest:
+/// the knob right and filled with `on_colour` when on. Clicking it means
+/// "turn it on/off"; the caller proposes the change. Disabled, it only
+/// shows the state.
+pub fn switch(ui: &mut Ui, on: bool, on_colour: Color32, height: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let enabled = ui.is_enabled();
+    let (rect, resp) = ui.allocate_exact_size(vec2(height * 2.0, height), if enabled { Sense::click() } else { Sense::hover() });
+    let hovered = resp.hovered() && enabled;
+    let p = ui.painter();
+    let track = if on { on_colour } else { t.sunken };
+    p.rect(rect, CornerRadius::ZERO, track, Stroke::new(1.0, if hovered { t.ink_strong } else { t.line_strong }), egui::StrokeKind::Inside);
+    let pad = 4.0;
+    let side = height - 2.0 * pad;
+    let x = if on { rect.right() - pad - side } else { rect.left() + pad };
+    let knob = egui::Rect::from_min_size(egui::pos2(x, rect.top() + pad), vec2(side, side));
+    p.rect_filled(
+        knob,
+        CornerRadius::ZERO,
+        if on {
+            t.invert_fg
+        } else if hovered {
+            t.ink_strong
+        } else {
+            t.muted
+        },
+    );
+    if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
+}
+
 /// A suggestion chip: natural-case text on a sunken fill; inverts on hover.
 pub fn chip(ui: &mut Ui, text: &str) -> Response {
     let t = Tokens::get(ui.ctx());

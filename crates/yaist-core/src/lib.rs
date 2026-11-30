@@ -11,6 +11,7 @@ pub mod date;
 pub mod log;
 mod output;
 mod registry;
+pub mod snapshot;
 pub mod validate;
 
 pub use action::{ActionSpec, Args, Param, ParamKind, Risk, Validator};

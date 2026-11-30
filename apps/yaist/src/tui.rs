@@ -661,6 +661,20 @@ impl App {
         if m.spec.id == "packages" {
             head_lines.push(self.update_line(s));
         }
+        // Snapshots lead with whether they are on at all.
+        let snapshots_off = m.spec.id == "snapshots" && !s.snapshots.can_roll_back();
+        if m.spec.id == "snapshots" {
+            let (colour, hint) = match &s.snapshots {
+                yaist_core::snapshot::Readiness::CanSetUp { .. } => (t.warn, "  [a] Set up snapshots"),
+                yaist_core::snapshot::Readiness::Unavailable(_) => (t.faint, ""),
+                _ => (t.good, ""),
+            };
+            head_lines.push(Line::from(vec![
+                Span::raw(" "),
+                self.badge(&format!("snapshots {}", s.snapshots.label()), colour),
+                Span::styled(hint, self.style(t.ink_strong).add_modifier(Modifier::BOLD)),
+            ]));
+        }
         f.render_widget(Paragraph::new(head_lines), head);
 
         let mut spans = vec![Span::raw(" ")];
@@ -676,6 +690,16 @@ impl App {
         }
         f.render_widget(Paragraph::new(Line::from(spans)), buttons);
 
+        if snapshots_off {
+            let mut text = s.snapshots.summary();
+            if let yaist_core::snapshot::Readiness::CanSetUp { .. } = s.snapshots {
+                text.push_str(
+                    "\n\nPress a, then Set up snapshots: it installs snapper and its plugins and configures it for /. Do this before any upgrade.",
+                );
+            }
+            f.render_widget(Paragraph::new(text).style(self.style(t.ink)).wrap(ratatui::widgets::Wrap { trim: false }), content);
+            return;
+        }
         match &m.panel {
             Panel::Loading => f.render_widget(Paragraph::new(Line::from(self.hud(" loading…", t.faint))), content),
             Panel::Locked => f.render_widget(
@@ -929,7 +953,7 @@ impl App {
             lines.push(Line::from(""));
         }
         for e in &s.conversation {
-            self.entry_lines(e, width, &mut lines);
+            self.entry_lines(e, s, width, &mut lines);
             lines.push(Line::from(""));
         }
         if let Some(what) = &s.busy {
@@ -989,7 +1013,7 @@ impl App {
         }
     }
 
-    fn entry_lines(&self, e: &Entry, width: usize, out: &mut Vec<Line<'static>>) {
+    fn entry_lines(&self, e: &Entry, state: &State, width: usize, out: &mut Vec<Line<'static>>) {
         let t = &self.t;
         let text = |out: &mut Vec<Line<'static>>, s: &str, fg: Rgb, indent: usize| {
             for l in wrap(s, width.saturating_sub(indent)) {
@@ -1052,6 +1076,36 @@ impl App {
                 }
                 for l in wrap(p.spec.description, width.saturating_sub(3)) {
                     out.push(Line::from(vec![Span::styled(" │ ", self.style(risk)), Span::styled(l, self.style(t.muted))]));
+                }
+                // An upgrade with no snapshot to roll back to: say so, and
+                // how to go on (the upgrade itself refuses otherwise).
+                if p.status == PlanStatus::Pending && yaist_ui::blocked_by_snapshots(p, &state.distro, &state.snapshots) {
+                    let next = match state.snapshots {
+                        yaist_core::snapshot::Readiness::CanSetUp { .. } => {
+                            "Set snapshots up first (/snapshots set-up), or [e] edit and set without snapshot to go ahead with no way back."
+                        }
+                        _ => "Back up your data first, then [e] edit and set without snapshot to go ahead with no way back.",
+                    };
+                    for l in wrap(&format!("no snapshot: {} {next}", state.snapshots.summary()), width.saturating_sub(3)) {
+                        out.push(Line::from(vec![Span::styled(" │ ", self.style(t.warn)), Span::styled(l, self.style(t.warn))]));
+                    }
+                }
+                // What's new in the release an upgrade goes to: a hint while
+                // it runs and once it is done.
+                let notes = if p.spec.id == "upgrade.migrate" && matches!(p.status, PlanStatus::Running | PlanStatus::Done(_)) {
+                    yaist_ui::release_notes::Target::of_upgrade(p.args.str("target"))
+                } else {
+                    None
+                };
+                if let Some(target) = notes {
+                    let cmd = match &target {
+                        yaist_ui::release_notes::Target::Leap(v) => format!("/upgrade release-notes {v}"),
+                        _ => format!("ask \"what's new in {}?\"", target.name()),
+                    };
+                    out.push(Line::from(vec![
+                        Span::styled(" │ ", self.style(risk)),
+                        self.hud(&format!("what's new in {}: {cmd}", target.name()), t.accent),
+                    ]));
                 }
                 let status = match &p.status {
                     PlanStatus::Pending => Line::from(vec![

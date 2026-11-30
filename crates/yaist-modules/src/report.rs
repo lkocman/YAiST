@@ -215,13 +215,22 @@ async fn environment(ctx: &Context) -> Vec<String> {
     vec![format!("- System: {system}, {}, {mode} mode", std::env::consts::ARCH), format!("- YAiST: {yaist}")]
 }
 
-/// The likely place for a failure, from its error text, and why: a
-/// package's own script or a dependency problem in the repositories is the
-/// distribution's; a name that doesn't exist is no one's ("none"); anything
-/// else is first YAiST's to look at.
-pub fn suggest(error: &str) -> (&'static str, &'static str) {
+/// The likely place for a failure, from its error text and the end of what
+/// the commands printed (`log`; the error alone often only says that zypper
+/// failed), and why:
+/// - "none": no one's bug: a full disk, a name that doesn't exist, the
+///   network down;
+/// - "opensuse": a package's script, RPM itself or a dependency problem in
+///   the repositories;
+/// - "yaist": YAiST's own doing, such as output it couldn't read;
+/// - "unsure": nothing points either way. zypper and rpm fail for many
+///   reasons that are not YAiST's, so that is no reason to blame it.
+pub fn suggest(error: &str, log: &str) -> (&'static str, &'static str) {
     let e = error.to_lowercase();
-    if not_found(&e) {
+    let all = format!("{e}\n{}", log.to_lowercase());
+    if disk_full(&all) {
+        ("none", "the disk is full. Free some space (old snapshots often take most of it, see Snapshots), then Continue the upgrade or Retry")
+    } else if not_found(&e) {
         ("none", "the name doesn't exist, perhaps a typo")
     } else if offline(&e) {
         ("none", "the network was down or the server unreachable; try again")
@@ -229,9 +238,52 @@ pub fn suggest(error: &str) -> (&'static str, &'static str) {
         ("opensuse", "a package's script failed")
     } else if ["unresolved package conflict", "nothing provides", "conflicts with"].iter().any(|s| e.contains(s)) {
         ("opensuse", "a dependency problem in the repositories")
+    } else if rpm_failed(&e) {
+        ("opensuse", "RPM failed to install or remove a package")
+    } else if yaists_own(&e) {
+        ("yaist", "YAiST misread or mishandled what the tools said")
+    } else if rpm_failed(&all) {
+        ("opensuse", "RPM failed to install or remove a package")
     } else {
-        ("yaist", "no sign of a package problem")
+        ("unsure", "nothing in the output points to the distribution or to YAiST")
     }
+}
+
+/// Out of disk space or quota, as the kernel, rpm and zypper say it.
+fn disk_full(e: &str) -> bool {
+    [
+        "no space left on device",
+        // rpm: "installing package X needs 120MB more space on the / filesystem"
+        "more space on the",
+        "more inodes on the",
+        "running out of disk space",
+        "not enough disk space",
+        "not enough free space",
+        "disk quota exceeded",
+    ]
+    .iter()
+    .any(|s| e.contains(s))
+}
+
+/// RPM's transaction failed: unpacking, installing or removing a package.
+fn rpm_failed(e: &str) -> bool {
+    ["rpm failed", "subprocess failed", "unpacking of archive failed", "cpio: "].iter().any(|s| e.contains(s))
+        || e.lines().any(|l| (l.contains("installation of ") || l.contains("removal of ")) && l.contains(" failed"))
+}
+
+/// Errors only YAiST's own code produces.
+fn yaists_own(e: &str) -> bool {
+    [
+        "could not read zypper's output",
+        "reading snapper's output",
+        "snapper returned no data",
+        "yaist-helper not found",
+        "has no parameter",
+        // A local package YAiST handed over under a path zypper doesn't see.
+        "not found on medium 'dir:",
+    ]
+    .iter()
+    .any(|s| e.contains(s))
 }
 
 /// The server couldn't be reached at all: no network, no DNS (as for a
@@ -349,6 +401,7 @@ mod tests {
 
     #[test]
     fn target_suggestion() {
+        let suggest = |e: &str| super::suggest(e, "");
         assert_eq!(suggest("bar-2: %post scriptlet failed"), ("opensuse", "a package's script failed"));
         assert_eq!(suggest("unresolved package conflict, no packages were changed: …").0, "opensuse");
         assert_eq!(suggest("could not read zypper's output: unexpected end").0, "yaist");
@@ -359,5 +412,33 @@ mod tests {
         // Seen right after a Leap 16.0 -> 16.1 dup restarted the network.
         let dns = "/usr/bin/pkexec failed (exit status: 1): - Download (curl) error for 'http://cdn.opensuse.org/distribution/leap/16.1/repo/oss/x86_64/content':\n  Error code: Connection failed\n  Error message: Could not resolve host: cdn.opensuse.org";
         assert_eq!(suggest(dns).0, "none");
+        // Something failed, nobody knows why: not YAiST's by default.
+        assert_eq!(suggest("/usr/bin/zypper refresh failed (exit status: 4)").0, "unsure");
+    }
+
+    /// A Leap 16.0 -> 16.1 upgrade on a full disk, as the user saw it.
+    const UPGRADE_ON_FULL_DISK: &str = "/yaist/yaist-helper failed (exit status: 1): Installation of libxshmfence1-1.3.2-160100.2.1.x86_64 failed:\nError: Subprocess failed. Error: RPM failed: Command exited with status 1.\nProblem occurred during or after installation or removal of packages:\nInstallation has been aborted as directed.\nPlease see the above error message for a hint.\nyaist-helper: the upgrade is incomplete: os-release says version 16.0, not 16.1; 161 packages are still to be upgraded";
+
+    #[test]
+    fn a_full_disk_is_no_ones_bug() {
+        let log = "(1680/1843) Installing: libxshmfence1-1.3.2-160100.2.1.x86_64 [error]\n\
+error: unpacking of archive failed on file /usr/lib64/libxshmfence.so.1.0.0;6745a3c1: cpio: write failed - No space left on device\n\
+error: libxshmfence1-1.3.2-160100.2.1.x86_64: install failed";
+        let (target, why) = suggest(UPGRADE_ON_FULL_DISK, log);
+        assert_eq!(target, "none");
+        assert!(why.contains("disk is full") && why.contains("snapshots") && why.contains("Continue the upgrade"), "{why}");
+        // rpm's own check before the transaction.
+        let log = "installing package kernel-default-6.12.0-160100.9.1.x86_64 needs 212MB more space on the / filesystem";
+        assert_eq!(suggest(UPGRADE_ON_FULL_DISK, log).0, "none");
+        assert_eq!(suggest("cp: error writing '/home/x': Disk quota exceeded", "").0, "none");
+    }
+
+    #[test]
+    fn rpm_failing_is_the_distributions() {
+        assert_eq!(suggest(UPGRADE_ON_FULL_DISK, ""), ("opensuse", "RPM failed to install or remove a package"));
+        assert_eq!(suggest(UPGRADE_ON_FULL_DISK, "Retrieving: 1843 packages\n(1680/1843) Installing: libxshmfence1 [error]").0, "opensuse");
+        assert_eq!(suggest("Removal of foo-1.0-1.1.x86_64 failed:\nError: Subprocess failed.", "").0, "opensuse");
+        // Only in the log: still RPM's.
+        assert_eq!(suggest("/usr/bin/zypper dup failed (exit status: 8)", "error: unpacking of archive failed on file /usr/bin/x").0, "opensuse");
     }
 }

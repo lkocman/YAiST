@@ -13,6 +13,7 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
 use yaist_core::shell_quote as sq;
+use yaist_core::snapshot::Readiness;
 use yaist_core::{validate, ActionSpec, Context, Distro, ModuleSpec, Output, Param, Registry, Risk, Table};
 
 use crate::{helper, zypper};
@@ -56,6 +57,13 @@ const KEEP: Param = Param::text(
 .default("google-chrome")
 .check(validate::names);
 
+/// Without snapshots set up (or on a filesystem that has none), upgrades
+/// refuse to start unless the user said so.
+const WITHOUT_SNAPSHOT: Param = Param::boolean(
+    "without_snapshot",
+    "Upgrade even though no snapshot can be taken first (snapshots not set up, or the root filesystem isn't btrfs), so there is no way back if it goes wrong. Only when the user asked for it; otherwise set snapshots up first (snapshots.set_up)",
+);
+
 const LATEST: ActionSpec = ActionSpec {
     id: "upgrade.latest",
     title: "Latest release",
@@ -75,9 +83,9 @@ const TARGETS: ActionSpec = ActionSpec {
 const MIGRATE: ActionSpec = ActionSpec {
     id: "upgrade.migrate",
     title: "Upgrade",
-    description: "Upgrade or migrate: target=leap:<version> (newer Leap release), tumbleweed (rolling release), slowroll (Tumbleweed with batched updates) or dup (full upgrade of a rolling release). Disables repositories that may not work on the target. Takes long; reboot afterwards. For SUSE Linux Enterprise use to_sle.",
+    description: "Upgrade or migrate: target=leap:<version> (newer Leap release), tumbleweed (rolling release), slowroll (Tumbleweed with batched updates) or dup (full upgrade of a rolling release). Disables repositories that may not work on the target. Takes long; reboot afterwards. Takes a snapshot first and refuses without one, unless without_snapshot is set. For SUSE Linux Enterprise use to_sle.",
     risk: Risk::Dangerous,
-    params: &[Param::text("target", "What to move to, as listed in the upgrade options").check(target_ok), KEEP],
+    params: &[Param::text("target", "What to move to, as listed in the upgrade options").check(target_ok), KEEP, WITHOUT_SNAPSHOT],
 };
 
 const TO_SLE: ActionSpec = ActionSpec {
@@ -89,6 +97,7 @@ const TO_SLE: ActionSpec = ActionSpec {
         Param::text("email", "Email address of your SUSE Customer Center account").check(email_ok),
         Param::text("regcode", "Registration code from the SUSE Customer Center").secret().check(regcode_ok),
         KEEP,
+        WITHOUT_SNAPSHOT,
     ],
 };
 
@@ -106,7 +115,7 @@ pub fn register(reg: &mut Registry) {
     reg.shell(LATEST.id, |_, _| vec!["grep -E '^(NAME|VERSION)=' /etc/os-release".into(), format!("curl -s {RELEASES_API}")]);
     reg.action(MIGRATE, |ctx, args| async move {
         let keep: Vec<String> = args.str("keep_enabled").split_whitespace().map(str::to_owned).collect();
-        migrate(&ctx, args.str("target"), &keep).await
+        migrate(&ctx, args.str("target"), &keep, args.bool("without_snapshot")).await
     });
     // Upgraded, the reboot still to come: the new-release banner may still
     // offer it, and running it again would only repeat the downloads.
@@ -120,15 +129,18 @@ pub fn register(reg: &mut Registry) {
     });
     reg.action(TO_SLE, |ctx, args| async move {
         let keep: Vec<String> = args.str("keep_enabled").split_whitespace().map(str::to_owned).collect();
-        to_sle(&ctx, args.str("email"), args.str("regcode"), &keep).await
+        to_sle(&ctx, args.str("email"), args.str("regcode"), &keep, args.bool("without_snapshot")).await
     });
     reg.shell(TARGETS.id, |_, _| vec!["cat /etc/os-release".into(), "zypper repos --uri".into()]);
-    reg.shell(MIGRATE.id, |a, d| migrate_shell(a.str("target"), a.str("keep_enabled"), d));
+    reg.shell(MIGRATE.id, |a, d| migrate_shell(a.str("target"), a.str("keep_enabled"), a.bool("without_snapshot"), d));
     reg.shell(TO_SLE.id, |a, _| {
-        vec![
-            "sudo snapper create --description 'before the upgrade' --userdata important=yes --print-number".into(),
+        let mut cmds: Vec<String> = Vec::new();
+        if !a.bool("without_snapshot") {
+            cmds.push("sudo snapper create --description 'before the upgrade' --userdata important=yes --print-number".into());
+        }
+        cmds.extend([
             format!("sudo zypper modifyrepo --disable <every repository except openSUSE:* and {}>", a.str("keep_enabled")),
-            "sudo zypper install suseconnect-ng snapper grub2-snapper-plugin".into(),
+            "sudo zypper install suseconnect-ng snapper grub2-snapper-plugin   # those not installed yet (rpm -q)".into(),
             "sudo cp /etc/os-release /etc/os-release.backup   # then write a SLES os-release and product".into(),
             "sudo rpm -e --nodeps openSUSE-release openSUSE-repos".into(),
             format!("sudo suseconnect -e {} -r REGCODE", sq(a.str("email"))),
@@ -138,11 +150,12 @@ pub fn register(reg: &mut Registry) {
             "sudo zypper install branding-SLE-<major> grub2-branding-SLE wallpaper-branding-SLE-<major> plymouth-branding-SLE systemd-presets-branding-SLE"
                 .into(),
             "sudo reboot".into(),
-        ]
+        ]);
+        cmds
     });
 }
 
-fn migrate_shell(target: &str, keep: &str, d: &Distro) -> Vec<String> {
+fn migrate_shell(target: &str, keep: &str, without_snapshot: bool, d: &Distro) -> Vec<String> {
     let z = if d.transactional { "sudo transactional-update --continue run zypper" } else { "sudo zypper" };
     if target == "dup" {
         return vec![
@@ -151,7 +164,7 @@ fn migrate_shell(target: &str, keep: &str, d: &Distro) -> Vec<String> {
         ];
     }
     let mut cmds = Vec::new();
-    if !d.transactional {
+    if !d.transactional && !without_snapshot {
         cmds.push("sudo snapper create --description 'before the upgrade' --userdata important=yes --print-number".into());
     }
     cmds.push(format!("{z} modifyrepo --disable <every repository except openSUSE:*, NVIDIA:* and {keep}>"));
@@ -472,7 +485,15 @@ async fn targets(ctx: &Context) -> Result<Output> {
         n.join("; ")
     };
     let rolling_repos = if leap_line(d).is_some() || d.rolling { repos_to_disable(ctx, &keep, ROLLING).await.ok() } else { None };
+    // Said first on every move that changes the system in place: whether a
+    // snapshot can be taken before it.
+    let snapshot_note = upgrade_snapshot_note(&Readiness::detect(d.transactional));
     let rolling_notes = rolling_repos.as_ref().map(|(dis, kept)| repo_notes(dis, kept)).unwrap_or_default();
+    let rolling_notes = match &snapshot_note {
+        Some(n) if rolling_notes.is_empty() => n.clone(),
+        Some(n) => format!("{n}; {rolling_notes}"),
+        None => rolling_notes,
+    };
 
     if d.rolling {
         let how = if d.transactional {
@@ -522,6 +543,9 @@ async fn targets(ctx: &Context) -> Result<Output> {
             for (ver, state) in releases {
                 let (disable, kept) = repos_to_disable(ctx, &keep, &ver).await?;
                 let mut notes = vec![format!("switch openSUSE repos to {ver}, then zypper --releasever {ver} dup")];
+                if let Some(n) = &snapshot_note {
+                    notes.insert(0, n.clone());
+                }
                 if d.transactional {
                     notes.push("inside a new snapshot; reboot to use it".into());
                 }
@@ -594,8 +618,33 @@ async fn targets(ctx: &Context) -> Result<Output> {
     Ok(Output::Table(t))
 }
 
-async fn migrate(ctx: &Context, target: &str, keep: &[String]) -> Result<Output> {
+/// The upgrade options' word on snapshots, when an upgrade couldn't be
+/// rolled back.
+fn upgrade_snapshot_note(r: &Readiness) -> Option<String> {
+    match r {
+        Readiness::Transactional | Readiness::Ready => None,
+        Readiness::CanSetUp { .. } => Some("no snapshot to roll back to: snapshots are off, set them up first (snapshots.set_up)".into()),
+        Readiness::Unavailable(fs) => Some(format!("no snapshot possible ({fs}, not btrfs): no way back, back up your data first")),
+    }
+}
+
+/// Whether an upgrade may start: it changes the system in place, so it
+/// needs a snapshot to roll back to, unless the user said to go without one.
+/// Continuing an interrupted upgrade goes on as it started (the snapshot,
+/// if any, was taken then). Returns the helper's flag to pass, if any.
+fn snapshot_gate(readiness: &Readiness, continuing: bool, without: bool) -> Result<Option<&'static str>> {
+    if continuing {
+        return Ok(without.then_some("--without-snapshot"));
+    }
+    match readiness.upgrade_problem() {
+        Some(problem) if !without => bail!("{problem}"),
+        _ => Ok(without.then_some("--without-snapshot")),
+    }
+}
+
+async fn migrate(ctx: &Context, target: &str, keep: &[String], without: bool) -> Result<Output> {
     let d = &ctx.distro;
+    let readiness = Readiness::detect(d.transactional);
     match target {
         "dup" if d.rolling => {
             if d.transactional {
@@ -608,8 +657,12 @@ async fn migrate(ctx: &Context, target: &str, keep: &[String]) -> Result<Output>
         "dup" => bail!("a full dup is for rolling releases; on {} pick a newer release", d.pretty),
         "sle" => bail!("migrating to SUSE Linux Enterprise needs a registration code: use upgrade.to_sle"),
         "tumbleweed" | "slowroll" => {
+            // Already there: continuing a migration that stopped part-way.
+            let continuing = if target == "slowroll" { is_slowroll(d) } else { d.id == "opensuse-tumbleweed" && !is_slowroll(d) };
+            let flag = snapshot_gate(&readiness, continuing, without)?;
             let (aliases, _) = repos_to_disable(ctx, keep, ROLLING).await?;
             let mut args = vec!["migrate-rolling", target];
+            args.extend(flag);
             args.extend(aliases.iter().map(String::as_str));
             let out = helper::run(ctx, &args).await?;
             Ok(Output::Done(done(&format!("openSUSE {}", if target == "slowroll" { "Slowroll" } else { "Tumbleweed" }), &aliases, &out)))
@@ -624,8 +677,10 @@ async fn migrate(ctx: &Context, target: &str, keep: &[String]) -> Result<Output>
             if version != d.version && !leap_releases(key, &d.version).await?.iter().any(|(v, _)| v == version) {
                 bail!("{version} is not an available upgrade from {}", d.version);
             }
+            let flag = snapshot_gate(&readiness, version == d.version, without)?;
             let (aliases, _) = repos_to_disable(ctx, keep, version).await?;
             let mut args = vec!["migrate-leap", version];
+            args.extend(flag);
             args.extend(aliases.iter().map(String::as_str));
             let out = helper::run(ctx, &args).await?;
             Ok(Output::Done(done(&format!("{line} {version}"), &aliases, &out)))
@@ -664,11 +719,12 @@ fn done(what: &str, disabled: &[String], helper_out: &str) -> String {
 
 /// The registration code reaches yaist-helper through a file only the user
 /// can read, never on a command line.
-async fn to_sle(ctx: &Context, email: &str, regcode: &str, keep: &[String]) -> Result<Output> {
+async fn to_sle(ctx: &Context, email: &str, regcode: &str, keep: &[String], without: bool) -> Result<Output> {
     let d = &ctx.distro;
     if d.id != "opensuse-leap" || d.transactional {
         bail!("migrating to SUSE Linux Enterprise works from (non-immutable) Leap; see {SUSE_SERVER}");
     }
+    let flag = snapshot_gate(&Readiness::detect(false), false, without)?;
     let (aliases, _) = repos_to_disable(ctx, keep, ROLLING).await?;
     let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
     let path = format!("{dir}/yaist-regcode-{}", std::process::id());
@@ -679,6 +735,7 @@ async fn to_sle(ctx: &Context, email: &str, regcode: &str, keep: &[String]) -> R
         f.write_all(regcode.as_bytes())?;
     }
     let mut args = vec!["migrate-sle", email, path.as_str()];
+    args.extend(flag);
     args.extend(aliases.iter().map(String::as_str));
     let result = helper::run(ctx, &args).await;
     let _ = std::fs::remove_file(&path);
@@ -687,9 +744,46 @@ async fn to_sle(ctx: &Context, email: &str, regcode: &str, keep: &[String]) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{latest_of, phase_of, repo_fate, upgraded_to, Fate};
+    use super::{latest_of, phase_of, repo_fate, snapshot_gate, upgrade_snapshot_note, upgraded_to, Fate};
     use serde_json::Value;
+    use yaist_core::snapshot::Readiness;
     use yaist_core::Distro;
+
+    #[test]
+    fn no_upgrade_without_a_snapshot_unless_asked() {
+        let off = Readiness::CanSetUp { snapper: false, config: false };
+        let ext4 = Readiness::Unavailable("ext4".into());
+        // Can be rolled back: goes ahead, with or without the flag.
+        assert_eq!(snapshot_gate(&Readiness::Ready, false, false).unwrap(), None);
+        assert_eq!(snapshot_gate(&Readiness::Transactional, false, false).unwrap(), None);
+        // Snapshots off: refused, pointing to the set-up.
+        let e = snapshot_gate(&off, false, false).unwrap_err().to_string();
+        assert!(e.contains("snapshots are not set up") && e.contains("snapshots.set_up"), "{e}");
+        // Not btrfs: refused, asking for a backup.
+        let e = snapshot_gate(&ext4, false, false).unwrap_err().to_string();
+        assert!(e.contains("ext4, not btrfs") && e.contains("Back up"), "{e}");
+        // Asked for explicitly: goes ahead, and the helper hears it.
+        assert_eq!(snapshot_gate(&off, false, true).unwrap(), Some("--without-snapshot"));
+        assert_eq!(snapshot_gate(&ext4, false, true).unwrap(), Some("--without-snapshot"));
+        // Continuing an interrupted upgrade goes on as before.
+        assert_eq!(snapshot_gate(&off, true, false).unwrap(), None);
+        assert_eq!(snapshot_gate(&ext4, true, false).unwrap(), None);
+    }
+
+    #[test]
+    fn upgrade_options_say_when_there_is_no_way_back() {
+        assert_eq!(upgrade_snapshot_note(&Readiness::Ready), None);
+        assert_eq!(upgrade_snapshot_note(&Readiness::Transactional), None);
+        assert!(upgrade_snapshot_note(&Readiness::CanSetUp { snapper: true, config: false }).unwrap().contains("snapshots.set_up"));
+        assert!(upgrade_snapshot_note(&Readiness::Unavailable("xfs".into())).unwrap().contains("xfs, not btrfs"));
+    }
+
+    #[test]
+    fn the_terminal_recipe_skips_the_snapshot_only_when_asked() {
+        let leap = Distro::from_os_release("ID=\"opensuse-leap\"\nVERSION_ID=\"16.0\"\n", false);
+        assert!(super::migrate_shell("leap:16.1", "", false, &leap)[0].contains("snapper create"));
+        assert!(!super::migrate_shell("leap:16.1", "", true, &leap).iter().any(|c| c.contains("snapper")));
+    }
 
     #[test]
     fn an_upgrade_waiting_for_the_reboot_is_already_done() {

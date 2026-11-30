@@ -156,6 +156,10 @@ pub struct State {
     /// Where this Leap stands in its line, once get.opensuse.org answered:
     /// a newer release puts up the new-release banner.
     pub release: Option<yaist_modules::LatestRelease>,
+    /// Whether the system can be rolled back (snapper set up, btrfs): shown
+    /// on the Snapshots panel and before upgrades. Read again when a panel
+    /// loads and after every change.
+    pub snapshots: yaist_core::snapshot::Readiness,
     pub question: Option<Asked>,
     /// The GUI's text size (1.0 normal); `None` where the terminal decides.
     pub text_size: Option<f32>,

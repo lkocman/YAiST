@@ -10,15 +10,20 @@
 //!   yaist-helper snapper-status <number>
 //!   yaist-helper snapper-delete <number>
 //!   yaist-helper snapper-rollback <number>
-//!   yaist-helper migrate-leap <version> [repo-alias-to-disable…]
+//!   yaist-helper snapshots-setup
+//!   yaist-helper migrate-leap <version> [--without-snapshot] [repo-alias-to-disable…]
 //!   yaist-helper nvidia-setup leap|tumbleweed
 //!   yaist-helper codecs-packman
-//!   yaist-helper migrate-rolling tumbleweed|slowroll [repo-alias-to-disable…]
-//!   yaist-helper migrate-sle <email> <regcode-file> [repo-alias-to-disable…]
+//!   yaist-helper migrate-rolling tumbleweed|slowroll [--without-snapshot] [repo-alias-to-disable…]
+//!   yaist-helper migrate-sle <email> <regcode-file> [--without-snapshot] [repo-alias-to-disable…]
+//!
+//! Upgrades refuse to start without a snapshot to roll back to (snapshots
+//! not set up, or no btrfs) unless `--without-snapshot` says so.
 
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
+use yaist_core::snapshot::{self, Readiness};
 use yaist_core::{validate, UPGRADED_MARKER};
 
 mod verdict;
@@ -45,7 +50,15 @@ fn run(args: &[String]) -> R {
         validate::snapshot_number(n)?;
         Ok(n)
     };
-    match args.first().map(String::as_str) {
+    let op = args.first().map(String::as_str);
+    // Every snapper operation needs snapper and its root configuration:
+    // without them, say so plainly instead of passing on snapper's error.
+    if op.is_some_and(|o| o.starts_with("snapper-")) {
+        if let Some(why) = snapshot::snapper_unusable() {
+            return Err(why);
+        }
+    }
+    match op {
         Some("snapper-list") => snapper(&["--jsonout", "list", "--disable-used-space"]),
         Some("snapper-create") => {
             let d = arg(1)?;
@@ -62,12 +75,31 @@ fn run(args: &[String]) -> R {
                 snapper(&["rollback", n])
             }
         }
-        Some("migrate-leap") => verdict::judge(migrate_leap(arg(1)?, &args[2..])),
+        Some("snapshots-setup") => snapshots_setup(),
+        Some("migrate-leap") => {
+            let (without, disable) = without_snapshot(&args[2.min(args.len())..]);
+            verdict::judge(migrate_leap(arg(1)?, without, disable))
+        }
         Some("nvidia-setup") => nvidia_setup(arg(1)?),
         Some("codecs-packman") => codecs_packman(),
-        Some("migrate-rolling") => verdict::judge(migrate_rolling(arg(1)?, &args[2..])),
-        Some("migrate-sle") => verdict::judge(migrate_sle(arg(1)?, arg(2)?, &args[3..])),
-        _ => Err("usage: yaist-helper snapper-list|snapper-create|snapper-status|snapper-delete|snapper-rollback|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman …".into()),
+        Some("migrate-rolling") => {
+            let (without, disable) = without_snapshot(&args[2.min(args.len())..]);
+            verdict::judge(migrate_rolling(arg(1)?, without, disable))
+        }
+        Some("migrate-sle") => {
+            let (without, disable) = without_snapshot(&args[3.min(args.len())..]);
+            verdict::judge(migrate_sle(arg(1)?, arg(2)?, without, disable))
+        }
+        _ => Err("usage: yaist-helper snapper-list|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman …".into()),
+    }
+}
+
+/// `--without-snapshot` before the repository aliases (which can't start
+/// with '-', see validate::name).
+fn without_snapshot(rest: &[String]) -> (bool, &[String]) {
+    match rest.split_first() {
+        Some((first, others)) if first == "--without-snapshot" => (true, others),
+        _ => (false, rest),
     }
 }
 
@@ -168,7 +200,7 @@ fn is_slowroll() -> bool {
 /// opensuse-migration-tool does: openSUSE-repos for the target from its own
 /// oss repository, then a full dup (allowing downgrades for Slowroll, which
 /// lags Tumbleweed).
-fn migrate_rolling(target: &str, disable: &[String]) -> R {
+fn migrate_rolling(target: &str, without_snapshot: bool, disable: &[String]) -> R {
     let id = os_release("ID");
     let from_leap = id == "opensuse-leap";
     let from_tw = id == "opensuse-tumbleweed" && !is_slowroll();
@@ -195,7 +227,7 @@ fn migrate_rolling(target: &str, disable: &[String]) -> R {
     };
     let tx = transactional();
     let continuing = if target == "slowroll" { from_slowroll } else { from_tw };
-    snapshot_before(tx, &format!("before migrating to {target}"), continuing)?;
+    snapshot_before(tx, &format!("before migrating to {target}"), continuing, without_snapshot)?;
     disable_repos(tx, disable)?;
     zypper_step(tx, &["addrepo", "--refresh", "--", &url, TMP_REPO])?;
     let mut install = vec!["install", "--repo", TMP_REPO, "--force-resolution", "--from", TMP_REPO];
@@ -236,7 +268,7 @@ fn sles_product() -> Option<std::path::PathBuf> {
 /// with SCC (and PackageHub), dup, SLE branding. The registration code comes
 /// in a file that only the user can read, so it never shows on a command line
 /// here; it is deleted at once.
-fn migrate_sle(email: &str, regcode_file: &str, disable: &[String]) -> R {
+fn migrate_sle(email: &str, regcode_file: &str, without_snapshot: bool, disable: &[String]) -> R {
     let email_ok = email.split_once('@').is_some_and(|(u, d)| !u.is_empty() && d.contains('.'))
         && email.chars().all(|c| c.is_ascii_alphanumeric() || "@._%+-".contains(c))
         && !email.starts_with('-');
@@ -260,9 +292,13 @@ fn migrate_sle(email: &str, regcode_file: &str, disable: &[String]) -> R {
     let (major, minor) = version.split_once('.').ok_or("unexpected VERSION_ID")?;
     let arch = std::env::consts::ARCH;
 
-    snapshot_before(false, "before migrating to SUSE Linux Enterprise", false)?;
+    snapshot_before(false, "before migrating to SUSE Linux Enterprise", false, without_snapshot)?;
     disable_repos(false, disable)?;
-    zypper(&["install", "suseconnect-ng", "snapper", "grub2-snapper-plugin"])?;
+    // As opensuse-migration-tool does, but only what isn't installed yet,
+    // and the GRUB plugin only where GRUB reads grub.cfg.
+    let mut pkgs = vec!["suseconnect-ng", "snapper"];
+    pkgs.extend(snapshot::setup_packages(&snapshot::loader_type()).into_iter().filter(|p| *p == "grub2-snapper-plugin"));
+    install_missing(&pkgs)?;
     println!("==> backing up /etc/os-release as /etc/os-release.backup");
     std::fs::copy("/etc/os-release", "/etc/os-release.backup").map_err(|e| e.to_string())?;
     let _ = exec("/usr/bin/rpm", &["-e", "--nodeps", "openSUSE-release"]);
@@ -336,21 +372,29 @@ fn codecs_packman() -> R {
 
 /// An important snapshot to roll back to, and its number in the log for the
 /// client's rollback button. Transactional systems keep the running snapshot
-/// as it is anyway; without snapper's root config there is nothing to take.
-/// Continuing an upgrade names the snapshot taken when it started: a new one
-/// would hold the half-upgraded system.
-fn snapshot_before(tx: bool, description: &str, continuing: bool) -> R {
+/// as it is anyway. Without snapshots (snapper or its root configuration
+/// missing, or no btrfs) the upgrade doesn't start, before anything has
+/// changed, unless `without` says to go ahead with no way back. Continuing
+/// an upgrade names the snapshot taken when it started: a new one would hold
+/// the half-upgraded system.
+fn snapshot_before(tx: bool, description: &str, continuing: bool, without: bool) -> R {
     if tx {
         return Ok(());
     }
-    if !Path::new("/etc/snapper/configs/root").exists() {
-        println!("    (no snapper configuration for /: no snapshot to roll back to)");
+    let readiness = Readiness::detect(false);
+    if continuing {
+        if readiness.can_roll_back() {
+            if let Some(n) = snapshot_named(description) {
+                println!("==> snapshot {n} taken before the upgrade");
+            }
+        }
         return Ok(());
     }
-    if continuing {
-        if let Some(n) = snapshot_named(description) {
-            println!("==> snapshot {n} taken before the upgrade");
-        }
+    if let Some(problem) = snapshot_refusal(&readiness, without) {
+        return Err(problem);
+    }
+    if !readiness.can_roll_back() {
+        println!("    (no snapshot before the upgrade, as asked: {})", readiness.summary());
         return Ok(());
     }
     let args =
@@ -370,6 +414,179 @@ fn snapshot_before(tx: bool, description: &str, continuing: bool) -> R {
     // yaist_ui::snapshot_before reads this line.
     println!("==> snapshot {number} taken before the upgrade");
     Ok(())
+}
+
+/// Turns snapshots on (snapshots.set_up), skipping whatever is in place
+/// already: the packages not installed yet, then snapper's root
+/// configuration unless there is one.
+fn snapshots_setup() -> R {
+    match Readiness::detect(transactional()) {
+        Readiness::Transactional => {
+            println!("==> this immutable system already makes every change in a new snapshot");
+            return Ok(());
+        }
+        Readiness::Ready => {
+            println!("==> snapshots are already set up");
+            return Ok(());
+        }
+        Readiness::Unavailable(fs) => return Err(format!("the root filesystem is {fs}, not btrfs: snapper can't take snapshots of it")),
+        Readiness::CanSetUp { .. } => {}
+    }
+    install_missing(&snapshot::setup_packages(&snapshot::loader_type()))?;
+    if Path::new(snapshot::ROOT_CONFIG).exists() {
+        println!("    (snapper already has a configuration for /)");
+    } else {
+        create_root_config()?;
+    }
+    // Without D-Bus: a snapperd started before the configuration existed
+    // wouldn't know it yet.
+    exec("/usr/bin/snapper", &["--no-dbus", "-c", "root", "list"])?;
+    println!("==> snapshots are set up");
+    Ok(())
+}
+
+const SNAPPER_SYSCONFIG: &str = "/etc/sysconfig/snapper";
+
+/// snapper's configuration for /. `snapper create-config` also creates the
+/// /.snapshots subvolume and fails when there is one already, which is the
+/// case after snapper was removed from a default openSUSE installation: the
+/// subvolume (mounted there, holding the old snapshots and, on a default
+/// layout, the running system itself) stays. Then the configuration is
+/// written the way snapper writes it, from its template, and the subvolume
+/// is kept as it is. An empty plain directory in the way is removed first.
+fn create_root_config() -> R {
+    use std::os::unix::fs::MetadataExt;
+    // A configuration snapper still lists but whose file is gone (deleted by
+    // hand) makes create-config fail with "config already exists".
+    let sysconfig = std::fs::read_to_string(SNAPPER_SYSCONFIG).unwrap_or_default();
+    if config_names(&sysconfig).contains(&"root".to_owned()) {
+        println!("==> removing the stale entry for root from {SNAPPER_SYSCONFIG}");
+        std::fs::write(SNAPPER_SYSCONFIG, with_config_names(&sysconfig, |n| n.retain(|c| c != "root"))).map_err(|e| e.to_string())?;
+    }
+    let dir = Path::new("/.snapshots");
+    let Ok(meta) = std::fs::symlink_metadata(dir) else {
+        return create_config();
+    };
+    let root_dev = std::fs::metadata("/").map_err(|e| e.to_string())?.dev();
+    // On btrfs a subvolume's top directory is inode 256.
+    if meta.is_dir() && meta.ino() == 256 {
+        if meta.uid() != 0 || meta.mode() & 0o002 != 0 {
+            return Err("/.snapshots exists but isn't owned by root or is writable by everyone; snapper won't use it".into());
+        }
+        println!("==> /.snapshots is there already (a btrfs subvolume, kept as it is): writing snapper's configuration for /");
+        return adopt_snapshots_subvolume();
+    }
+    let empty = meta.is_dir() && std::fs::read_dir(dir).map(|mut d| d.next().is_none()).unwrap_or(false);
+    if empty && meta.dev() == root_dev {
+        println!("==> removing the empty directory /.snapshots, so snapper can create its subvolume there");
+        std::fs::remove_dir(dir).map_err(|e| format!("removing /.snapshots: {e}"))?;
+        return create_config();
+    }
+    Err("/.snapshots is in the way: it exists, but is not a btrfs subvolume snapper can use. Move it away, then set snapshots up again".into())
+}
+
+/// `snapper create-config /` without D-Bus: a snapperd that is running
+/// still has the configuration list from before (see create_root_config).
+fn create_config() -> R {
+    exec("/usr/bin/snapper", &["--no-dbus", "-c", "root", "create-config", "/"])
+}
+
+/// The root configuration from snapper's template, as create-config writes
+/// it, for a /.snapshots subvolume that exists already.
+fn adopt_snapshots_subvolume() -> R {
+    use std::os::unix::fs::OpenOptionsExt;
+    let template = ["/etc/snapper/config-templates/default", "/usr/share/snapper/config-templates/default"]
+        .iter()
+        .find_map(|p| std::fs::read_to_string(p).ok())
+        .ok_or("snapper's configuration template (config-templates/default) is missing; reinstall snapper")?;
+    let config = set_config_value(&set_config_value(&template, "SUBVOLUME", "/"), "FSTYPE", "btrfs");
+    {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o640)
+            .open(snapshot::ROOT_CONFIG)
+            .map_err(|e| format!("writing {}: {e}", snapshot::ROOT_CONFIG))?;
+        f.write_all(config.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    let sysconfig = std::fs::read_to_string(SNAPPER_SYSCONFIG).unwrap_or_else(|_| "SNAPPER_CONFIGS=\"\"\n".into());
+    let updated = with_config_names(&sysconfig, |n| n.push("root".into()));
+    std::fs::write(SNAPPER_SYSCONFIG, updated).map_err(|e| format!("writing {SNAPPER_SYSCONFIG}: {e}"))
+}
+
+/// `KEY="value"` in a snapper configuration, replaced or added.
+fn set_config_value(text: &str, key: &str, value: &str) -> String {
+    let line = format!("{key}=\"{value}\"");
+    let mut found = false;
+    let mut out: Vec<String> = text
+        .lines()
+        .map(|l| {
+            if l.trim_start().strip_prefix(key).is_some_and(|r| r.starts_with('=')) {
+                found = true;
+                line.clone()
+            } else {
+                l.to_owned()
+            }
+        })
+        .collect();
+    if !found {
+        out.push(line);
+    }
+    out.join("\n") + "\n"
+}
+
+/// The configurations SNAPPER_CONFIGS lists.
+fn config_names(sysconfig: &str) -> Vec<String> {
+    sysconfig
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("SNAPPER_CONFIGS="))
+        .map(|v| v.trim_matches('"').split_whitespace().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// The sysconfig file with SNAPPER_CONFIGS changed by `f` (no duplicates).
+fn with_config_names(sysconfig: &str, f: impl FnOnce(&mut Vec<String>)) -> String {
+    let mut names = config_names(sysconfig);
+    f(&mut names);
+    let mut seen = Vec::new();
+    names.retain(|n| {
+        if seen.contains(n) {
+            false
+        } else {
+            seen.push(n.clone());
+            true
+        }
+    });
+    set_config_value(sysconfig, "SNAPPER_CONFIGS", &names.join(" "))
+}
+
+/// Why an upgrade must not start: no snapshot can be taken and nobody said
+/// to go without one.
+fn snapshot_refusal(readiness: &Readiness, without: bool) -> Option<String> {
+    readiness.upgrade_problem().filter(|_| !without).map(|p| format!("nothing was changed: {p}"))
+}
+
+/// Whether a package is installed (`rpm -q`).
+fn rpm_installed(pkg: &str) -> bool {
+    Command::new("/usr/bin/rpm")
+        .args(["-q", "--quiet", pkg])
+        .env_clear()
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Installs those of `pkgs` that aren't installed yet.
+fn install_missing(pkgs: &[&str]) -> R {
+    let missing: Vec<&str> = pkgs.iter().copied().filter(|p| !rpm_installed(p)).collect();
+    if missing.is_empty() {
+        println!("    ({} already installed)", pkgs.join(", "));
+        return Ok(());
+    }
+    let mut args = vec!["install"];
+    args.extend(missing);
+    zypper(&args)
 }
 
 /// The newest snapshot with this description.
@@ -453,7 +670,7 @@ fn transactional() -> bool {
 /// `zypper --releasever <target> dup`. On transactional systems every step runs
 /// inside one chain of snapshots (`transactional-update --continue run`), which
 /// becomes active after a reboot.
-fn migrate_leap(target: &str, disable: &[String]) -> R {
+fn migrate_leap(target: &str, without_snapshot: bool, disable: &[String]) -> R {
     validate::release_version(target)?;
     let repos_pkg = "openSUSE-repos-Leap";
     if os_release("ID") != "opensuse-leap" {
@@ -473,7 +690,7 @@ fn migrate_leap(target: &str, disable: &[String]) -> R {
     let url = format!("https://download.opensuse.org/distribution/leap/{target}/repo/oss");
 
     let tx = transactional();
-    snapshot_before(tx, &format!("before upgrading to {target}"), continuing)?;
+    snapshot_before(tx, &format!("before upgrading to {target}"), continuing, without_snapshot)?;
     let step = |args: &[&str]| -> R {
         if tx {
             let mut full = vec!["--non-interactive", "--continue", "run", "/usr/bin/zypper", "--non-interactive"];
@@ -519,6 +736,49 @@ fn migrate_leap(target: &str, disable: &[String]) -> R {
 
 #[cfg(test)]
 mod tests {
+    use yaist_core::snapshot::Readiness;
+
+    #[test]
+    fn upgrades_refuse_without_a_snapshot_unless_told() {
+        let off = Readiness::CanSetUp { snapper: false, config: false };
+        let e = super::snapshot_refusal(&off, false).unwrap();
+        assert!(e.starts_with("nothing was changed: snapshots are not set up"), "{e}");
+        assert!(super::snapshot_refusal(&Readiness::Unavailable("ext4".into()), false).unwrap().contains("ext4, not btrfs"));
+        assert_eq!(super::snapshot_refusal(&off, true), None);
+        assert_eq!(super::snapshot_refusal(&Readiness::Ready, false), None);
+    }
+
+    #[test]
+    fn the_without_snapshot_flag_comes_before_the_repositories() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let with = args(&["--without-snapshot", "packman", "google-chrome"]);
+        assert_eq!(super::without_snapshot(&with), (true, &with[1..]));
+        let plain = args(&["packman"]);
+        assert_eq!(super::without_snapshot(&plain), (false, &plain[..]));
+        assert_eq!(super::without_snapshot(&[]), (false, &[][..]));
+    }
+
+    #[test]
+    fn snapper_configuration_from_its_template() {
+        let template = "# subvolume to snapshot\nSUBVOLUME=\"/\"\n\n# filesystem type\nFSTYPE=\"btrfs\"\nTIMELINE_CREATE=\"yes\"\n";
+        let c = super::set_config_value(&super::set_config_value(template, "SUBVOLUME", "/"), "FSTYPE", "btrfs");
+        assert_eq!(c, template);
+        assert!(super::set_config_value("A=\"1\"\n", "SUBVOLUME", "/").ends_with("SUBVOLUME=\"/\"\n"));
+        // SUBVOLUME_X isn't SUBVOLUME.
+        assert_eq!(super::set_config_value("SUBVOLUME_X=\"a\"\n", "SUBVOLUME", "/"), "SUBVOLUME_X=\"a\"\nSUBVOLUME=\"/\"\n");
+    }
+
+    #[test]
+    fn snapper_sysconfig_lists_root_once() {
+        let fresh = "## Path: System/Snapper\nSNAPPER_CONFIGS=\"\"\n";
+        let added = super::with_config_names(fresh, |n| n.push("root".into()));
+        assert_eq!(added, "## Path: System/Snapper\nSNAPPER_CONFIGS=\"root\"\n");
+        assert_eq!(super::config_names(&super::with_config_names(&added, |n| n.push("root".into()))), ["root"]);
+        let two = "SNAPPER_CONFIGS=\"root home\"\n";
+        assert_eq!(super::with_config_names(two, |n| n.retain(|c| c != "root")), "SNAPPER_CONFIGS=\"home\"\n");
+        assert!(super::config_names("").is_empty());
+    }
+
     #[test]
     fn upgrade_downloads_first_then_installs_from_the_cache() {
         let [download, install] = super::dup_steps(&["--releasever", "16.1"], &["--force-resolution", "--allow-vendor-change"]);

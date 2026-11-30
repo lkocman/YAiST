@@ -1,10 +1,14 @@
-//! Snapper snapshots of the root filesystem: list, compare, create, delete
-//! and roll back. Snapper only lets configured users read snapshots, so
-//! everything goes through yaist-helper.
+//! Snapper snapshots of the root filesystem: set up, list, compare, create,
+//! delete and roll back. Snapper only lets configured users read snapshots,
+//! so everything goes through yaist-helper. Before any of it, whether
+//! snapper is there at all is checked without root (see
+//! [`yaist_core::snapshot`]): a system without it gets told how to set it
+//! up instead of a password prompt and a snapper error.
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
 use yaist_core::shell_quote as sq;
+use yaist_core::snapshot::{self, Readiness};
 use yaist_core::{validate, ActionSpec, Context, ModuleSpec, Output, Param, Registry, Risk, Table};
 
 use crate::helper;
@@ -16,6 +20,14 @@ const LIST: ActionSpec = ActionSpec {
     title: "List snapshots",
     description: "List snapper snapshots of the root filesystem, newest first.",
     risk: Risk::Read,
+    params: &[],
+};
+
+const SET_UP: ActionSpec = ActionSpec {
+    id: "snapshots.set_up",
+    title: "Set up snapshots",
+    description: "Turn on snapper snapshots of the root filesystem (btrfs only): installs snapper, its zypper plugin (a snapshot before and after every software change) and, with GRUB, the plugin that lists snapshots in the boot menu, then creates snapper's configuration for /. Skips what is already in place. Do this before a system upgrade, so it can be rolled back.",
+    risk: Risk::Change,
     params: &[],
 };
 
@@ -52,6 +64,15 @@ const ROLLBACK: ActionSpec = ActionSpec {
     params: &[NUMBER],
 };
 
+/// Refuses early, as the user and without a password prompt, when snapper
+/// isn't there to run.
+fn usable() -> Result<()> {
+    match snapshot::snapper_unusable() {
+        Some(why) => Err(anyhow!(why)),
+        None => Ok(()),
+    }
+}
+
 pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "snapshots",
@@ -64,7 +85,28 @@ pub fn register(reg: &mut Registry) {
 
     reg.action(LIST, |ctx, _| async move { list(&ctx).await });
 
+    reg.action(SET_UP, |ctx, _| async move {
+        match Readiness::detect(ctx.distro.transactional) {
+            Readiness::Transactional => return Ok(Output::Done("This immutable system already makes every change in a new snapshot".into())),
+            Readiness::Unavailable(fs) => {
+                bail!("snapshots can't be set up here: the root filesystem is {fs}, not btrfs. Keep a backup of your data instead, above all before upgrades")
+            }
+            Readiness::Ready | Readiness::CanSetUp { .. } => {}
+        }
+        helper::run(&ctx, &["snapshots-setup"]).await?;
+        Ok(Output::Done("Snapshots are set up: snapper takes one before and after every software change, and YAiST one before upgrades".into()))
+    });
+    // Set up already: nothing to install, nothing to configure.
+    reg.already_done(SET_UP.id, |ctx, _| async move {
+        match Readiness::detect(ctx.distro.transactional) {
+            Readiness::Ready => Some("snapshots are already set up (snapper has a configuration for the root filesystem)".into()),
+            Readiness::Transactional => Some("this immutable system already makes every change in a new snapshot".into()),
+            _ => None,
+        }
+    });
+
     reg.action(CHANGES, |ctx, args| async move {
+        usable()?;
         let n = args.str("number");
         let out = helper::run(&ctx, &["snapper-status", n]).await?;
         let lines: Vec<&str> = out.lines().filter(|l| !l.starts_with("==>")).collect();
@@ -80,22 +122,26 @@ pub fn register(reg: &mut Registry) {
     });
 
     reg.action(CREATE, |ctx, args| async move {
+        usable()?;
         let out = helper::run(&ctx, &["snapper-create", args.str("description")]).await?;
         let number = out.lines().rev().find(|l| l.trim().parse::<u32>().is_ok()).unwrap_or("?").trim().to_owned();
         Ok(Output::Done(format!("Created snapshot {number}")))
     });
 
     reg.action(DELETE, |ctx, args| async move {
+        usable()?;
         helper::run(&ctx, &["snapper-delete", args.str("number")]).await?;
         Ok(Output::Done(format!("Deleted snapshot {}", args.str("number"))))
     });
 
     reg.action(ROLLBACK, |ctx, args| async move {
+        usable()?;
         helper::run(&ctx, &["snapper-rollback", args.str("number")]).await?;
         Ok(Output::Done(format!("Rolled back to snapshot {}; reboot to boot into it", args.str("number"))))
     });
 
     reg.shell(LIST.id, |_, _| vec!["sudo snapper list".into()]);
+    reg.shell(SET_UP.id, |_, _| set_up_shell());
     reg.shell(CHANGES.id, |a, _| vec![format!("sudo snapper status {}..0", a.str("number"))]);
     reg.shell(CREATE.id, |a, _| vec![format!("sudo snapper create --description {}", sq(a.str("description")))]);
     reg.shell(DELETE.id, |a, _| vec![format!("sudo snapper delete {}", a.str("number"))]);
@@ -108,7 +154,24 @@ pub fn register(reg: &mut Registry) {
     });
 }
 
+/// Setting snapshots up by hand: the packages not installed yet, then the
+/// root configuration unless there is one. The same on every machine (the
+/// handbook shows it), so the boot loader is a comment.
+fn set_up_shell() -> Vec<String> {
+    vec![
+        format!("rpm -q {}   # which of these are installed already", snapshot::setup_packages("grub2").join(" ")),
+        "grep LOADER_TYPE /etc/sysconfig/bootloader   # grub2-snapper-plugin only for grub2 or grub2-efi".into(),
+        "sudo zypper install <the ones that are not>".into(),
+        format!("test -e {} || sudo snapper -c root create-config /", snapshot::ROOT_CONFIG),
+        "sudo snapper list".into(),
+    ]
+}
+
 async fn list(ctx: &Context) -> Result<Output> {
+    // Not set up: say so, instead of asking for a password only to fail.
+    if let Some(why) = snapshot::snapper_unusable() {
+        return Ok(Output::Text(format!("{}.", capitalised(&why))));
+    }
     let out = helper::run(ctx, &["snapper-list"]).await?;
     let json = out.find('{').map(|i| &out[i..]).ok_or_else(|| anyhow!("snapper returned no data"))?;
     let v: Value = serde_json::from_str(json).map_err(|e| anyhow!("reading snapper's output: {e}"))?;
@@ -141,4 +204,9 @@ async fn list(ctx: &Context) -> Result<Output> {
         t.push(vec![n.to_string(), text("type"), text("date"), description, state.join(", "), text("cleanup")]);
     }
     Ok(Output::Table(t))
+}
+
+fn capitalised(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
