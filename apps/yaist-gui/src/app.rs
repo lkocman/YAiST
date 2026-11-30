@@ -89,6 +89,9 @@ pub struct App {
     no_notes: std::collections::HashSet<u64>,
     /// For the input field's pulse at start, and the greeting's rotation.
     opened: std::time::Instant,
+    /// The greeting's requests on screen (module, round) and since when:
+    /// a new set rises into place.
+    greeting_since: Option<((&'static str, u64), std::time::Instant)>,
 }
 
 /// One table row with every column, and the actions for it.
@@ -165,6 +168,7 @@ impl App {
             choice: (0, 0),
             no_notes: Default::default(),
             opened: std::time::Instant::now(),
+            greeting_since: None,
         }
     }
 
@@ -894,54 +898,6 @@ impl App {
                 });
             }
             ui.add_space(24.0);
-
-            widgets::eyebrow(ui, "02", "Try asking");
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                for s in welcome::suggestions(d) {
-                    if widgets::chip(ui, s).clicked() {
-                        self.acts.push(Act::Submit(s.to_owned()));
-                    }
-                }
-            });
-            ui.add_space(24.0);
-
-            widgets::eyebrow(ui, "03", "Your system");
-            ui.add_space(10.0);
-            match &v.modules[v.selected].panel {
-                Panel::Ready(Output::Facts(f)) => facts_grid(ui, f, 6.0),
-                Panel::Failed(e) => {
-                    ui.label(RichText::new(e).color(t.bad));
-                }
-                _ => {
-                    widgets::hud(ui, "loading", t.faint);
-                }
-            }
-            ui.add_space(24.0);
-
-            widgets::eyebrow(ui, "04", "Get help, join the community");
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                let help = welcome::help();
-                if widgets::button(ui, welcome::HELP_LABEL, Kind::Primary, 0.0).on_hover_text(help.text).clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(help.url));
-                }
-                for title in welcome::FEATURED {
-                    if let Some(l) = welcome::link(title) {
-                        if widgets::button(ui, &format!("{} ↗", l.title), Kind::Secondary, 0.0).on_hover_text(l.text).clicked() {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(l.url));
-                        }
-                    }
-                }
-                if widgets::button(ui, "All community places", Kind::Secondary, 0.0).clicked() {
-                    if let Some(i) = v.modules.iter().position(|m| m.spec.id == "community") {
-                        self.acts.push(Act::Select(i));
-                    }
-                }
-            });
-            ui.add_space(24.0);
         });
     }
 
@@ -1509,15 +1465,31 @@ impl App {
         ui.label(RichText::new("How can I help?").font(FontId::new(28.0, theme::display())).color(t.ink_strong));
         ui.label(RichText::new("Ask in plain language. YAiST picks the right tool and shows every change before it runs.").size(13.5).color(t.muted));
         ui.add_space(10.0);
+        let module = v.modules[v.selected].spec.id;
+        let round = self.opened.elapsed().as_secs() / welcome::ROTATE_SECS;
+        // A new set of requests (at start, every rotation, in another
+        // module) rises into place, one after the other.
+        let key = (module, if module == "welcome" { round } else { 0 });
+        let since = match self.greeting_since {
+            Some((k, at)) if k == key => at.elapsed().as_secs_f32(),
+            _ => {
+                self.greeting_since = Some((key, std::time::Instant::now()));
+                0.0
+            }
+        };
+        let prompts = welcome::greeting_prompts(module, &v.distro_info, round);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            let round = self.opened.elapsed().as_secs() / welcome::ROTATE_SECS;
-            for q in welcome::greeting_prompts(v.modules[v.selected].spec.id, &v.distro_info, round) {
-                if widgets::chip(ui, q).clicked() {
-                    self.acts.push(Act::Submit(q.to_owned()));
+            for (i, q) in prompts.iter().enumerate() {
+                let (rise, opacity) = chip_entrance(since - i as f32 * CHIP_STAGGER);
+                if widgets::chip_entering(ui, q, rise, opacity).clicked() {
+                    self.acts.push(Act::Submit((*q).to_owned()));
                 }
             }
         });
+        if since < prompts.len() as f32 * CHIP_STAGGER + CHIP_RISE_SECS {
+            ui.ctx().request_repaint();
+        }
         ui.add_space(10.0);
         let help = welcome::help();
         if widgets::button(ui, welcome::HELP_LABEL, Kind::Secondary, 0.0).on_hover_text(help.url).clicked() {
@@ -2016,6 +1988,24 @@ impl App {
             self.form = None;
         }
     }
+}
+
+/// How long a greeting request takes to rise into place, and how long the
+/// next one waits after the one before.
+const CHIP_RISE_SECS: f32 = 0.45;
+const CHIP_STAGGER: f32 = 0.09;
+/// How far below its place a request starts.
+const CHIP_RISE_PX: f32 = 14.0;
+
+/// Where a greeting request is `t` seconds into its entrance: how far below
+/// its place (overshooting a little before it settles) and how visible.
+/// Mostly motion: it is fully visible a third of the way up.
+fn chip_entrance(t: f32) -> (f32, f32) {
+    let p = (t / CHIP_RISE_SECS).clamp(0.0, 1.0);
+    // Ease out with a slight overshoot ("back").
+    let (c1, q) = (1.70158, p - 1.0);
+    let eased = 1.0 + (c1 + 1.0) * q * q * q + c1 * q * q;
+    ((1.0 - eased) * CHIP_RISE_PX, (p * 3.0).min(1.0))
 }
 
 /// Terminal commands, one per line, with a Geeko-green prompt.
