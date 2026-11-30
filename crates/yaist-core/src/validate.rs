@@ -337,6 +337,43 @@ mod selinux_tests {
     }
 }
 
+// --- Boot module (boot.rs) ---
+
+/// A kernel boot option for update-bootloader: `key` or `key=value` from
+/// `[A-Za-z0-9_.,:/=-]`, no spaces or quotes. Options that decide which
+/// system boots (`root=`, `rootflags=`, `init=`) are refused.
+pub fn boot_option(s: &str) -> R {
+    if s.is_empty() || s.len() > 256 || s.starts_with(['-', '=']) || !chars_ok(s, "_.,:/=-") {
+        return Err("expected key or key=value (letters, digits and _ . , : / = -; no spaces or quotes)".into());
+    }
+    let key = s.split('=').next().unwrap_or(s);
+    if ["root", "rootflags", "init"].contains(&key) {
+        return Err(format!("YAiST doesn't change {key}=: a wrong value leaves the system unbootable"));
+    }
+    Ok(())
+}
+
+/// A boot entry as the boot loader names it: a GRUB menu title such as
+/// `Advanced options for openSUSE Leap 16.1>openSUSE Leap 16.1, with Linux
+/// 6.12.0-160100.9-default`, a menu index, or a BLS entry file name.
+pub fn boot_entry(s: &str) -> R {
+    let bad = |c: char| c.is_control() || "\"'`$\\".contains(c);
+    if s.trim().is_empty() || s.len() > 256 || s.starts_with('-') || s.chars().any(bad) {
+        return Err("expected a boot entry name, as listed (no quotes, backslashes or '$')".into());
+    }
+    Ok(())
+}
+
+/// A kernel version as `uname -r` prints it, e.g. `6.12.0-160100.9-default`.
+pub fn kernel_version(s: &str) -> R {
+    if s.len() > 128 || !s.starts_with(|c: char| c.is_ascii_digit()) || s.contains("..") || !chars_ok(s, "._+-") {
+        return Err("expected a kernel version like 6.12.0-160100.9-default".into());
+    }
+    Ok(())
+}
+
+// --- end Boot module ---
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,6 +432,44 @@ mod tests {
         assert!(program_path("/usr/bin/gnome-shell").is_ok());
         for bad in ["gnome-shell", "-qa", "/usr/bin/../../etc/shadow", "/usr/bin/a\nb"] {
             assert!(program_path(bad).is_err(), "{bad:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod boot_tests {
+    use super::*;
+
+    #[test]
+    fn boot_options() {
+        for ok in ["quiet", "nomodeset", "splash=silent", "mitigations=auto,nosmt", "crashkernel=72M,low", "console=ttyS0,115200", "video=1920x1080"]
+        {
+            assert!(boot_option(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "-x", "--config", "=x", "a b", "a\"b", "a'b", "a;b", "a$b", "root=/dev/sda1", "rootflags=subvol=@", "init=/bin/sh", "root"] {
+            assert!(boot_option(bad).is_err(), "{bad}");
+        }
+        // Only the key itself is refused, not keys that start the same.
+        assert!(boot_option("rootdelay=10").is_ok());
+        assert!(boot_option("initcall_debug").is_ok());
+    }
+
+    #[test]
+    fn boot_entries() {
+        assert!(boot_entry("Advanced options for openSUSE Leap 16.1>openSUSE Leap 16.1, with Linux 6.12.0-160100.9-default").is_ok());
+        assert!(boot_entry("1>0").is_ok());
+        assert!(boot_entry("leap-16.1-6.12.0-160100.9-default-12.conf").is_ok());
+        for bad in ["", " ", "--force", "a\nb", "a'b", "a\"b", "a`b`", "$x", "a\\b"] {
+            assert!(boot_entry(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn kernel_versions() {
+        assert!(kernel_version("6.12.0-160100.9-default").is_ok());
+        assert!(kernel_version("6.17.7-1-default").is_ok());
+        for bad in ["", "-1", "default", "6.12/../x", "6.12 x", "6..12", "6.12;rm"] {
+            assert!(kernel_version(bad).is_err(), "{bad}");
         }
     }
 }

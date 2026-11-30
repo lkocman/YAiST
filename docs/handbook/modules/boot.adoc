@@ -1,0 +1,315 @@
+[[boot]]
+== Boot
+
+When the computer starts, the *boot loader* (GRUB on most openSUSE
+installations) shows a menu and starts a *kernel*, the core of Linux, with
+a few *boot options*: settings passed to the kernel, such as `quiet`
+(fewer messages while starting) or `nomodeset` (no graphics driver until
+the system is up). openSUSE keeps more than one kernel installed, so that
+when a new kernel does not work on your computer you can pick the previous
+one from the menu.
+
+YAiST changes the boot setup only through `update-bootloader`, openSUSE's
+own tool for it. It works the same for every boot loader openSUSE uses
+(GRUB, GRUB with boot loader entries, systemd-boot), and YAiST never edits
+GRUB's or the boot entries' files itself. Reading needs no password.
+
+In this chapter you will learn:
+
+* which kernels are installed, which one runs and which one starts by default,
+* how to make another kernel the default, or remove one you don't need,
+* how to add or remove a boot option, and which ones are worth knowing,
+* how to turn on crash dumps, so that a kernel crash can be reported.
+
+Changes to the boot setup take effect at the next boot. On immutable
+openSUSE Leap they go into a new snapshot, like every change there, and
+take effect when you reboot into it.
+
+=== Boot overview
+
+A summary of how this computer starts: the boot loader, the running kernel,
+the default entry in the boot menu, the installed kernels, the boot
+options for the next boot and the ones the running system started with,
+how many kernels zypper keeps, and whether crash dumps are on. Ask for it
+first when something about starting the computer is wrong.
+
+*Kernels zypper keeps* is `multiversion.kernels` in zypper's configuration:
+by default `latest,latest-1,running`, the two newest kernels and the one
+that runs. Older kernels are removed by zypper itself after updates.
+
+// BEGIN GENERATED boot.overview -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.overview]]
+[.operation]
+****
+Show the boot loader, the running kernel, the default boot entry, the installed kernels, the boot options (configured and running), how many kernels zypper keeps, and whether crash dumps (kdump) are on.
+
+*Command:* `/boot overview` +
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+update-bootloader --show
+uname -r
+update-bootloader --default-settings
+cat /proc/cmdline
+zypper search --installed-only --type package 'kernel-*'
+----
+****
+// END GENERATED
+
+=== Kernels
+
+The panel lists every installed kernel, newest first, with its package and
+its entry in the boot menu. *running* marks the kernel the system runs now
+(`uname -r`), *default* the one the boot menu starts unless you pick
+another. A new kernel from an update is used from the next boot.
+
+// BEGIN GENERATED boot.kernels -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.kernels]]
+[.operation]
+****
+List the installed kernels: which one is running, which one boots by default, and the boot entry of each.
+
+*Command:* `/boot kernels` +
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+uname -r
+rpm -q --whatprovides 'multiversion(kernel)'
+----
+****
+// END GENERATED
+
+=== Boot by default
+
+Makes another entry the one the boot menu starts by default, for example
+an older kernel while the newest one has a problem with your hardware.
+Pick *Boot by default* on a kernel's row; the entry name comes from the
+*Boot entry* column. With GRUB, this needs `GRUB_DEFAULT=saved` in
+`/etc/default/grub`, the setting openSUSE installs; YAiST tells you when it
+is set to something else and leaves the file alone.
+
+When the entry already starts by default, YAiST says *Nothing to do*.
+
+// BEGIN GENERATED boot.set_default -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.set_default]]
+[.operation]
+****
+Make a boot entry the one the boot menu starts by default (update-bootloader --default). Use the entry names from <<boot.kernels,Kernels>>.
+
+*Command:* `/boot set-default ENTRY` +
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`entry`:: Boot entry, as listed by boot.kernels (required)
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo update-bootloader --default ENTRY
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue run update-bootloader --default ENTRY
+----
+****
+// END GENERATED
+
+=== Add boot option
+
+Adds a boot option, or gives one a new value. The option is a single word,
+`key` or `key=value`, without spaces or quotes. YAiST refuses `root=`,
+`rootflags=` and `init=`: they decide which system starts, and a wrong
+value leaves the computer unbootable.
+
+Because a wrong option can stop the computer from starting, YAiST first
+takes a snapper snapshot (see <<snapshots>>) and shows the boot options
+before and after the change. If the next boot fails, pick the previous
+snapshot from the boot menu's *Start bootloader from a read-only snapshot*
+entry and roll back. On immutable openSUSE Leap the change goes into a new
+snapshot instead.
+
+Options worth knowing:
+
+`nomodeset`:: Starts without the graphics driver, on a basic screen. For a
+black screen at boot, for example on a new NVIDIA card before its driver
+is installed. Remove it again once the driver works: without it, there is
+no 3D acceleration and only basic resolutions.
+`quiet`, `splash=silent`:: Fewer messages and a picture while starting.
+Remove them to see what the system does while it starts, for example when
+it hangs.
+`mitigations=auto`:: The default protection against CPU flaws such as
+Spectre. `mitigations=off` is a little faster and leaves the computer
+open to these attacks; don't use it on a computer that runs software or
+web pages you don't trust.
+`crashkernel=`:: Memory set aside for crash dumps. Set it with
+<<boot.enable_kdump>> instead, which calculates the size.
+
+If the option is already set to that value, YAiST says *Nothing to do*.
+
+// BEGIN GENERATED boot.add_option -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.add_option]]
+[.operation]
+****
+Add a kernel boot option, or change its value (e.g. nomodeset, quiet, mitigations=auto), with update-bootloader. Takes a snapper snapshot first and shows the boot options before and after. Takes effect after a reboot.
+
+*Command:* `/boot add-option OPTION` +
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`option`:: Boot option: key or key=value, e.g. nomodeset or mitigations=auto (no spaces) (required)
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo snapper create --description 'before boot option OPTION'
+sudo update-bootloader --add-option OPTION --config
+sudo reboot
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue run update-bootloader --add-option OPTION --config
+sudo reboot
+----
+****
+// END GENERATED
+
+=== Remove boot option
+
+Removes a boot option. A key alone removes it with any value: `splash`
+removes `splash=silent`. Like adding one, it takes a snapshot first and
+shows the boot options before and after. If the option is not set, YAiST
+says *Nothing to do*.
+
+// BEGIN GENERATED boot.remove_option -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.remove_option]]
+[.operation]
+****
+Remove a kernel boot option with update-bootloader (a bare key such as splash removes it with any value). Takes a snapper snapshot first and shows the boot options before and after. Takes effect after a reboot.
+
+*Command:* `/boot remove-option OPTION` +
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`option`:: Boot option: key or key=value, e.g. nomodeset or mitigations=auto (no spaces) (required)
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo snapper create --description 'before boot option OPTION'
+sudo update-bootloader --del-option OPTION --config
+sudo reboot
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue run update-bootloader --del-option OPTION --config
+sudo reboot
+----
+****
+// END GENERATED
+
+=== Remove kernel
+
+Uninstalls one kernel, for example an old one that keeps space in `/boot`.
+zypper removes it, and the boot menu is updated with it. YAiST never
+removes the running kernel (boot another one first) or the only one left.
+If you remove the default kernel, the newest one becomes the default.
+
+// BEGIN GENERATED boot.remove_kernel -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.remove_kernel]]
+[.operation]
+****
+Uninstall one installed kernel with zypper; the boot menu is updated with it. Never the running kernel or the last one.
+
+*Command:* `/boot remove-kernel VERSION` +
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`version`:: Kernel version, as listed (uname -r form) (required)
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo zypper remove "$(rpm -qf /usr/lib/modules/VERSION/vmlinuz)"
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue pkg remove "$(rpm -qf /usr/lib/modules/VERSION/vmlinuz)"
+sudo reboot
+----
+****
+// END GENERATED
+
+=== Enable crash dumps
+
+When the kernel itself crashes, the computer freezes or restarts and the
+reason is lost. With *kdump*, a second small kernel waits in reserved
+memory, saves the crashed system's memory to `/var/crash` and restarts the
+computer. That dump is what kernel developers need for a bug report.
+
+*Enable crash dumps* installs kdump if needed, reserves the memory with
+the `crashkernel=` boot option (kdump calculates the size for this
+computer with `kdumptool commandline`) and enables `kdump.service`. Crash
+dumps work after the next reboot. The reserved memory, usually a few
+hundred megabytes, is not available to programs. On immutable openSUSE
+Leap, YAiST runs `transactional-update setup-kdump`, which does the same
+in a new snapshot.
+
+When kdump is installed, enabled and its memory is reserved, YAiST says
+*Nothing to do*.
+
+// BEGIN GENERATED boot.enable_kdump -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.enable_kdump]]
+[.operation]
+****
+Turn on kdump: installs it if needed, reserves memory for it with the crashkernel= boot option (the size kdump calculates) and enables kdump.service. After the next reboot, a kernel crash leaves a dump in /var/crash for a bug report.
+
+*Command:* `/boot enable-kdump` +
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo zypper install kdump
+sudo update-bootloader --add-option "$(kdumptool commandline)" --config
+sudo systemctl enable kdump.service
+sudo reboot
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue setup-kdump
+sudo reboot
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED boot -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot-at-a-glance]]
+=== Boot at a glance
+
+.Boot: every operation
+[cols="3,4,2",options="header"]
+|===
+|Operation |Command |Runs
+|<<boot.overview,Boot overview>> |`/boot overview` |straight away
+|<<boot.kernels,Kernels>> |`/boot kernels` |straight away
+|<<boot.set_default,Boot by default>> |`/boot set-default ENTRY` |after you confirm
+|<<boot.add_option,Add boot option>> |`/boot add-option OPTION` |after you confirm (hard to undo)
+|<<boot.remove_option,Remove boot option>> |`/boot remove-option OPTION` |after you confirm (hard to undo)
+|<<boot.remove_kernel,Remove kernel>> |`/boot remove-kernel VERSION` |after you confirm (hard to undo)
+|<<boot.enable_kdump,Enable crash dumps>> |`/boot enable-kdump` |after you confirm
+|===
+// END GENERATED

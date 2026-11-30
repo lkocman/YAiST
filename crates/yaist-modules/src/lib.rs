@@ -2,6 +2,7 @@
 //! actions; clients never call these directly, only through the registry.
 
 mod assistant;
+mod boot;
 pub mod community;
 mod firewall;
 mod flatpak;
@@ -52,6 +53,7 @@ pub fn registry() -> Registry {
     assistant::register(&mut reg);
     printers::register(&mut reg);
     snapshots::register(&mut reg);
+    boot::register(&mut reg);
     upgrade::register(&mut reg);
     release_notes::register(&mut reg);
     reg
