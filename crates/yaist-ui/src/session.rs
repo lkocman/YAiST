@@ -861,11 +861,6 @@ You will get a note with the outcome.",
         self.sh.running(None);
         let (status, note) = match result {
             Ok(out) => {
-                // Migrated: the new release runs after the reboot, and the
-                // banner offering it has done its job.
-                if spec.id == crate::MIGRATE_ACTION {
-                    self.sh.update(|s| s.release = None);
-                }
                 let line = out.headline();
                 (PlanStatus::Done(line.clone()), format!("Done: {line}"))
             }

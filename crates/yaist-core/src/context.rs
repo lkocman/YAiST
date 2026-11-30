@@ -42,6 +42,11 @@ pub fn shell_quote(s: &str) -> String {
     }
 }
 
+/// Written by yaist-helper when an upgrade to a newer release has finished:
+/// "<os-release ID> <version>", e.g. `opensuse-leap 16.1`. /run is emptied
+/// at boot, so it means "upgraded, the reboot is still to come".
+pub const UPGRADED_MARKER: &str = "/run/yaist-upgraded";
+
 /// The openSUSE flavour we're running on; actions adapt to it.
 #[derive(Clone, Debug, Default)]
 pub struct Distro {

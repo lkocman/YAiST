@@ -108,6 +108,16 @@ pub fn register(reg: &mut Registry) {
         let keep: Vec<String> = args.str("keep_enabled").split_whitespace().map(str::to_owned).collect();
         migrate(&ctx, args.str("target"), &keep).await
     });
+    // Upgraded, the reboot still to come: the new-release banner may still
+    // offer it, and running it again would only repeat the downloads.
+    reg.already_done(MIGRATE.id, |ctx, args| async move {
+        let version = args.str("target").strip_prefix("leap:")?.to_owned();
+        let (_, line) = leap_line(&ctx.distro)?;
+        let marker = std::fs::read_to_string(yaist_core::UPGRADED_MARKER).ok()?;
+        let os_release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+        upgraded_to(&marker, &os_release, &ctx.distro, &version)
+            .then(|| format!("this system was already upgraded to {line} {version}; reboot to start it"))
+    });
     reg.action(TO_SLE, |ctx, args| async move {
         let keep: Vec<String> = args.str("keep_enabled").split_whitespace().map(str::to_owned).collect();
         to_sle(&ctx, args.str("email"), args.str("regcode"), &keep).await
@@ -623,6 +633,16 @@ async fn migrate(ctx: &Context, target: &str, keep: &[String]) -> Result<Output>
     }
 }
 
+/// Whether an upgrade to `version` finished and waits for the reboot: the
+/// helper's marker says so, and /etc/os-release agrees. A transactional
+/// system has the new release only in its next snapshot, so there the
+/// marker alone counts. An upgrade that stopped part way writes no marker,
+/// so it can still be continued, even with the release package moved.
+fn upgraded_to(marker: &str, os_release: &str, d: &Distro, version: &str) -> bool {
+    let on_disk = Distro::from_os_release(os_release, false);
+    marker.trim() == format!("{} {version}", d.id) && (d.transactional || (on_disk.id == d.id && on_disk.version == version))
+}
+
 /// What to tell after a migration: where to, the helper's warnings (a
 /// failed package script doesn't undo an upgrade) and the repositories to
 /// look at.
@@ -667,8 +687,28 @@ async fn to_sle(ctx: &Context, email: &str, regcode: &str, keep: &[String]) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{latest_of, phase_of, repo_fate, Fate};
+    use super::{latest_of, phase_of, repo_fate, upgraded_to, Fate};
     use serde_json::Value;
+    use yaist_core::Distro;
+
+    #[test]
+    fn an_upgrade_waiting_for_the_reboot_is_already_done() {
+        let leap = |v: &str| format!("ID=\"opensuse-leap\"\nVERSION_ID=\"{v}\"\n");
+        let running = Distro::from_os_release(&leap("16.0"), false);
+        let marker = "opensuse-leap 16.1\n";
+        assert!(upgraded_to(marker, &leap("16.1"), &running, "16.1"));
+        // No marker: stopped part way, Continue must still run it.
+        assert!(!upgraded_to("", &leap("16.1"), &running, "16.1"));
+        // Another version, or os-release not moved (rolled back).
+        assert!(!upgraded_to(marker, &leap("16.1"), &running, "16.2"));
+        assert!(!upgraded_to(marker, &leap("16.0"), &running, "16.1"));
+        // Immutable Leap: the new release is in the next snapshot only.
+        let immutable = |v: &str| format!("ID=\"opensuse-leap\"\nVARIANT_ID=\"transactional\"\nVERSION_ID=\"{v}\"\n");
+        let running = Distro::from_os_release(&immutable("16.0"), false);
+        assert!(running.transactional);
+        assert!(upgraded_to(marker, &immutable("16.0"), &running, "16.1"));
+        assert!(!upgraded_to("", &immutable("16.0"), &running, "16.1"));
+    }
 
     /// The list as get.opensuse.org had it in November 2026, Tumbleweed
     /// included: it must never count as a newer Leap.

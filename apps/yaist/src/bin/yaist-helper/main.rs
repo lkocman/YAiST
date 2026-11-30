@@ -19,7 +19,7 @@
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
-use yaist_core::validate;
+use yaist_core::{validate, UPGRADED_MARKER};
 
 mod verdict;
 
@@ -507,6 +507,11 @@ fn migrate_leap(target: &str, disable: &[String]) -> R {
     let pkg = if major >= 16 { "Leap-release" } else { "openSUSE-release" };
     if let Err(e) = ensure_release(tx, &global, pkg, false, "opensuse-leap") {
         verdict::warn(&format!("making sure {pkg} is installed failed: {e}"));
+    }
+    // Asking for the same upgrade again before the reboot is nothing to do
+    // (upgrade.migrate's already-done check reads this).
+    if let Err(e) = std::fs::write(UPGRADED_MARKER, format!("opensuse-leap {target}\n")) {
+        println!("    (could not write {UPGRADED_MARKER}: {e})");
     }
     println!("==> upgraded to {target}; reboot to finish");
     Ok(())
