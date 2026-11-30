@@ -7,13 +7,38 @@
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
-use yaist_core::{command, Distro, Registry};
+use yaist_core::snapshot::{self, Readiness};
+use yaist_core::{command, Distro, Output, Registry};
 
 use crate::state::{Entry, Plan, PlanStatus, Preview};
 use yaist_modules::release_notes::{NoteEntry, Notes};
 
 /// The scenes, for `/demo` without one and the error message on a typo.
-pub const SCENES: &[&str] = &["report-distro", "report-yaist", "update-done", "update-preview", "upgrade-incomplete", "upgrade-running", "whats-new"];
+pub const SCENES: &[&str] = &[
+    "report-disk-full",
+    "report-distro",
+    "report-yaist",
+    "snapshots-off",
+    "snapshots-unavailable",
+    "update-done",
+    "update-preview",
+    "upgrade-done",
+    "upgrade-incomplete",
+    "upgrade-no-snapshot",
+    "upgrade-running",
+    "whats-new",
+];
+
+/// The snapshot state scene `name` pretends, and the module to show it in.
+pub fn snapshots_of(name: &str) -> Option<(Readiness, &'static str)> {
+    let off = Readiness::CanSetUp { snapper: false, config: false };
+    match name {
+        "snapshots-off" => Some((off, "snapshots")),
+        "snapshots-unavailable" => Some((Readiness::Unavailable("ext4".into()), "snapshots")),
+        "upgrade-no-snapshot" => Some((off, "upgrade")),
+        _ => None,
+    }
+}
 
 /// The entries of scene `name`, or None for an unknown one. Its plans are
 /// numbered from `first_id`.
@@ -116,6 +141,53 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                     "==> verdict: incomplete",
                 ],
                 "the upgrade stopped part-way: 831 packages are still from Leap 16.0",
+            ),
+        ],
+        // A Leap upgrade that ran out of disk space: no one's bug.
+        "report-disk-full" => vec![
+            Entry::User("upgrade to Leap 16.1".into()),
+            plan(
+                0,
+                "upgrade.migrate",
+                &[("target", "leap:16.1")],
+                &["/usr/bin/pkexec /usr/libexec/yaist/yaist-helper migrate-leap 16.1"],
+                &[
+                    "==> snapshot 42 taken before the change",
+                    "==> /usr/bin/zypper --non-interactive --releasever 16.1 --no-refresh dup --force-resolution --allow-vendor-change",
+                    "(1680/1843) Installing: libxshmfence1-1.3.2-160100.2.1.x86_64 [error]",
+                    "error: unpacking of archive failed on file /usr/lib64/libxshmfence.so.1.0.0;6745a3c1: cpio: write failed - No space left on device",
+                    "==> problem: os-release says version 16.0, not 16.1; 161 packages are still to be upgraded",
+                    "==> verdict: incomplete",
+                ],
+                "Installation of libxshmfence1-1.3.2-160100.2.1.x86_64 failed:\nError: Subprocess failed. Error: RPM failed: Command exited with status 1.\nyaist-helper: the upgrade is incomplete: os-release says version 16.0, not 16.1; 161 packages are still to be upgraded",
+            ),
+        ],
+        // Snapshots not set up: the Snapshots panel leads with setting them up.
+        "snapshots-off" | "snapshots-unavailable" => {
+            let fs = if name == "snapshots-off" { "btrfs" } else { "ext4" };
+            // As snapshots.list says it.
+            let why = snapshot::snapper_unusable_from(false, false, fs).unwrap_or_default();
+            let why = format!("{}{}.", why[..1].to_uppercase(), &why[1..]);
+            vec![
+                Entry::Command("/snapshots list".into()),
+                Entry::Result { title: "List snapshots".into(), shell: vec!["sudo snapper list".into()], output: Output::Text(why) },
+            ]
+        }
+        // An upgrade asked for without snapshots: set them up first.
+        "upgrade-no-snapshot" => vec![
+            Entry::User("upgrade to Leap 16.1".into()),
+            card(0, "upgrade.migrate", &[("target", "leap:16.1")], &[], &[], PlanStatus::Pending),
+        ],
+        // A finished upgrade: roll back, or read what's new before the reboot.
+        "upgrade-done" => vec![
+            Entry::User("upgrade to Leap 16.1".into()),
+            card(
+                0,
+                "upgrade.migrate",
+                &[("target", "leap:16.1")],
+                &["/usr/bin/pkexec /usr/libexec/yaist/yaist-helper migrate-leap 16.1"],
+                &["==> snapshot 42 taken before the change", "==> upgraded to 16.1; reboot to finish", "==> verdict: migrated"],
+                PlanStatus::Done("Moved to openSUSE Leap 16.1; reboot to finish".into()),
             ),
         ],
         // An upgrade under way, offering to tell what's new meanwhile.

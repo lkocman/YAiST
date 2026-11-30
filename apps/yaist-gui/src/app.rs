@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use egui::{vec2, Color32, CornerRadius, FontId, Frame, Margin, RichText, Stroke, Ui};
 use serde_json::{Map, Value};
+use yaist_core::snapshot::Readiness;
 use yaist_core::{Output, ParamKind, Risk, Table};
 use yaist_ui::complete::Completer;
 use yaist_ui::release_notes;
@@ -20,6 +21,7 @@ const MIN_PAGE_W: f32 = 440.0;
 /// The app icon (SVG, sharp at any scale), shown next to the wordmark.
 const APP_ICON: &[u8] = include_bytes!("../../../assets/icons/hicolor/scalable/apps/org.opensuse.yaist.svg");
 const ROW_H: f32 = 40.0;
+const SET_UP_ACTION: &str = "snapshots.set_up";
 
 /// What the user did this frame; applied once drawing is done.
 enum Act {
@@ -58,6 +60,7 @@ struct View {
     pending: bool,
     updates: UpdateStatus,
     release: Option<yaist_ui::LatestRelease>,
+    snapshots: Readiness,
     question: Option<Asked>,
     text_size: Option<f32>,
 }
@@ -232,6 +235,7 @@ impl App {
             pending: s.pending_plan().is_some(),
             updates: s.updates.clone(),
             release: s.release.clone(),
+            snapshots: s.snapshots.clone(),
             question: s.question.clone(),
             text_size: s.text_size,
         }
@@ -502,9 +506,21 @@ impl App {
         ui.label(RichText::new(m.spec.tagline).size(14.0).color(t.muted));
         ui.add_space(16.0);
 
+        // Snapshots lead with whether they are on at all; while they aren't,
+        // turning them on is all the panel offers.
+        let snapshots = m.spec.id == "snapshots";
+        if snapshots {
+            self.snapshot_switch(ui, &v.snapshots);
+            ui.add_space(18.0);
+            if !v.snapshots.can_roll_back() {
+                return;
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            for (k, a) in m.actions.iter().enumerate() {
+            // The switch above does that.
+            let actions = m.actions.iter().filter(|a| !(snapshots && a.id == SET_UP_ACTION));
+            for (k, a) in actions.enumerate() {
                 let kind = if k == 0 { Kind::Primary } else { Kind::Secondary };
                 if widgets::button(ui, a.title, kind, 0.0).on_hover_text(a.description).clicked() {
                     if a.params.is_empty() {
@@ -1084,15 +1100,14 @@ impl App {
             });
             ui.add_space(12.0);
             ui.label(RichText::new("Upgrade or migrate").font(FontId::new(32.0, theme::display())).color(t.ink_strong));
+            let way_back = if v.snapshots.can_roll_back() { ", and a snapshot lets you roll back" } else { "" };
             ui.label(
-                RichText::new(format!(
-                    "You run {}. Repositories that may not work on the target are disabled first, and a snapshot lets you roll back.",
-                    v.distro
-                ))
-                .size(14.0)
-                .color(t.muted),
+                RichText::new(format!("You run {}. Repositories that may not work on the target are disabled first{way_back}.", v.distro))
+                    .size(14.0)
+                    .color(t.muted),
             );
             ui.add_space(18.0);
+            self.snapshot_warning(ui, &v.snapshots);
             let table = match &m.panel {
                 Panel::Ready(Output::Table(table)) => table.clone(),
                 Panel::Ready(Output::Text(s)) => {
@@ -1243,6 +1258,93 @@ impl App {
                 }
             }
         }
+    }
+
+    /// The head of the Snapshots panel: a big switch showing whether
+    /// snapshots are on. Off, clicking it (or the button) proposes setting
+    /// them up; without btrfs there is no switch, only why not.
+    fn snapshot_switch(&mut self, ui: &mut Ui, r: &Readiness) {
+        let t = Tokens::get(ui.ctx());
+        let (colour, stroke) = match r {
+            Readiness::Ready | Readiness::Transactional => (t.good, t.hairline()),
+            Readiness::CanSetUp { .. } => (t.warn, Stroke::new(1.5, t.warn)),
+            Readiness::Unavailable(_) => (t.faint, t.hairline()),
+        };
+        Frame::new().fill(t.bg).stroke(stroke).inner_margin(Margin::same(18)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                let set_up = match r {
+                    Readiness::Unavailable(_) => false,
+                    on => {
+                        let off = !on.can_roll_back();
+                        let tip = if off { "Set up snapshots: you confirm it first" } else { "Snapshots are on" };
+                        ui.add_enabled_ui(off, |ui| widgets::switch(ui, !off, t.good, 36.0)).inner.on_hover_text(tip).clicked()
+                    }
+                };
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        ui.label(RichText::new("Snapshots").font(FontId::new(22.0, theme::display())).color(t.ink_strong));
+                        widgets::badge(ui, r.label(), colour);
+                    });
+                    ui.label(RichText::new(r.summary()).size(13.5).color(t.ink));
+                });
+                if set_up {
+                    self.acts.push(Act::Propose(SET_UP_ACTION, Map::new()));
+                }
+            });
+            if let Readiness::CanSetUp { .. } = r {
+                ui.add_space(12.0);
+                if widgets::button(ui, "Set up snapshots", Kind::Primary, 200.0)
+                    .on_hover_text(self.session.registry.get(SET_UP_ACTION).map(|a| a.description).unwrap_or(""))
+                    .clicked()
+                {
+                    self.acts.push(Act::Propose(SET_UP_ACTION, Map::new()));
+                }
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Installs snapper and its plugins, then configures it for /. Do this before any upgrade.")
+                        .size(12.5)
+                        .color(t.muted),
+                );
+            }
+        });
+    }
+
+    /// Above the upgrade options when an upgrade couldn't be rolled back.
+    fn snapshot_warning(&mut self, ui: &mut Ui, r: &Readiness) {
+        if r.can_roll_back() {
+            return;
+        }
+        let t = Tokens::get(ui.ctx());
+        Frame::new().fill(t.bg).stroke(Stroke::new(1.5, t.warn)).inner_margin(Margin::same(16)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                widgets::badge(ui, "no snapshot", t.warn);
+                ui.label(RichText::new("No way back if an upgrade goes wrong").family(theme::semibold()).size(15.0).color(t.ink_strong));
+            });
+            ui.add_space(4.0);
+            ui.label(RichText::new(r.summary()).size(13.0).color(t.ink));
+            ui.add_space(8.0);
+            match r {
+                Readiness::CanSetUp { .. } => {
+                    if widgets::button(ui, "Set up snapshots first", Kind::Primary, 220.0)
+                        .on_hover_text("Installs snapper and configures it, so the upgrade starts with a snapshot to roll back to")
+                        .clicked()
+                    {
+                        self.acts.push(Act::Propose(SET_UP_ACTION, Map::new()));
+                    }
+                }
+                _ => {
+                    ui.label(
+                        RichText::new("Back up your data before you upgrade; you'll be asked to confirm that you have.").size(12.5).color(t.warn),
+                    );
+                }
+            }
+        });
+        ui.add_space(18.0);
     }
 
     fn row_action(&mut self, a: &yaist_core::ActionSpec, table: &Table, row: &[String]) {
@@ -1521,7 +1623,14 @@ impl App {
                 update_preview(ui, p);
             }
             ui.add_space(8.0);
+            let (distro, snapshots) = {
+                let s = self.session.state();
+                (s.distro.clone(), s.snapshots.clone())
+            };
             match &p.status {
+                // No snapshot to roll back to: set them up first, or go
+                // ahead without one on purpose; no plain Confirm.
+                PlanStatus::Pending if yaist_ui::blocked_by_snapshots(p, &distro, &snapshots) => self.no_snapshot_choice(ui, p, &snapshots),
                 PlanStatus::Pending => {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
@@ -1554,15 +1663,32 @@ impl App {
                 }
                 PlanStatus::Done(m) => {
                     status_line(ui, "done", t.good, m, t.ink);
-                    // Second thoughts after an upgrade or Packman: back to how it was.
-                    if let Some(n) = yaist_ui::snapshot_before(p) {
+                    // Second thoughts after an upgrade or Packman: back to how it was;
+                    // and what the new release brings, to read before the
+                    // reboot.
+                    let snapshot = yaist_ui::snapshot_before(p);
+                    let notes = if p.spec.id == "upgrade.migrate" { release_notes::Target::of_upgrade(p.args.str("target")) } else { None };
+                    if snapshot.is_some() || notes.is_some() {
                         ui.add_space(6.0);
-                        if widgets::badge_button(ui, &format!("Roll back to snapshot {n}"), None)
-                            .on_hover_text("Proposes booting the snapshot taken before the change; you confirm it first")
-                            .clicked()
-                        {
-                            self.acts.push(rollback(n));
-                        }
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            if let Some(n) = snapshot {
+                                if widgets::badge_button(ui, &format!("Roll back to snapshot {n}"), None)
+                                    .on_hover_text("Proposes booting the snapshot taken before the change; you confirm it first")
+                                    .clicked()
+                                {
+                                    self.acts.push(rollback(n));
+                                }
+                            }
+                            if let Some(target) = notes {
+                                if widgets::badge_button(ui, &format!("What's new in {}", target.name()), None)
+                                    .on_hover_text("The release notes' entries for this system, with links")
+                                    .clicked()
+                                {
+                                    self.acts.push(Act::WhatsNew(target));
+                                }
+                            }
+                        });
                     }
                 }
                 PlanStatus::Failed(m) => {
@@ -1570,7 +1696,9 @@ impl App {
                     // Only when the user wants to: quiet links, not a prompt. The
                     // likelier place comes first, with the reason.
                     if yaist_ui::reportable(p) {
-                        let (likely, why) = yaist_ui::report_suggestion(m);
+                        let (likely, why) = yaist_ui::report_suggestion(p);
+                        // Only a likely place gets the coloured button.
+                        let confident = likely == "opensuse" || likely == "yaist";
                         let short = yaist_ui::distro_short(&self.session.state().distro);
                         let mut links = [("opensuse", format!("Report a {short} bug")), ("yaist", "Report a YAiST issue".to_owned())];
                         if likely == "yaist" {
@@ -1581,7 +1709,7 @@ impl App {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             for (i, (target, label)) in links.iter().enumerate() {
                                 // The suggested one in the plan colour, the other outlined.
-                                let fill = (i == 0 && likely != "none").then(|| t.risk(Risk::Change));
+                                let fill = (i == 0 && confident).then(|| t.risk(Risk::Change));
                                 let b = widgets::badge_button(ui, label, fill);
                                 if b.on_hover_text("Opens the report prefilled in your browser; complete and submit it there").clicked() {
                                     if let Some(raw) = yaist_ui::report_args(p, target) {
@@ -1591,8 +1719,11 @@ impl App {
                             }
                         });
                         // The reasoning as a tip: a tag and italics in the warning colour.
-                        let tip =
-                            if likely == "none" { format!("Probably not a bug: {why}.") } else { format!("Suggested: {} ({why}).", links[0].1) };
+                        let tip = match likely {
+                            "none" => format!("Probably not a bug: {why}."),
+                            "unsure" => format!("Not sure where this belongs: {why}. The output (below) may tell."),
+                            _ => format!("Suggested: {} ({why}).", links[0].1),
+                        };
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
@@ -1648,8 +1779,52 @@ impl App {
         });
     }
 
+    /// A pending upgrade that would start without a snapshot to roll back
+    /// to. Where snapshots can be set up, that comes first; going ahead
+    /// without one, or on a filesystem that has none, needs saying so.
+    fn no_snapshot_choice(&mut self, ui: &mut Ui, p: &Plan, r: &Readiness) {
+        let t = Tokens::get(ui.ctx());
+        Frame::new().fill(t.sunken).stroke(Stroke::new(1.0, t.warn)).inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                widgets::badge(ui, "no snapshot", t.warn);
+                ui.label(RichText::new("There would be no way back").family(theme::semibold()).size(14.0).color(t.ink_strong));
+            });
+            ui.add_space(4.0);
+            ui.label(RichText::new(r.summary()).size(13.0).color(t.ink));
+            if !matches!(r, Readiness::CanSetUp { .. }) {
+                ui.label(RichText::new("Back up your data first (to another disk or online).").size(13.0).color(t.warn));
+            }
+        });
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let anyway = if let Readiness::CanSetUp { .. } = r {
+                if widgets::button(ui, "Set up snapshots first", Kind::Primary, 0.0)
+                    .on_hover_text("Proposes setting snapshots up; start the upgrade again afterwards")
+                    .clicked()
+                {
+                    self.acts.push(Act::Propose(SET_UP_ACTION, Map::new()));
+                }
+                widgets::button(ui, "Upgrade without a snapshot", Kind::Secondary, 0.0)
+            } else {
+                widgets::button(ui, "I have a backup: upgrade without a snapshot", Kind::Danger, 0.0)
+            };
+            if anyway.on_hover_text("Proposes the same upgrade, saying to go ahead without a snapshot; you confirm it once more").clicked() {
+                self.acts.push(Act::Cancel(p.id));
+                self.acts.push(Act::Propose(p.spec.id, yaist_ui::without_snapshot_args(p)));
+            }
+            if widgets::button(ui, "Cancel", Kind::Secondary, 0.0).clicked() {
+                self.acts.push(Act::Cancel(p.id));
+            }
+        });
+    }
+
     /// While an upgrade to a new release runs: what's new in it, if the user
-    /// wants to hear it. Once, and quietly, like the report links.
+    /// wants to hear it, quietly, like the report links. Shown all the way
+    /// through (until "Not now"); when the notes were shown earlier, it
+    /// offers them again, as they may be far up the conversation by now.
     fn notes_offer(&mut self, ui: &mut Ui, p: &Plan) {
         if p.spec.id != "upgrade.migrate" || self.no_notes.contains(&p.id) {
             return;
@@ -1657,19 +1832,18 @@ impl App {
         let Some(target) = release_notes::Target::of_upgrade(p.args.str("target")) else { return };
         let release = target.name();
         let told = self.session.state().conversation.iter().any(|e| matches!(e, Entry::Notes(n) if n.release == release));
-        if told {
-            return;
-        }
+        let (question, button, tip) = if told {
+            (format!("Show what's new in {release} again?"), "Show again", "Shows the release notes' entries for this system once more")
+        } else {
+            (format!("Hear what's new in {release}?"), "Tell me", "The release notes' entries for this system, with links, and a short summary")
+        };
         let t = Tokens::get(ui.ctx());
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             widgets::badge(ui, "while you wait", t.accent);
-            ui.label(RichText::new(format!("Hear what's new in {release}?")).size(13.0).color(t.ink));
-            if widgets::badge_button(ui, "Tell me", Some(t.risk(Risk::Change)))
-                .on_hover_text("The release notes' entries for this system, with links, and a short summary")
-                .clicked()
-            {
+            ui.label(RichText::new(question).size(13.0).color(t.ink));
+            if widgets::badge_button(ui, button, Some(t.risk(Risk::Change))).on_hover_text(tip).clicked() {
                 self.acts.push(Act::WhatsNew(target.clone()));
             }
             if widgets::badge_button(ui, "Not now", None).clicked() {

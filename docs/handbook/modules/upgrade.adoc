@@ -34,17 +34,42 @@ with the button on the Welcome page's new-release banner, gives *Nothing to
 do* and a reminder to reboot. An upgrade that stopped part way can still be
 continued: it isn't counted as done.
 
+==== A snapshot first
+
+Before an upgrade changes anything, YAiST takes a snapshot, so you can boot
+the system as it was if the upgrade goes wrong (*Roll back to snapshot N*
+on the finished or failed upgrade). Immutable systems upgrade into a new
+snapshot anyway. Without snapshots there is no way back, so the upgrade
+doesn't start without one:
+
+* When snapshots are off (the system is on btrfs, but snapper isn't
+  installed or not configured), the Upgrade page says so above the options,
+  each option notes *no snapshot to roll back to*, and the plan for an
+  upgrade offers *Set up snapshots first* instead of *Confirm*. Set them up
+  (see <<snapshots.set_up,Set up snapshots>>), then start the upgrade again.
+  *Upgrade without a snapshot* puts the same upgrade up once more with
+  `without_snapshot` set, to confirm with no way back.
+* When the root filesystem isn't btrfs, no snapshot is possible at all.
+  Back up your data first; the plan then offers *I have a backup: upgrade
+  without a snapshot*.
+
+The same holds for upgrades asked for in the terminal or by the assistant:
+without `without_snapshot=true` they stop before changing anything, with the
+reason and what to do. Continuing an upgrade that stopped part way isn't
+held up: it goes on as it started.
+
 // BEGIN GENERATED upgrade.migrate -- written by `yaist docs` from the module's code; edit the code, not this block
 [[upgrade.migrate]]
 [.operation]
 ****
-Upgrade or migrate: target=leap:<version> (newer Leap release), tumbleweed (rolling release), slowroll (Tumbleweed with batched updates) or dup (full upgrade of a rolling release). Disables repositories that may not work on the target. Takes long; reboot afterwards. For SUSE Linux Enterprise use <<upgrade.to_sle,SUSE Linux Enterprise>>.
+Upgrade or migrate: target=leap:<version> (newer Leap release), tumbleweed (rolling release), slowroll (Tumbleweed with batched updates) or dup (full upgrade of a rolling release). Disables repositories that may not work on the target. Takes long; reboot afterwards. Takes a snapshot first and refuses without one, unless without_snapshot is set. For SUSE Linux Enterprise use <<upgrade.to_sle,SUSE Linux Enterprise>>.
 
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
 `target`:: What to move to, as listed in the upgrade options (required)
 `keep_enabled`:: Repository aliases to keep enabled anyway, space separated. Only release-independent ones: a kept repository that can't be refreshed for the target makes zypper dup fail (default: `google-chrome`)
+`without_snapshot`:: Upgrade even though no snapshot can be taken first (snapshots not set up, or the root filesystem isn't btrfs), so there is no way back if it goes wrong. Only when the user asked for it; otherwise set snapshots up first (snapshots.set_up) (default: `false`)
 
 .In the terminal, on Tumbleweed and Leap 16.0
 [source,shell]
@@ -97,13 +122,14 @@ Migrate Leap to SUSE Linux Enterprise Server for official support by SUSE (the s
 `email`:: Email address of your SUSE Customer Center account (required)
 `regcode`:: Registration code from the SUSE Customer Center (required)
 `keep_enabled`:: Repository aliases to keep enabled anyway, space separated. Only release-independent ones: a kept repository that can't be refreshed for the target makes zypper dup fail (default: `google-chrome`)
+`without_snapshot`:: Upgrade even though no snapshot can be taken first (snapshots not set up, or the root filesystem isn't btrfs), so there is no way back if it goes wrong. Only when the user asked for it; otherwise set snapshots up first (snapshots.set_up) (default: `false`)
 
 .In the terminal
 [source,shell]
 ----
 sudo snapper create --description 'before the upgrade' --userdata important=yes --print-number
 sudo zypper modifyrepo --disable <every repository except openSUSE:* and google-chrome>
-sudo zypper install suseconnect-ng snapper grub2-snapper-plugin
+sudo zypper install suseconnect-ng snapper grub2-snapper-plugin   # those not installed yet (rpm -q)
 sudo cp /etc/os-release /etc/os-release.backup   # then write a SLES os-release and product
 sudo rpm -e --nodeps openSUSE-release openSUSE-repos
 sudo suseconnect -e EMAIL -r REGCODE
@@ -124,6 +150,14 @@ An upgrade to a new release takes a while. Meanwhile YAiST offers to tell
 you what changes: from the release notes it picks the entries that concern
 this computer (its hardware, desktop and installed packages), each a link
 to the full entry, and the assistant sums them up.
+
+The offer stays on the running upgrade's card until you pick *Not now*.
+If the notes were shown earlier in the conversation, it offers *Show what's
+new in Leap 16.1 again*, which repeats that card (and its summary) at the
+bottom. Once the upgrade is done, a quiet *What's new in Leap 16.1* link
+sits next to *Roll back to snapshot N*, for reading before the reboot. In
+the terminal, the running or finished upgrade says how to see them: ask
+"what's new in Leap 16.1?".
 
 [[fig-whats-new]]
 .What's new during an upgrade to Leap 16.1

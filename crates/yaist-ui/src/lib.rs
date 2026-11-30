@@ -220,9 +220,56 @@ pub fn distro_short(d: &yaist_core::Distro) -> &'static str {
     }
 }
 
-/// Where a failure most likely belongs ("opensuse" or "yaist"), and why.
-pub fn report_suggestion(error: &str) -> (&'static str, &'static str) {
-    yaist_modules::report::suggest(error)
+/// Whether a pending upgrade would be refused for want of a snapshot to
+/// roll back to (see upgrade.rs's snapshot_gate): the plan card then offers
+/// to set snapshots up first, or to go ahead without one on purpose,
+/// instead of Confirm. Continuing an interrupted upgrade isn't held up.
+pub fn blocked_by_snapshots(plan: &Plan, d: &yaist_core::Distro, r: &yaist_core::snapshot::Readiness) -> bool {
+    if !matches!(plan.spec.id, "upgrade.migrate" | "upgrade.to_sle") || plan.args.bool("without_snapshot") || r.can_roll_back() {
+        return false;
+    }
+    let slowroll = d.id.contains("slowroll") || d.pretty.contains("Slowroll");
+    let continuing = match plan.args.str("target") {
+        "dup" => true,
+        "tumbleweed" => d.id == "opensuse-tumbleweed" && !slowroll,
+        "slowroll" => slowroll,
+        t => t.strip_prefix("leap:") == Some(d.version.as_str()),
+    };
+    plan.spec.id == "upgrade.to_sle" || !continuing
+}
+
+/// The raw arguments of `plan` with `without_snapshot` set: the same
+/// upgrade, asked for again without a snapshot.
+pub fn without_snapshot_args(plan: &Plan) -> serde_json::Map<String, serde_json::Value> {
+    let mut raw = plan.args.0.clone();
+    raw.insert("without_snapshot".into(), serde_json::Value::Bool(true));
+    raw
+}
+
+/// The latest "what's new" card for `release` in the conversation, with the
+/// summary that followed it; empty when it wasn't shown.
+pub fn told_before(conversation: &[Entry], release: &str) -> Vec<Entry> {
+    let Some(i) = conversation.iter().rposition(|e| matches!(e, Entry::Notes(n) if n.release == release)) else { return Vec::new() };
+    let mut out = vec![conversation[i].clone()];
+    if let Some(summary @ Entry::Assistant { .. }) = conversation.get(i + 1) {
+        out.push(summary.clone());
+    }
+    out
+}
+
+/// How much of a failed change's output the report suggestion looks at.
+const SUGGESTION_LOG_LINES: usize = 200;
+
+/// Where a failed plan most likely belongs ("opensuse", "yaist", "none" for
+/// no one's bug, "unsure"), and why, from its error and the end of its
+/// output.
+pub fn report_suggestion(plan: &Plan) -> (&'static str, &'static str) {
+    let error = match &plan.status {
+        PlanStatus::Failed(e) => e.as_str(),
+        _ => "",
+    };
+    let tail = &plan.log[plan.log.len().saturating_sub(SUGGESTION_LOG_LINES)..];
+    yaist_modules::report::suggest(error, &tail.join("\n"))
 }
 
 /// How much of a failed change's output goes into a report; the link has
@@ -396,5 +443,59 @@ mod tests {
         let log = ["==> warning: %post(foo-2-1.noarch) scriptlet failed, exit status 1", "==> verdict: migrated-with-warnings"];
         assert_eq!(verdict(&plan("upgrade.migrate", &log)), Some("migrated-with-warnings"));
         assert_eq!(verdict(&plan("upgrade.migrate", &["==> /usr/bin/zypper …"])), None);
+    }
+
+    #[test]
+    fn upgrades_wait_for_snapshots() {
+        use yaist_core::snapshot::Readiness;
+        let reg = yaist_modules::registry();
+        let leap = yaist_core::Distro::from_os_release("ID=\"opensuse-leap\"\nVERSION_ID=\"16.0\"\n", false);
+        let upgrade = |target: &str, without: bool| {
+            let spec = *reg.get("upgrade.migrate").unwrap();
+            let mut raw = serde_json::Map::new();
+            raw.insert("target".into(), target.into());
+            raw.insert("without_snapshot".into(), without.into());
+            Plan { spec, args: spec.validate(&raw).unwrap(), ..plan("upgrade.migrate", &[]) }
+        };
+        let off = Readiness::CanSetUp { snapper: false, config: false };
+        assert!(blocked_by_snapshots(&upgrade("leap:16.1", false), &leap, &off));
+        assert!(blocked_by_snapshots(&upgrade("tumbleweed", false), &leap, &Readiness::Unavailable("ext4".into())));
+        assert!(!blocked_by_snapshots(&upgrade("leap:16.1", false), &leap, &Readiness::Ready));
+        // Said so, or continuing what started already.
+        assert!(!blocked_by_snapshots(&upgrade("leap:16.1", true), &leap, &off));
+        assert!(!blocked_by_snapshots(&upgrade("leap:16.0", false), &leap, &off));
+        let again = without_snapshot_args(&upgrade("leap:16.1", false));
+        assert_eq!(again.get("without_snapshot"), Some(&serde_json::Value::Bool(true)));
+        assert_eq!(again.get("target"), Some(&serde_json::Value::String("leap:16.1".into())));
+    }
+
+    #[test]
+    fn the_suggestion_reads_the_output_too() {
+        let mut p = plan("upgrade.migrate", &["(1680/1843) Installing: libxshmfence1 [error]", "cpio: write failed - No space left on device"]);
+        p.status = PlanStatus::Failed("Installation of libxshmfence1-1.3.2-160100.2.1.x86_64 failed:\nError: Subprocess failed.".into());
+        assert_eq!(report_suggestion(&p).0, "none");
+        p.log = Default::default();
+        assert_eq!(report_suggestion(&p).0, "opensuse");
+    }
+
+    #[test]
+    fn whats_new_again_repeats_the_card_and_its_summary() {
+        let notes = |release: &str| {
+            Entry::Notes(release_notes::Notes {
+                release: release.into(),
+                source: String::new(),
+                caveat: None,
+                online: String::new(),
+                local: None,
+                entries: Vec::new(),
+                total: 0,
+            })
+        };
+        let summary = Entry::Assistant { text: "PipeWire".into(), elapsed: std::time::Duration::ZERO };
+        let conversation = vec![Entry::User("what's new?".into()), notes("Leap 16.1"), summary, Entry::Notice("later".into())];
+        let again = told_before(&conversation, "Leap 16.1");
+        assert_eq!(again.len(), 2);
+        assert!(matches!(&again[1], Entry::Assistant { text, .. } if text == "PipeWire"));
+        assert!(told_before(&conversation, "Leap 16.2").is_empty());
     }
 }
