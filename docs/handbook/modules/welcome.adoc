@@ -51,11 +51,15 @@ upgrade, the banner stays until you reboot; its button then only reminds
 you to reboot.
 
 Below the banners, *Get started* has the jobs people usually want first:
-installing updates, *Play all videos* (the full multimedia codecs, see
-<<media.packman_codecs>>), finding software, gaming, taking a snapshot,
-and a newer Leap or community software. On immutable systems *Play all
-videos* opens Gaming & media instead: there Flatpak apps bring their own
-codecs.
+*Play all videos* (the full multimedia codecs, see
+<<media.packman_codecs>>), finding software, gaming and the graphics
+driver, setting up a printer, taking a snapshot, and a newer Leap or
+community software. Updates aren't among them: the updates banner offers
+them as soon as there are any. Each card takes you to its
+module and starts there: *Find software* opens Packages and asks for the
+name of the program you are looking for, such as `vlc` or `gimp`. On
+immutable systems *Play all videos* opens Gaming & media instead: there
+Flatpak apps bring their own codecs.
 
 While the conversation is empty, it suggests requests to try. On the
 Welcome page they come from different modules and change every 20

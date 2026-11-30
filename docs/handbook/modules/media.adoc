@@ -150,13 +150,24 @@ sudo transactional-update --continue pkg install libopenh264-8 mozilla-openh264
 
 === Full codecs (Packman)
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+Some videos and music don't play with the codecs openSUSE ships. Packman,
+a third-party repository, has builds of ffmpeg, GStreamer and VLC with all
+of them. Installing them replaces many multimedia packages with Packman's,
+so YAiST first takes a snapshot named *before Packman codecs*. If you
+are not happy with the third-party packages afterwards, say *undo
+Packman* in the conversation: the assistant finds that snapshot and
+proposes rolling back to it. *Roll back to snapshot N* on the finished
+plan does the same, and the Snapshots module lists the snapshot too. The
+rollback takes effect after a reboot. The *Play all videos* card on the Welcome page starts
+the same thing.
+
+// TODO(handbook): how it looks in YAiST.
 
 // BEGIN GENERATED media.packman_codecs -- written by `yaist docs` from the module's code; edit the code, not this block
 [[media.packman_codecs]]
 [.operation]
 ****
-Install full multimedia codecs from Packman, a third-party repository, with opi: switches ffmpeg, GStreamer and VLC codecs to Packman's builds. Not for immutable systems; Flatpak apps bring their own codecs instead.
+Install full multimedia codecs from Packman, a third-party repository, with opi: switches ffmpeg, GStreamer and VLC codecs to Packman's builds. Takes a snapshot first, to roll back to. Not for immutable systems; Flatpak apps bring their own codecs instead.
 
 *Command:* `/media packman-codecs` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
@@ -164,6 +175,7 @@ Install full multimedia codecs from Packman, a third-party repository, with opi:
 .In the terminal
 [source,shell]
 ----
+sudo snapper create --description 'before Packman codecs' --userdata important=yes
 sudo zypper install opi
 opi codecs
 ----

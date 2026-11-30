@@ -342,14 +342,13 @@ impl App {
     }
 
     fn start(&mut self, start: Start) {
+        let i = self.session.state().module_index(start.module());
+        if let Some(i) = i {
+            self.session.select(i);
+            self.table.select(Some(0));
+        }
         match start {
-            Start::Module(id) => {
-                let i = self.session.state().module_index(id);
-                if let Some(i) = i {
-                    self.session.select(i);
-                    self.table.select(Some(0));
-                }
-            }
+            Start::Module(_) => {}
             Start::Action(id) => {
                 let Some(spec) = self.session.registry.get(id).copied() else { return };
                 if spec.params.iter().any(|p| p.required) {

@@ -38,13 +38,13 @@ zypper list-patches
 [[packages.search]]
 [.operation]
 ****
-Search packages by name in the enabled repositories, showing whether each is installed.
+Find software to install: search the enabled repositories by package name, showing whether each is installed.
 
 *Command:* `/packages search QUERY` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
-`query`:: Search term, e.g. nginx or *vim* (required)
+`query`:: The program's name, or part of it, e.g. vlc, gimp or libreoffice (required)
 
 .In the terminal
 [source,shell]
