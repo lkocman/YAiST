@@ -17,6 +17,7 @@ mod selinux;
 mod snapshots;
 mod system;
 mod systemd;
+mod troubleshoot;
 mod upgrade;
 mod users;
 mod zypper;
@@ -41,6 +42,7 @@ pub fn registry() -> Registry {
     community::register(&mut reg);
     report::register(&mut reg);
     system::register(&mut reg);
+    troubleshoot::register(&mut reg);
     users::register(&mut reg);
     firewall::register(&mut reg);
     selinux::register(&mut reg);

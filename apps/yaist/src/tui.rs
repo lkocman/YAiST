@@ -678,10 +678,14 @@ impl App {
 
         match &m.panel {
             Panel::Loading => f.render_widget(Paragraph::new(Line::from(self.hud(" loading…", t.faint))), content),
-            Panel::Locked => f.render_widget(
-                Paragraph::new(Line::from(Span::styled(" Reading this needs the administrator password: press r to load it.", self.style(t.muted)))),
-                content,
-            ),
+            Panel::Locked => {
+                let mut lines =
+                    vec![Line::from(Span::styled(" Reading this needs the administrator password: press r to load it.", self.style(t.muted)))];
+                if let Some(why) = yaist_ui::locked_reason(m.spec.id) {
+                    lines.push(Line::from(Span::styled(format!(" {why}"), self.style(t.muted))));
+                }
+                f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), content)
+            }
             Panel::Failed(e) => f.render_widget(Paragraph::new(Line::from(Span::styled(format!(" {e}"), self.style(t.bad)))), content),
             Panel::Ready(Output::Table(table)) => {
                 let header = Row::new(table.columns.iter().map(|col| Cell::from(col.title.to_uppercase()).style(self.style(t.faint)))).height(1);

@@ -525,6 +525,9 @@ impl App {
             }
             Panel::Locked => {
                 ui.label(RichText::new("Reading this needs the administrator password, so it isn't loaded on every visit.").color(t.muted));
+                if let Some(why) = yaist_ui::locked_reason(m.spec.id) {
+                    ui.label(RichText::new(why).color(t.muted));
+                }
                 ui.add_space(8.0);
                 if widgets::button(ui, &format!("Show {}", m.spec.title), Kind::Primary, 0.0).on_hover_text("Asks for your password").clicked() {
                     self.acts.push(Act::Refresh(v.selected));

@@ -180,6 +180,50 @@ pub fn description(s: &str) -> R {
     Ok(())
 }
 
+// --- Troubleshoot -------------------------------------------------------
+
+/// A boot as journalctl counts them: `0` is this boot, `-1` the one before,
+/// down to `-99`.
+pub fn boot_offset(s: &str) -> R {
+    let past = |n: &str| !n.is_empty() && n.len() <= 2 && !n.starts_with('0') && n.chars().all(|c| c.is_ascii_digit());
+    if s == "0" || s.strip_prefix('-').is_some_and(past) {
+        Ok(())
+    } else {
+        Err("expected 0 for this boot, -1 for the one before, and so on".into())
+    }
+}
+
+/// A process id, as coredumpctl lists crashes.
+pub fn pid(s: &str) -> R {
+    match s.parse::<u32>() {
+        Ok(n) if n > 0 && n <= 4_194_304 && !s.starts_with('0') => Ok(()),
+        _ => Err("expected a process id as listed in the crashes".into()),
+    }
+}
+
+/// What yaist-helper's `logs` operation reads: a section name, for journal
+/// sections with the boot (`kernel@-1`).
+pub fn log_section(s: &str) -> R {
+    const JOURNAL: [&str; 4] = ["kernel", "errors", "end", "suspend"];
+    const OTHER: [&str; 4] = ["boots", "zypp-history", "zypper-errors", "kdump"];
+    match s.split_once('@') {
+        Some((name, boot)) if JOURNAL.contains(&name) => boot_offset(boot),
+        None if OTHER.contains(&s) => Ok(()),
+        _ => Err(format!("unknown log section '{s}'")),
+    }
+}
+
+/// An absolute path to a program, as coredumpctl reports it, before it goes
+/// to `rpm -qf`.
+pub fn program_path(s: &str) -> R {
+    if !s.starts_with('/') || s.len() > 4096 || s.contains("/../") || s.chars().any(char::is_control) {
+        return Err("expected an absolute path".into());
+    }
+    Ok(())
+}
+
+// --- end Troubleshoot ---------------------------------------------------
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,5 +259,29 @@ mod tests {
         assert!(version_newer("16.0", "15.6"));
         assert!(version_newer("16.10", "16.9"));
         assert!(!version_newer("16.0", "16.0"));
+    }
+
+    #[test]
+    fn troubleshoot_values() {
+        assert!(boot_offset("0").is_ok());
+        assert!(boot_offset("-1").is_ok());
+        assert!(boot_offset("-12").is_ok());
+        for bad in ["", "1", "-0", "-01", "-123", "--1", "-1 ; rm", "all"] {
+            assert!(boot_offset(bad).is_err(), "{bad}");
+        }
+        assert!(pid("4242").is_ok());
+        for bad in ["0", "-1", "042", "abc", "99999999", "12 13"] {
+            assert!(pid(bad).is_err(), "{bad}");
+        }
+        assert!(log_section("kernel@-1").is_ok());
+        assert!(log_section("errors@0").is_ok());
+        assert!(log_section("kdump").is_ok());
+        for bad in ["kernel", "kdump@0", "kernel@1", "journal@0", "zypp-history@-1", "../etc/shadow"] {
+            assert!(log_section(bad).is_err(), "{bad}");
+        }
+        assert!(program_path("/usr/bin/gnome-shell").is_ok());
+        for bad in ["gnome-shell", "-qa", "/usr/bin/../../etc/shadow", "/usr/bin/a\nb"] {
+            assert!(program_path(bad).is_err(), "{bad:?}");
+        }
     }
 }

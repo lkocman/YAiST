@@ -158,10 +158,21 @@ pub fn tone_of(value: &str) -> Tone {
     match value {
         "active" | "running" | "enabled" | "yes" | "on" | "installed" | "enforcing" | "idle" | "printing" | "ready" | "ok" => Tone::Good,
         "failed" | "masked" | "broken" | "security" | "critical" => Tone::Bad,
-        "activating" | "deactivating" | "reloading" | "permissive" | "missing" | "rc" | "beta" | "alpha" | "important" => Tone::Warn,
+        "activating" | "deactivating" | "reloading" | "permissive" | "missing" | "rc" | "beta" | "alpha" | "important" | "check" => Tone::Warn,
         "inactive" | "dead" | "disabled" | "no" | "off" | "static" | "-" | "available" | "exited" | "indirect" | "optional" | "not needed"
         | "not available" => Tone::Faint,
         _ => Tone::Plain,
+    }
+}
+
+/// Why a panel that waits for the administrator password needs it, in a
+/// line under the button (ModuleSpec::overview_needs_admin).
+pub fn locked_reason(module: &str) -> Option<&'static str> {
+    match module {
+        "troubleshoot" => {
+            Some("The kernel log and the system journal are readable by administrators only. Reading them changes nothing on your system.")
+        }
+        _ => None,
     }
 }
 
