@@ -117,6 +117,8 @@ fn every_action_teaches_its_terminal_command() {
                     "regcode" => "ABCD-1234",
                     "version" => "16.1",
                     "id" => "4242",
+                    "path" => "/srv/www",
+                    "type" => "http_port_t",
                     _ => "example",
                 },
             };
