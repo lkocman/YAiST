@@ -39,6 +39,17 @@ pub fn local_stamp() -> String {
     format!("{:04}-{:02}-{:02}_{:02}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
 }
 
+/// Seconds since 1970 in local time as `2026-10-26 10:12`, for people.
+pub fn local_minute(secs: i64) -> String {
+    let t = secs as libc::time_t;
+    // SAFETY: localtime_r writes into the tm we own.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
+        return secs.to_string();
+    }
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min)
+}
+
 /// `2026-12-31` -> `31 December 2026`.
 pub fn pretty(s: &str) -> String {
     const MONTHS: [&str; 12] =

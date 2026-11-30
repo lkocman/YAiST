@@ -116,6 +116,11 @@ fn every_action_teaches_its_terminal_command() {
                     "email" => "geeko@example.org",
                     "regcode" => "ABCD-1234",
                     "version" => "16.1",
+                    "id" => "4242",
+                    "path" => "/srv/www",
+                    "type" => "http_port_t",
+                    "ip" => "192.168.1.20/24",
+                    "servers" => "9.9.9.9 1.1.1.1",
                     _ => "example",
                 },
             };
@@ -128,8 +133,8 @@ fn every_action_teaches_its_terminal_command() {
             if spec.risk != Risk::Read {
                 // Root changes show sudo; per-user Flatpak changes need none.
                 // Root changes show sudo; per-user ones (Flatpak, printing
-                // your own jobs) need none.
-                let user_level = ["flatpak ", "# ", "lp ", "cancel "];
+                // your own jobs, distrobox) need none.
+                let user_level = ["flatpak ", "# ", "lp ", "cancel ", "distrobox "];
                 let shows = cmds.iter().any(|c| c.starts_with("sudo ") || user_level.iter().any(|p| c.starts_with(p)));
                 assert!(shows, "{}: a change should show the sudo (or flatpak --user) command", spec.id);
             }

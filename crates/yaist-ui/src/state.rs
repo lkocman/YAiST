@@ -106,6 +106,9 @@ pub enum Entry {
 pub struct Asked {
     pub id: u64,
     pub question: Question,
+    /// When the change stops waiting and takes the default ("Keep this
+    /// setup?" after a network change): clients count down to it.
+    pub deadline: Option<std::time::Instant>,
 }
 
 /// The result of the background update check.

@@ -41,43 +41,58 @@ pub fn register(reg: &mut Registry) {
             expected: args.opt_str("expected").unwrap_or("").to_owned(),
             reproducible: args.str("reproducible").to_owned(),
             environment: environment(&ctx).await,
+            component: None,
         };
-        let form = report.url(&ctx.distro);
-        // Only the report: Bugzilla suggests similar reports itself as the
-        // summary is typed, and a second tab would hide the first.
-        ctx.open_in_browser(form.as_str()).await?;
-        let place = match report.target {
-            Target::Yaist => "a new YAiST issue on GitHub",
-            Target::OpenSuse => "a new openSUSE Bugzilla report",
-        };
-        let text = format!("Opened {place} in your browser, prefilled. Complete it there and submit it.\nReport: {form}");
-        Ok(Output::Text(text))
+        open(&ctx, &report).await.map(Output::Text)
     });
     reg.shell(REPORT.id, |a, d| {
-        let page = if a.str("target") == "opensuse" {
-            let (product, ..) = bugzilla_product(d);
-            link(&format!("{BUGZILLA}/enter_bug.cgi"), &[("product", &product)]).to_string()
-        } else {
-            format!("{ISSUES}/new?template=bug_report.yml")
-        };
+        let page = if a.str("target") == "opensuse" { bugzilla_page(d, None) } else { format!("{ISSUES}/new?template=bug_report.yml") };
         vec!["# check for an existing report first, then:".into(), format!("xdg-open '{page}'")]
     });
 }
 
+/// Opens the prefilled report in the browser.
+pub(crate) async fn open(ctx: &Context, report: &Report) -> anyhow::Result<String> {
+    let form = report.url(&ctx.distro);
+    // Only the report: Bugzilla suggests similar reports itself as the
+    // summary is typed, and a second tab would hide the first.
+    ctx.open_in_browser(form.as_str()).await?;
+    let place = match report.target {
+        Target::Yaist => "a new YAiST issue on GitHub",
+        Target::OpenSuse => "a new openSUSE Bugzilla report",
+    };
+    let text = format!("Opened {place} in your browser, prefilled. Complete it there and submit it.\nReport: {form}");
+    Ok(text)
+}
+
+/// The new-report page for this system's product, and the component when
+/// one is given: for shell recipes.
+pub(crate) fn bugzilla_page(d: &Distro, component: Option<&str>) -> String {
+    let (product, _, own) = bugzilla_product(d);
+    let mut params = vec![("product", product.as_str())];
+    if let Some(c) = own.as_deref().or(component) {
+        params.push(("component", c));
+    }
+    link(&format!("{BUGZILLA}/enter_bug.cgi"), &params).to_string()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Target {
+pub(crate) enum Target {
     Yaist,
     OpenSuse,
 }
 
-struct Report {
-    target: Target,
-    title: String,
-    observation: String,
-    expected: String,
-    reproducible: String,
+pub(crate) struct Report {
+    pub(crate) target: Target,
+    pub(crate) title: String,
+    pub(crate) observation: String,
+    pub(crate) expected: String,
+    pub(crate) reproducible: String,
     /// "- System: …" lines, from our code.
-    environment: Vec<String>,
+    pub(crate) environment: Vec<String>,
+    /// The Bugzilla component the reporter's helper chose (Troubleshoot's
+    /// presets); the system's own (MicroOS) comes first.
+    pub(crate) component: Option<String>,
 }
 
 /// Where a report made with YAiST says it comes from.
@@ -151,7 +166,7 @@ impl Report {
                 if let Some(v) = version {
                     params.push(("version", v));
                 }
-                if let Some(c) = component {
+                if let Some(c) = component.or_else(|| self.component.clone()) {
                     params.push(("component", c));
                 }
                 let params: Vec<(&str, &str)> = params.iter().map(|(k, v)| (*k, v.as_str())).collect();
@@ -199,7 +214,7 @@ fn bugzilla_product(d: &Distro) -> (String, Option<String>, Option<String>) {
 }
 
 /// Facts for the Environment section, gathered by our code.
-async fn environment(ctx: &Context) -> Vec<String> {
+pub(crate) async fn environment(ctx: &Context) -> Vec<String> {
     let d = &ctx.distro;
     let mut system = if d.pretty.is_empty() { d.id.clone() } else { d.pretty.clone() };
     if let Some(phase) = crate::upgrade::prerelease_phase(d).await {
@@ -336,6 +351,7 @@ mod tests {
             expected: "The update installs".into(),
             reproducible: "always".into(),
             environment: vec!["- System: openSUSE Leap 16.1 (RC), x86_64, standard mode".into(), "- YAiST: 0.1.0".into()],
+            component: None,
         }
     }
 
@@ -364,6 +380,17 @@ mod tests {
         let comment = param(&url, "comment").unwrap();
         assert!(comment.starts_with("## Observation\n\nzypper update failed:\nfoo: %post scriptlet failed\n\n## Reproducible\n\nEvery time."));
         assert!(comment.contains("## Environment\n\n- System: openSUSE Leap 16.1 (RC), x86_64, standard mode\n- YAiST: 0.1.0"));
+    }
+
+    #[test]
+    fn bugzilla_component_preset() {
+        let mut r = report(Target::OpenSuse, "no sound");
+        assert_eq!(param(&r.url(&distro("opensuse-leap", "16.1", "")), "component"), None);
+        r.component = Some("Sound".into());
+        assert_eq!(param(&r.url(&distro("opensuse-leap", "16.1", "")), "component").as_deref(), Some("Sound"));
+        // The system's own component wins.
+        assert_eq!(param(&r.url(&distro("opensuse-microos", "", "")), "component").as_deref(), Some("MicroOS"));
+        assert!(bugzilla_page(&distro("opensuse-tumbleweed", "", ""), Some("Kernel")).ends_with("product=openSUSE%20Tumbleweed&component=Kernel"));
     }
 
     #[test]

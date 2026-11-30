@@ -701,10 +701,14 @@ impl App {
         }
         match &m.panel {
             Panel::Loading => f.render_widget(Paragraph::new(Line::from(self.hud(" loading…", t.faint))), content),
-            Panel::Locked => f.render_widget(
-                Paragraph::new(Line::from(Span::styled(" Reading this needs the administrator password: press r to load it.", self.style(t.muted)))),
-                content,
-            ),
+            Panel::Locked => {
+                let mut lines =
+                    vec![Line::from(Span::styled(" Reading this needs the administrator password: press r to load it.", self.style(t.muted)))];
+                if let Some(why) = yaist_ui::locked_reason(m.spec.id) {
+                    lines.push(Line::from(Span::styled(format!(" {why}"), self.style(t.muted))));
+                }
+                f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), content)
+            }
             Panel::Failed(e) => f.render_widget(Paragraph::new(Line::from(Span::styled(format!(" {e}"), self.style(t.bad)))), content),
             Panel::Ready(Output::Table(table)) => {
                 let header = Row::new(table.columns.iter().map(|col| Cell::from(col.title.to_uppercase()).style(self.style(t.faint)))).height(1);
@@ -1334,13 +1338,20 @@ impl App {
             text.push("…".into());
         }
         let choice_lines: Vec<Vec<String>> = q.choices.iter().map(|c| wrap(&c.label, text_w.saturating_sub(6))).collect();
-        let height = text.len() + choice_lines.iter().map(Vec::len).sum::<usize>() + 5;
+        let countdown = asked
+            .deadline
+            .map(|d| format!("Without an answer, this is undone in {} s.", d.saturating_duration_since(std::time::Instant::now()).as_secs()));
+        let height = text.len() + choice_lines.iter().map(Vec::len).sum::<usize>() + 5 + if countdown.is_some() { 2 } else { 0 };
         let rect = self.popup(area, width, height as u16);
         f.render_widget(Clear, rect);
         let block = self.block(true).title(Line::from(vec![Span::raw(" "), self.hud(&q.title, t.ink_strong), Span::raw(" ")]));
         let inner = block.inner(rect);
         f.render_widget(block, rect);
         let mut lines: Vec<Line> = vec![Line::from("")];
+        if let Some(c) = countdown {
+            lines.push(Line::from(Span::styled(format!(" {c}"), self.style(t.ink_strong).add_modifier(Modifier::BOLD))));
+            lines.push(Line::from(""));
+        }
         lines.extend(text.into_iter().map(|l| Line::from(Span::styled(format!(" {l}"), self.style(t.ink)))));
         lines.push(Line::from(""));
         let sel = self.question_selected(asked);

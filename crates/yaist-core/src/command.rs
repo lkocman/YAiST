@@ -251,7 +251,8 @@ pub fn translate(line: &str) -> Result<String> {
                 "0" | "permissive" => "permissive",
                 _ => bail!("`setenforce` takes 1/Enforcing or 0/Permissive"),
             };
-            format!("/selinux set-mode {mode}")
+            // setenforce lasts until reboot; set-mode keeps the mode by default.
+            format!("/selinux set-mode {mode} persistent=no")
         }
         "useradd" => {
             if cmd.is_empty() {
@@ -503,7 +504,7 @@ mod tests {
             ("firewall-cmd --zone=public --add-port=8080/tcp --permanent", "/firewall open-port 8080 tcp zone=public"),
             ("firewall-cmd --add-service=https", "/firewall allow-service https"),
             ("setsebool -P httpd_can_network_connect on", "/selinux set-boolean httpd_can_network_connect on persistent=yes"),
-            ("setenforce 0", "/selinux set-mode permissive"),
+            ("setenforce 0", "/selinux set-mode permissive persistent=no"),
             ("useradd -m -c 'Tom S' -G wheel tom", "/users create tom full_name=\"Tom S\" admin=yes"),
             ("userdel -r tom", "/users delete tom remove_home=yes"),
         ];

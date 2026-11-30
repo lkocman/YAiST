@@ -16,6 +16,10 @@
 //!   yaist-helper codecs-packman
 //!   yaist-helper migrate-rolling tumbleweed|slowroll [--without-snapshot] [repo-alias-to-disable…]
 //!   yaist-helper migrate-sle <email> <regcode-file> [--without-snapshot] [repo-alias-to-disable…]
+//!   yaist-helper logs <section>[@<boot>]…   (reads only; Troubleshoot)
+//!   yaist-helper selinux-set-mode enforcing|permissive
+//!   yaist-helper selinux-allow-port <type> <port> tcp|udp
+//!   yaist-helper selinux-label-path <path> <type>
 //!
 //! Upgrades refuse to start without a snapshot to roll back to (snapshots
 //! not set up, or no btrfs) unless `--without-snapshot` says so.
@@ -26,6 +30,7 @@ use std::process::{Command, ExitCode};
 use yaist_core::snapshot::{self, Readiness};
 use yaist_core::{validate, UPGRADED_MARKER};
 
+mod selinux;
 mod verdict;
 
 const TMP_REPO: &str = "yaist-migration-tmp";
@@ -90,7 +95,11 @@ fn run(args: &[String]) -> R {
             let (without, disable) = without_snapshot(&args[3.min(args.len())..]);
             verdict::judge(migrate_sle(arg(1)?, arg(2)?, without, disable))
         }
-        _ => Err("usage: yaist-helper snapper-list|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman …".into()),
+        Some("logs") => logs(&args[1..]),
+        Some("selinux-set-mode") => selinux::set_mode(arg(1)?),
+        Some("selinux-allow-port") => selinux::allow_port(arg(1)?, arg(2)?, arg(3)?),
+        Some("selinux-label-path") => selinux::label_path(arg(1)?, arg(2)?),
+        _ => Err("usage: yaist-helper snapper-list|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman|logs|selinux-set-mode|selinux-allow-port|selinux-label-path …".into()),
     }
 }
 
@@ -736,6 +745,103 @@ fn migrate_leap(target: &str, without_snapshot: bool, disable: &[String]) -> R {
     println!("==> upgraded to {target}; reboot to finish");
     Ok(())
 }
+
+// --- Troubleshoot -------------------------------------------------------
+
+/// Reads the logs only root may read (the system journal, zypper's logs),
+/// for Troubleshoot. Every section is printed after a `==> <section>` line,
+/// so one authentication covers all of them. It never fails on an empty or
+/// missing log: that is printed as the section's text.
+fn logs(sections: &[String]) -> R {
+    if sections.is_empty() {
+        return Err("logs: no section given".into());
+    }
+    sections.iter().try_for_each(|s| validate::log_section(s))?;
+    for s in sections {
+        println!("==> {s}");
+        let (name, boot) = s.split_once('@').unwrap_or((s, "0"));
+        let journal = |extra: &[&str], keep: &dyn Fn(&str) -> bool, n: usize| {
+            let mut a = vec!["--no-pager", "--quiet", "--output", "short-iso", "--no-hostname", "--boot", boot];
+            a.extend_from_slice(extra);
+            print_output("/usr/bin/journalctl", &a, keep, n)
+        };
+        let all = |_: &str| true;
+        match name {
+            "kernel" => journal(&["--dmesg", "--lines", "3000"], &all, 3000),
+            "errors" => journal(&["--priority", "err", "--lines", "500"], &all, 500),
+            "end" => journal(&["--lines", "80"], &all, 80),
+            // Filtered here rather than with --grep, which needs PCRE2.
+            "suspend" => journal(&["--lines", "50000"], &suspend_line, 300),
+            "boots" => print_output("/usr/bin/journalctl", &["--no-pager", "--list-boots", "--lines", "15"], &all, 15),
+            "zypp-history" => print_tail("/var/log/zypp/history", 150, |_| true),
+            "zypper-errors" => print_tail("/var/log/zypper.log", 60, |l| l.contains(" <3> ")),
+            "kdump" => match std::fs::read_dir("/var/crash") {
+                Ok(dir) => {
+                    let mut names: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+                    names.sort();
+                    if names.is_empty() {
+                        println!("(no kernel dumps)");
+                    }
+                    names.iter().for_each(|n| println!("/var/crash/{n}"));
+                }
+                Err(_) => println!("(no kernel dumps)"),
+            },
+            _ => unreachable!("validated above"),
+        }
+    }
+    Ok(())
+}
+
+/// Lines about suspending and resuming, from the kernel and systemd.
+fn suspend_line(l: &str) -> bool {
+    let l = l.to_lowercase();
+    ["pm: suspend", "pm: resume", "suspend entry", "suspend exit", "systemd-sleep", "sleep.target", "suspending system", "returned from sleep"]
+        .iter()
+        .any(|k| l.contains(k))
+}
+
+/// Runs a reading command and prints the last `n` lines it said that
+/// match `keep`, whatever its exit code.
+fn print_output(prog: &str, args: &[&str], keep: &dyn Fn(&str) -> bool, n: usize) {
+    match Command::new(prog).args(args).env_clear().env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin").env("LC_ALL", "C.UTF-8").output() {
+        Ok(o) => {
+            let out = String::from_utf8_lossy(&o.stdout);
+            let err = String::from_utf8_lossy(&o.stderr);
+            let lines: Vec<&str> = out.lines().filter(|l| keep(l)).collect();
+            match (lines.is_empty(), err.trim()) {
+                (true, "") => println!("(no entries)"),
+                (true, e) => println!("({e})"),
+                (false, _) => lines[lines.len().saturating_sub(n)..].iter().for_each(|l| println!("{l}")),
+            }
+        }
+        Err(e) => println!("(could not run {prog}: {e})"),
+    }
+}
+
+/// Prints the last `n` lines of a log matching `keep`, reading only its
+/// end (zypper.log grows to many megabytes).
+fn print_tail(path: &str, n: usize, keep: impl Fn(&str) -> bool) {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) => {
+            println!("({path}: {e})");
+            return;
+        }
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let _ = f.seek(SeekFrom::Start(len.saturating_sub(4 << 20)));
+    let mut buf = Vec::new();
+    let _ = f.read_to_end(&mut buf);
+    let text = String::from_utf8_lossy(&buf);
+    let lines: Vec<&str> = text.lines().filter(|l| keep(l)).collect();
+    if lines.is_empty() {
+        println!("(nothing found in {path})");
+    }
+    lines[lines.len().saturating_sub(n)..].iter().for_each(|l| println!("{l}"));
+}
+
+// --- end Troubleshoot ---------------------------------------------------
 
 #[cfg(test)]
 mod tests {

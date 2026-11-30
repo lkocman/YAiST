@@ -99,6 +99,24 @@ struct Shared {
     snapshots_pinned: Arc<std::sync::atomic::AtomicBool>,
 }
 
+/// Takes a question off the screen when it is answered or given up.
+struct OpenQuestion {
+    sh: Shared,
+    id: u64,
+}
+
+impl Drop for OpenQuestion {
+    fn drop(&mut self) {
+        self.sh.questions.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.id);
+        let id = self.id;
+        self.sh.update(|s| {
+            if s.question.as_ref().is_some_and(|q| q.id == id) {
+                s.question = None;
+            }
+        });
+    }
+}
+
 impl Shared {
     /// Reads again whether snapshots are set up (cheap: no root, no
     /// commands), e.g. after snapshots.set_up ran.
@@ -228,13 +246,17 @@ impl Shared {
         let sh = self.clone();
         Arc::new(move |q: Question| {
             let sh = sh.clone();
+            let deadline = ask::deadline();
             Box::pin(async move {
                 let id = sh.next_question.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let (tx, rx) = oneshot::channel();
                 sh.questions.lock().unwrap_or_else(|e| e.into_inner()).insert(id, tx);
-                sh.update(|s| s.question = Some(Asked { id, question: q.clone() }));
+                sh.update(|s| s.question = Some(Asked { id, question: q.clone(), deadline }));
+                // A question that stops waiting (ask::ask_within) drops this
+                // future: the dialog goes away all the same.
+                let open = OpenQuestion { sh: sh.clone(), id };
                 let answer = rx.await.ok();
-                sh.update(|s| s.question = None);
+                drop(open);
                 let chosen = answer.as_ref().and_then(|a| q.choices.iter().find(|c| &c.value == a));
                 if let Some(c) = chosen {
                     sh.push(Entry::Notice(format!("{}: {}", q.title, c.label)));

@@ -192,8 +192,24 @@ pub const ROTATE_SECS: u64 = 20;
 
 /// The modules the welcome screen's greeting picks requests from, the most
 /// asked about first.
-const PICK_FROM: &[&str] =
-    &["packages", "media", "snapshots", "firewall", "upgrade", "repos", "system", "printers", "users", "selinux", "assistant", "community"];
+const PICK_FROM: &[&str] = &[
+    "packages",
+    "media",
+    "troubleshoot",
+    "snapshots",
+    "firewall",
+    "upgrade",
+    "repos",
+    "system",
+    "network",
+    "containers",
+    "printers",
+    "users",
+    "selinux",
+    "boot",
+    "assistant",
+    "community",
+];
 
 /// Requests for the conversation's greeting: the open module's own, or on
 /// the welcome screen four picked from different modules, other ones every
@@ -247,6 +263,7 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
     let leap = d.id == "opensuse-leap";
     match module {
         "system" => vec!["What time zone am I in?", "Change the hostname", "Keep the clock in sync", "Reboot the computer"],
+        "troubleshoot" => vec!["My computer froze, what happened?", "An app keeps crashing", "I have no sound", "Help me report a bug"],
         "packages" => vec!["Is my system up to date?", "Install VLC", "Find a PDF editor", "Which Flatpak apps do I have?"],
         "repos" => vec!["Which repositories do I have?", "Add Flathub", "Enable the non-OSS repository", "Add the games repository from OBS"],
         "snapshots" => vec![
@@ -255,8 +272,12 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
             "Roll back to yesterday's snapshot",
             "Which snapshots do I have?",
         ],
+        "boot" => vec!["Which kernels are installed?", "Boot with nomodeset", "Remove the oldest kernel", "Turn on crash dumps"],
         "upgrade" if leap => vec!["Is there a newer Leap?", "Upgrade to the next Leap", "Switch to Tumbleweed", "Move to SUSE Linux Enterprise"],
         "upgrade" => vec!["Where can I upgrade to?", "Update the system"],
+        "network" => {
+            vec!["Why doesn't my internet work?", "Use 9.9.9.9 as my DNS server", "Give this server a fixed address", "Make a bridge for my VMs"]
+        }
         "firewall" => vec!["Open port 8080 for my dev server", "Allow SSH through the firewall", "Which ports are open?", "What else can I allow?"],
         "users" => vec!["Who has an account here?", "Who can use sudo?", "Let my nephew tom log in, without sudo", "Which groups am I in?"],
         "selinux" => vec![
@@ -266,6 +287,7 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
             "Which SELinux booleans are on?",
         ],
         "printers" => vec!["Find my printer", "Print a test page", "Set up my HP printer", "Cancel all print jobs"],
+        "containers" => vec!["Give me an Ubuntu box", "Which boxes do I have?", "Update my Tumbleweed box", "Add VS Code from my box to the menu"],
         "media" => vec!["Set up Steam", "Set up the graphics driver", "Play all video formats", "What's set up for gaming?"],
         "assistant" => {
             vec!["Can this computer run the assistant?", "Install the NVIDIA driver", "Make the assistant use my NVIDIA card", "Set up the assistant"]

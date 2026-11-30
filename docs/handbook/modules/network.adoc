@@ -1,0 +1,381 @@
+[[network]]
+== Network
+
+Your computer joins a network through a *device* (a network card or Wi-Fi
+adapter). How it uses that device is a *connection*: the settings that
+say where the computer's address comes from, which router (*gateway*)
+leads to the internet, and which DNS servers turn names such as
+`opensuse.org` into addresses. On openSUSE Leap 16 and Tumbleweed,
+https://networkmanager.dev[NetworkManager] looks after all of this.
+
+Your desktop's own settings are the easiest place to join a Wi-Fi network.
+This chapter covers what they don't do, and what servers need:
+
+* how to see your devices, connections, addresses and DNS servers,
+* how to find out why the network or the internet doesn't work,
+* how to give a computer a fixed address, or go back to DHCP,
+* how to choose your own DNS servers, and repair name lookups,
+* how to make a bridge for virtual machines.
+
+.Before you start
+* NetworkManager running, as it is on a default openSUSE installation.
+  `nmcli general` shows it. YAiST doesn't work with wicked.
+* For changes, the administrator password. NetworkManager asks for it
+  itself, and remembers it for a few minutes.
+
+[[network-keep]]
+=== "Keep this setup?"
+
+Some changes can cut the computer off the network: a wrong fixed address,
+a bridge on a remote server. When the computer is in another room or
+another country, there is no way to fix that from there.
+
+So, like a screen resolution change, these changes undo themselves.
+YAiST first tells NetworkManager to remember the current setup (a
+*checkpoint*), makes the change and then asks *Keep this setup?* with a
+countdown:
+
+* *Keep this setup* when the network still works. On a remote computer,
+  that means you can still reach it.
+* *Undo* goes back to the previous setup straight away.
+* When nobody answers within 50 seconds, YAiST undoes the change. If YAiST
+  itself is gone, for example because your SSH connection dropped,
+  NetworkManager puts the previous setup back by itself a minute after the
+  question appeared (or three minutes after the start, if the change never
+  got as far as the question).
+
+This happens for *Fixed address*, *Use DHCP*, *Create bridge* and *Remove
+bridge*. When YAiST runs in a terminal, the question appears there; pressing
+Enter, or a script that doesn't answer, means *Undo*.
+
+[NOTE]
+====
+Only one such change can wait for an answer at a time. If you see
+"another network change is still waiting for its confirmation", wait a
+minute and try again.
+====
+
+[[network-overview]]
+=== Connections
+
+Open *Network* in the sidebar. The table has a row for each device: its
+type, its state, the connection it uses, the addresses it has, the gateway
+and the DNS servers. The *Addressing* column says whether the addresses
+come from DHCP (from your router, the usual case) or are fixed, and the DNS
+column says whether the DNS servers come from DHCP or were set by hand.
+
+The *Connection* column has the name you need for the changes below,
+often something like `Wired connection 1`.
+
+To ask the assistant, try _"what is my IP address?"_ or _"which DNS
+servers do I use?"_.
+
+// BEGIN GENERATED network.overview -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.overview]]
+[.operation]
+****
+List the network devices with their connection, state, addresses, gateway and DNS servers, and whether the addresses and DNS servers come from DHCP or were set by hand.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+nmcli device status
+nmcli device show
+----
+****
+// END GENERATED
+
+[[network-diagnose]]
+=== Diagnose
+
+When "the internet doesn't work", the problem can sit in five places, and
+the check goes through them in order:
+
+. *Link*: is a cable plugged in, is the Wi-Fi connected?
+. *Address*: did the router hand out an address?
+. *Router*: does the router answer? Some routers ignore this check (a
+  ping), so a missing answer here alone isn't a verdict.
+. *Name lookup*: do the DNS servers turn `download.opensuse.org` into an
+  address?
+. *Internet*: can the computer reach a server on the internet?
+
+The first line, *Result*, names the first step that fails and what to do
+about it, in plain words. When only the name lookup fails, the network
+itself is fine: try other DNS servers, or *Fix DNS* below.
+
+Ask the assistant _"why doesn't my internet work?"_ and it runs the same
+check.
+
+// BEGIN GENERATED network.diagnose -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.diagnose]]
+[.operation]
+****
+Find out why the network or the internet doesn't work. Checks, in order: the link (cable or Wi-Fi), the address, the router (ping), name lookups (DNS) and the internet, and says in plain words which step fails.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+nmcli device status
+ip address
+ip route show default
+ping -c 1 ROUTER
+getent hosts download.opensuse.org
+curl -sI https://download.opensuse.org
+----
+****
+// END GENERATED
+
+[[network-static]]
+=== Fixed address
+
+A server, a printer server or a computer you reach from other machines is
+easier to find at an address that never changes. Give the connection the
+address with its prefix length (`192.168.1.20/24` is the usual home
+network; `/24` means the first three numbers are the network), the router's
+address as gateway, and the DNS servers. Without DNS servers, the
+connection keeps only the ones set by hand, and those from DHCP stop.
+
+Pick an address outside the range your router hands out by DHCP, or two
+computers may end up with the same address. The router's settings page
+shows that range.
+
+The change asks *Keep this setup?* afterwards (see <<network-keep>>).
+
+// BEGIN GENERATED network.set_static_ip -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.set_static_ip]]
+[.operation]
+****
+Give a connection a fixed address instead of one from DHCP, e.g. for a server. Afterwards the user is asked to keep the new setup; without an answer within a minute the previous setup comes back by itself, so a mistake can't lock out a remote machine.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`connection`:: Connection name, e.g. 'Wired connection 1' (the Connection column of the overview) (required)
+`ip`:: The address with its prefix length, e.g. 192.168.1.20/24 or fd00::20/64 (required)
+`gateway`:: The router's address, e.g. 192.168.1.1 (optional)
+`dns`:: DNS servers, separated by spaces, e.g. 192.168.1.1 9.9.9.9 (optional)
+
+.In the terminal
+[source,shell]
+----
+sudo nmcli connection modify CONNECTION ipv4.method manual ipv4.addresses IP ipv4.gateway ''
+sudo nmcli connection up CONNECTION
+----
+****
+// END GENERATED
+
+[[network-dhcp]]
+=== Use DHCP
+
+Goes back to an address from the router, the default for a laptop or a
+desktop. Choose `ipv4`, `ipv6` or `both`. This change also asks *Keep this
+setup?*: on a network without a DHCP server, the computer would otherwise
+lose its address.
+
+// BEGIN GENERATED network.set_dhcp -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.set_dhcp]]
+[.operation]
+****
+Let a connection get its address from DHCP (the router) again, instead of a fixed one. The user is asked to keep the new setup; without an answer the previous one comes back by itself.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`connection`:: Connection name, e.g. 'Wired connection 1' (the Connection column of the overview) (required)
+`family`:: Which addresses: IPv4, IPv6 or both: `ipv4`, `ipv6`, `both` (default: `ipv4`)
+
+.In the terminal
+[source,shell]
+----
+sudo nmcli connection modify CONNECTION ipv4.method auto ipv4.addresses '' ipv4.gateway ''
+sudo nmcli connection up CONNECTION
+----
+****
+// END GENERATED
+
+[[network-dns]]
+=== Set DNS servers
+
+Normally the router tells your computer which DNS servers to use. You can
+choose others instead, for example a public service such as Quad9
+(`9.9.9.9`) or your company's servers. Give one or more addresses,
+separated by spaces; IPv4 and IPv6 addresses can be mixed. The connection
+is reconnected so that the new servers apply at once.
+
+The assistant understands _"use 9.9.9.9 as my DNS server"_.
+
+// BEGIN GENERATED network.set_dns -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.set_dns]]
+[.operation]
+****
+Use these DNS servers for a connection instead of the ones from DHCP, then reconnect it. Undo with <<network.use_dhcp_dns,DNS from DHCP>>.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`connection`:: Connection name, e.g. 'Wired connection 1' (the Connection column of the overview) (required)
+`servers`:: DNS servers, separated by spaces, e.g. 9.9.9.9 1.1.1.1 (required)
+
+.In the terminal
+[source,shell]
+----
+sudo nmcli connection modify CONNECTION ipv4.dns SERVERS ipv4.ignore-auto-dns yes ipv6.dns '' ipv6.ignore-auto-dns yes
+sudo nmcli connection up CONNECTION
+----
+****
+// END GENERATED
+
+[[network-dhcp-dns]]
+=== DNS from DHCP
+
+Forgets the DNS servers you set and uses the router's again.
+
+// BEGIN GENERATED network.use_dhcp_dns -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.use_dhcp_dns]]
+[.operation]
+****
+Forget the DNS servers set by hand for a connection and use the ones from DHCP again, then reconnect it.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`connection`:: Connection name, e.g. 'Wired connection 1' (the Connection column of the overview) (required)
+
+.In the terminal
+[source,shell]
+----
+sudo nmcli connection modify CONNECTION ipv4.dns '' ipv4.ignore-auto-dns no ipv6.dns '' ipv6.ignore-auto-dns no
+sudo nmcli connection up CONNECTION
+----
+****
+// END GENERATED
+
+[[network-fix-dns]]
+=== Fix DNS
+
+Programs find the DNS servers in the file `/etc/resolv.conf`. On openSUSE,
+NetworkManager doesn't write that file itself: it hands the servers to
+*netconfig*, which writes `/run/netconfig/resolv.conf`, and
+`/etc/resolv.conf` is a link to it. When that file is out of date or was
+overwritten, names stop working although the network does, and *Diagnose*
+says the name lookup fails. *Fix DNS* has netconfig write it again
+(`netconfig update -f`).
+
+It is offered only where netconfig looks after `/etc/resolv.conf`. If
+systemd-resolved manages it on your computer, or the file was replaced by
+hand, YAiST says so instead of changing anything.
+
+// BEGIN GENERATED network.fix_dns -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.fix_dns]]
+[.operation]
+****
+Rewrite /etc/resolv.conf from the DNS servers NetworkManager has (netconfig update -f), for when name lookups fail although the network works. Only where netconfig manages /etc/resolv.conf, as on a default openSUSE installation.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+ls -l /etc/resolv.conf
+sudo netconfig update -f
+----
+****
+// END GENERATED
+
+[[network-bridge]]
+=== Create bridge
+
+A virtual machine normally reaches the network through its host, hidden
+behind the host's address. To make it a full member of your network, with
+its own address from your router, connect it to a *bridge*: a virtual
+switch inside the host that the wired network card is plugged into, as its
+*port*.
+
+*Create bridge* makes the bridge (`br0` unless you name it otherwise), adds
+the wired device as its port and moves the device's addressing (DHCP or the
+fixed address) to the bridge, which also takes the card's hardware address,
+so the router hands out the same address as before. YAiST waits up to 40
+seconds for the bridge to get its address before it asks *Keep this
+setup?*, and the question shows the address. The device's old
+connection stays, switched off, for *Remove bridge*. In virt-manager or
+GNOME Boxes, then choose the bridge as the virtual machine's network.
+
+Only wired (Ethernet) devices can be bridged; Wi-Fi can't. The change asks
+*Keep this setup?* afterwards (see <<network-keep>>).
+
+// BEGIN GENERATED network.create_bridge -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.create_bridge]]
+[.operation]
+****
+Create a network bridge (for virtual machines that should appear on the local network) with a wired device as its port. The device's addressing (DHCP or fixed) moves to the bridge. The user is asked to keep the new setup; without an answer within a minute the previous setup comes back by itself.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`port`:: The wired device that joins the bridge, e.g. eth0 or enp3s0 (required)
+`name`:: Name of the new bridge, e.g. br0 (default: `br0`)
+
+.In the terminal
+[source,shell]
+----
+# copy the addressing of PORT's connection (here: DHCP)
+sudo nmcli connection add type bridge con-name br0 ifname br0 bridge.stp no ipv4.method auto ipv6.method auto
+sudo nmcli connection add type ethernet con-name br0-port-PORT ifname PORT port-type bridge controller br0
+sudo nmcli connection modify '<old connection of PORT>' connection.autoconnect no
+sudo nmcli connection up br0-port-PORT
+----
+****
+// END GENERATED
+
+[[network-bridge-remove]]
+=== Remove bridge
+
+Reverses *Create bridge*: the addressing moves back to the wired device's
+old connection (or a new one, if there is none), and the bridge and its
+port connections are deleted. Virtual machines that used the bridge need
+another network afterwards. This change also asks *Keep this setup?*.
+
+// BEGIN GENERATED network.remove_bridge -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.remove_bridge]]
+[.operation]
+****
+Remove a bridge made with <<network.create_bridge,Create bridge>>: its addressing moves back to the wired device and the bridge and its port connections are deleted. The user is asked to keep the new setup; without an answer the bridge comes back by itself.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`name`:: Name of the bridge, e.g. br0 (default: `br0`)
+
+.In the terminal
+[source,shell]
+----
+sudo nmcli connection modify '<old connection of the port>' connection.autoconnect yes
+sudo nmcli connection delete br0-port-PORT br0
+sudo nmcli connection up '<old connection of the port>'
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED network -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network-at-a-glance]]
+=== Network at a glance
+
+.Network: every operation
+[cols="3,2",options="header"]
+|===
+|Operation |Runs
+|<<network.overview,Connections>> |straight away
+|<<network.diagnose,Diagnose>> |straight away
+|<<network.set_static_ip,Fixed address>> |after you confirm (hard to undo)
+|<<network.set_dhcp,Use DHCP>> |after you confirm
+|<<network.set_dns,Set DNS servers>> |after you confirm
+|<<network.use_dhcp_dns,DNS from DHCP>> |after you confirm
+|<<network.fix_dns,Fix DNS>> |after you confirm
+|<<network.create_bridge,Create bridge>> |after you confirm (hard to undo)
+|<<network.remove_bridge,Remove bridge>> |after you confirm (hard to undo)
+|===
+// END GENERATED

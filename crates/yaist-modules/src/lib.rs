@@ -2,12 +2,16 @@
 //! actions; clients never call these directly, only through the registry.
 
 mod assistant;
+mod boot;
 pub mod community;
+mod containers;
 mod firewall;
 mod flatpak;
 pub mod handbook;
 mod helper;
 mod media;
+// Network (NetworkManager)
+mod network;
 mod packages;
 mod printers;
 pub mod release_notes;
@@ -17,6 +21,7 @@ mod selinux;
 mod snapshots;
 mod system;
 mod systemd;
+mod troubleshoot;
 mod upgrade;
 mod users;
 mod zypper;
@@ -41,15 +46,20 @@ pub fn registry() -> Registry {
     community::register(&mut reg);
     report::register(&mut reg);
     system::register(&mut reg);
+    troubleshoot::register(&mut reg);
     users::register(&mut reg);
+    // Network (NetworkManager)
+    network::register(&mut reg);
     firewall::register(&mut reg);
     selinux::register(&mut reg);
     packages::register(&mut reg);
     repos::register(&mut reg);
+    containers::register(&mut reg);
     media::register(&mut reg);
     assistant::register(&mut reg);
     printers::register(&mut reg);
     snapshots::register(&mut reg);
+    boot::register(&mut reg);
     upgrade::register(&mut reg);
     release_notes::register(&mut reg);
     reg

@@ -32,11 +32,15 @@ include::modules/packages.adoc[]
 
 include::modules/repos.adoc[]
 
+include::modules/containers.adoc[]
+
 include::modules/upgrade.adoc[]
 
 = Users and security
 
 include::modules/users.adoc[]
+
+include::modules/network.adoc[]
 
 include::modules/firewall.adoc[]
 
@@ -45,7 +49,11 @@ include::modules/selinux.adoc[]
 = Keeping the system healthy
 
 
+include::modules/troubleshoot.adoc[]
+
 include::modules/snapshots.adoc[]
+
+include::modules/boot.adoc[]
 
 include::modules/printers.adoc[]
 

@@ -59,3 +59,5 @@ shot report 8 -e YAIST_DEMO_SCENE=report-distro
 shot whats-new 8 -e YAIST_DEMO_SCENE=whats-new
 shot snapshots-off 8 -e YAIST_DEMO_SCENE=snapshots-off
 shot completion 8 -e $'YAIST_DEMO_TYPE=/firewall \t\t\t\t'
+# The Containers panel; the container has no distrobox, so it offers to install it.
+shot containers 8 -e YAIST_MODULE=9

@@ -1,11 +1,51 @@
 [[selinux]]
 == SELinux
 
-// TODO(handbook): what this part of the system is for and why it matters, then a list of what the chapter covers.
+SELinux is an extra lock on top of the usual file permissions. Every
+program and every file carries a *label*, and the SELinux *policy* says
+which labels may touch which: the web server may read web pages, but not
+your home directory, even when the file permissions would let it. New
+openSUSE installations use SELinux. When something fails with
+"permission denied" although the permissions look right, SELinux is often
+the reason, and usually one small change fixes it, not switching SELinux
+off.
+
+In this chapter you will learn:
+
+* how to see whether SELinux is on and in which mode,
+* how to find out what SELinux blocked, and the likely fix for it,
+* how to fix the three common causes: a boolean, a file label, a port,
+* how to switch between enforcing and permissive, or turn SELinux on.
+
+.Before you start
+* Reading the mode and the booleans needs no password. Every change asks
+  for the administrator password.
+* *Allow port* and *Label directory* need `semanage`, which is not
+  installed by default. Install it with
+  `sudo zypper install policycoreutils-python-utils`. The same package
+  gives *Recent denials* its boolean hints (`audit2why`).
+
+[[selinux-modes]]
+=== Enforcing and permissive
+
+SELinux runs in one of two modes:
+
+Enforcing:: SELinux blocks what the policy doesn't allow, and logs it.
+This is the normal mode.
+Permissive:: SELinux only logs what it would block. Use this for a short
+time, to find out whether SELinux is what stops a program. It switches
+SELinux's protection off, so switch back afterwards.
+
+There is a third state, *disabled*: SELinux doesn't run at all.
 
 === Booleans
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+A boolean is an on/off switch in the policy for a common need, such as
+`httpd_can_network_connect` (let the web server connect to other
+computers) or `samba_enable_home_dirs` (share home directories with
+Samba). The SELinux panel lists them all, with their values; type part of a
+name to narrow the list. Turning a boolean on is the right fix whenever one
+exists for your case.
 
 // BEGIN GENERATED selinux.booleans -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux.booleans]]
@@ -28,7 +68,18 @@ getsebool -a
 
 === Status
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+*Status* shows the mode SELinux runs in now and the mode it starts in
+after a reboot (from `/etc/selinux/config`), the policy, and the number of
+booleans. It also tells you when:
+
+* the kernel command line forces a mode (`enforcing=0` or `enforcing=1`),
+  so the system boots in that mode whatever the configuration says. Remove
+  the option from the kernel boot options to let the configuration decide.
+* the next boot relabels every file (after SELinux was turned on).
+
+When SELinux is not running, *Status* says which security module runs
+instead (for example AppArmor on older installations) and what it takes to
+turn SELinux on.
 
 // BEGIN GENERATED selinux.status -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux.status]]
@@ -46,15 +97,38 @@ sestatus
 ****
 // END GENERATED
 
+[[selinux-denials]]
 === Recent denials
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+When a program fails and you suspect SELinux, look at what it blocked.
+*Recent denials* lists the last denials from the journal: when, which
+program, what it wanted to do and on what. The *Likely fix* column says
+what most often helps, as a command you can run or ask the assistant
+about:
+
+* A program not allowed to listen on or connect to a port that has no
+  type yet (`name_bind`, `name_connect`): *Allow port*, with the port type
+  of the service. YAiST fills it in for common services, such as
+  `http_port_t` for a web server.
+* A file with a label from somewhere else, typically moved from a home
+  directory or from `/tmp`: *Restore labels* on its directory. If the file
+  really belongs where it is, the boolean that allows it.
+* Anything that a boolean allows: that boolean, as `audit2why` names it.
+  YAiST never suggests `nis_enabled`, which opens every port. Without
+  `policycoreutils-python-utils` installed there are no boolean hints.
+* *none known*: there is no simple fix. Search for the denial, or ask on
+  the openSUSE forums. YAiST doesn't write custom policy modules; they
+  easily allow far more than needed.
+
+With the audit daemon running, denials go to
+`/var/log/audit/audit.log` instead of the journal, which only root can
+read; YAiST says so when it finds none.
 
 // BEGIN GENERATED selinux.denials -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux.denials]]
 [.operation]
 ****
-Show recent SELinux AVC denials from the audit log. Use this when something fails with 'permission denied' and SELinux may be the cause.
+Show recent SELinux AVC denials from the audit log, each with a likely fix. Use this when something fails with 'permission denied' and SELinux may be the cause.
 
 *Runs:* straight away; it only reads the system.
 
@@ -64,20 +138,22 @@ Show recent SELinux AVC denials from the audit log. Use this when something fail
 .In the terminal
 [source,shell]
 ----
-sudo ausearch --message avc --start recent
+sudo ausearch --message avc --start recent | audit2why
 ----
 ****
 // END GENERATED
 
 === Set boolean
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+Pick a boolean in the SELinux panel and press *Set boolean*, or ask the
+assistant, for example _"let the web server connect to the database"_.
+The change lasts after a reboot unless you switch off *Keep the setting
+after reboot*.
 
 When a boolean already has the value you asked for and you don't want the
 change to last past a reboot, YAiST says *Nothing to do*. With *Keep the setting
 after reboot* (the default), the plan still appears: the value kept for
 after a reboot can only be read as root, so YAiST sets it again to be sure.
-Asking for the mode SELinux is already in also gives *Nothing to do*.
 
 // BEGIN GENERATED selinux.set_boolean -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux.set_boolean]]
@@ -100,25 +176,149 @@ sudo setsebool -P BOOLEAN off
 ****
 // END GENERATED
 
+=== Restore labels
+
+Files get their label when they are created. A file moved with `mv` keeps
+the label of the place it came from: a web page moved from your home
+directory into `/srv/www` is still labelled as home-directory content, and
+the web server may not read it. *Restore labels* gives every file under a
+directory the label the policy expects there. It is safe to run at any
+time; YAiST tells you how many files it fixed.
+
+YAiST won't relabel the whole file system (`/`) this way. That is what the
+first boot after turning SELinux on does.
+
+// BEGIN GENERATED selinux.restore_labels -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.restore_labels]]
+[.operation]
+****
+Give the files under a directory the SELinux labels the policy expects (restorecon). The fix for files moved or copied into place, which keep the label of where they came from.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`path`:: Directory or file, e.g. /srv/www (required)
+
+.In the terminal
+[source,shell]
+----
+sudo restorecon -R -v PATH
+----
+****
+// END GENERATED
+
+=== Allow port
+
+Services may only use the ports their policy expects: a web server ports
+80, 443, 8080 and a few more, which have the type `http_port_t`. To run
+one on another port, give that port the service's port type. *Allow port*
+does that, and changes the type when the port already has another one.
+`sudo semanage port -l` lists the port types and their ports.
+
+// BEGIN GENERATED selinux.allow_port -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.allow_port]]
+[.operation]
+****
+Let a service use a port SELinux doesn't expect it on, by giving the port the service's port type (e.g. http_port_t for a web server on 8080). The fix for denials of name_bind or name_connect.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`type`:: Port type of the service, e.g. http_port_t (required)
+`port`:: Port number, 1-65535 (required)
+`proto`:: Protocol: `tcp`, `udp` (default: `tcp`)
+
+.In the terminal
+[source,shell]
+----
+sudo semanage port -a -t TYPE -p tcp PORT   # -m instead of -a if the port has a type
+----
+****
+// END GENERATED
+
+=== Label directory
+
+*Restore labels* uses the labels the policy expects in the usual places.
+For a directory outside them, such as a web root in `/data/www`, first tell
+SELinux which type the directory and everything in it should have:
+*Label directory* records it for good (it survives relabelling), then
+relabels the directory. For a web root the type is
+`httpd_sys_content_t`, or `httpd_sys_rw_content_t` where the web server
+also writes.
+
+// BEGIN GENERATED selinux.label_path -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.label_path]]
+[.operation]
+****
+Make a directory outside the usual places, and everything in it, carry an SELinux type for good (e.g. httpd_sys_content_t for a web root in /data/www), then relabel it.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`path`:: Directory, e.g. /data/www (required)
+`type`:: File type, e.g. httpd_sys_content_t (required)
+
+.In the terminal
+[source,shell]
+----
+sudo semanage fcontext -a -t TYPE 'PATH(/.*)?'
+sudo restorecon -R -v PATH
+----
+****
+// END GENERATED
+
+[[selinux-set-mode]]
 === Set mode
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+*Set mode* switches between enforcing and permissive. By default the
+change lasts: YAiST switches the running system and writes the mode into
+`/etc/selinux/config` for the next boots. Switch off *Keep the mode after
+reboot* to try permissive only until the next reboot. The plan is marked in
+red either way, because permissive mode turns off SELinux's protection.
+
+When SELinux is already in the mode you asked for, now and after a reboot,
+YAiST says *Nothing to do*.
+
+When the kernel command line forces a mode (`enforcing=0`), YAiST still
+changes the configuration but tells you that the system keeps booting in
+the forced mode until you remove the option from the kernel boot options.
+
+[[selinux-turn-on]]
+==== Turning SELinux on
+
+On a system where SELinux is disabled, *Set mode* turns it on at the next
+boot: it writes the mode into the configuration and asks for a full
+*relabel*. The next boot then labels every file on the disk before the
+desktop starts, which can take many minutes on a big disk. Don't switch
+the computer off while it runs.
+
+This works when the kernel already starts SELinux and the SELinux policy
+is installed. YAiST stops and says what to do first when:
+
+* the kernel command line has `selinux=0`: remove it from the kernel boot
+  options;
+* the system boots with AppArmor: add `security=selinux selinux=1` to the
+  kernel boot options and install the SELinux pattern
+  (`patterns-base-selinux`);
+* no SELinux policy is installed: install `patterns-base-selinux`.
 
 // BEGIN GENERATED selinux.set_mode -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux.set_mode]]
 [.operation]
 ****
-Switch SELinux between enforcing and permissive until the next reboot. Permissive only logs denials and weakens security.
+Switch SELinux between enforcing and permissive, now and (by default) after reboots too. Permissive only logs denials and weakens security. Also turns a disabled SELinux on at the next boot, which then relabels every file and takes long.
 
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
 `mode`:: New mode: `enforcing`, `permissive` (required)
+`persistent`:: Keep the mode after reboot (writes /etc/selinux/config) (default: `true`)
 
 .In the terminal
 [source,shell]
 ----
 sudo setenforce 1
+sudo sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
 ----
 ****
 // END GENERATED
@@ -136,5 +336,8 @@ sudo setenforce 1
 |<<selinux.denials,Recent denials>> |straight away
 |<<selinux.set_boolean,Set boolean>> |after you confirm
 |<<selinux.set_mode,Set mode>> |after you confirm (hard to undo)
+|<<selinux.restore_labels,Restore labels>> |after you confirm
+|<<selinux.allow_port,Allow port>> |after you confirm
+|<<selinux.label_path,Label directory>> |after you confirm
 |===
 // END GENERATED

@@ -1,0 +1,367 @@
+//! Containers: other distributions next to openSUSE with distrobox. Boxes
+//! run as the user with rootless podman, so nothing here needs root apart
+//! from installing distrobox and podman themselves. A box shares the user's
+//! home directory, which is why removing one leaves the files alone.
+
+use std::path::Path;
+
+use anyhow::{bail, Result};
+use yaist_core::shell_quote as sq;
+use yaist_core::{validate, ActionSpec, Context, Distro, ModuleSpec, Output, Param, Registry, Risk, Table};
+
+use crate::packages;
+
+const DISTROBOX: &str = "/usr/bin/distrobox";
+const PODMAN: &str = "/usr/bin/podman";
+const RPMS: &[&str] = &["distrobox", "podman"];
+
+/// An image a box can be made from.
+pub struct Preset {
+    /// What the user picks (`image=`), lowercase.
+    pub key: &'static str,
+    pub label: &'static str,
+    /// Always a fixed release tag: `leap:latest` follows the newest Leap, so
+    /// a box made from it would not stay the release its name says.
+    pub image: &'static str,
+    /// The box name when none is given.
+    pub name: &'static str,
+}
+
+/// The images on offer. Bump the Fedora release here when a new one comes
+/// out (stable releases only, not Rawhide or a branched one).
+pub const PRESETS: &[Preset] = &[
+    Preset { key: "leap-15.6", label: "openSUSE Leap 15.6", image: "registry.opensuse.org/opensuse/leap:15.6", name: "leap15-6" },
+    Preset { key: "leap-16.0", label: "openSUSE Leap 16.0", image: "registry.opensuse.org/opensuse/leap:16.0", name: "leap16-0" },
+    Preset { key: "leap-16.1", label: "openSUSE Leap 16.1", image: "registry.opensuse.org/opensuse/leap:16.1", name: "leap16-1" },
+    Preset { key: "tumbleweed", label: "openSUSE Tumbleweed", image: "registry.opensuse.org/opensuse/tumbleweed:latest", name: "tumbleweed" },
+    Preset { key: "fedora", label: "Fedora 45", image: "quay.io/fedora/fedora-toolbox:45", name: "fedora" },
+    Preset { key: "ubuntu-24.04", label: "Ubuntu 24.04 LTS", image: "quay.io/toolbx/ubuntu-toolbox:24.04", name: "ubuntu-24-04" },
+    Preset { key: "ubuntu-26.04", label: "Ubuntu 26.04 LTS", image: "quay.io/toolbx/ubuntu-toolbox:26.04", name: "ubuntu-26-04" },
+];
+
+const PRESET_KEYS: [&str; PRESETS.len()] = {
+    let mut keys = [""; PRESETS.len()];
+    let mut i = 0;
+    while i < PRESETS.len() {
+        keys[i] = PRESETS[i].key;
+        i += 1;
+    }
+    keys
+};
+
+fn preset(key: &str) -> &'static Preset {
+    // `image` is a choice of PRESET_KEYS, so it is always found.
+    PRESETS.iter().find(|p| p.key == key).unwrap_or(&PRESETS[0])
+}
+
+const NAME: Param = Param::text("name", "Name of the box, as listed").check(validate::box_name);
+
+const OVERVIEW: ActionSpec = ActionSpec {
+    id: "containers.overview",
+    title: "Boxes",
+    description: "List your distrobox containers (boxes) with their state and image. Says when distrobox or podman is missing.",
+    risk: Risk::Read,
+    params: &[],
+};
+
+const INSTALL: ActionSpec = ActionSpec {
+    id: "containers.install",
+    title: "Install distrobox",
+    description: "Install distrobox and podman, which run other distributions in containers as your user.",
+    risk: Risk::Change,
+    params: &[],
+};
+
+const CREATE: ActionSpec = ActionSpec {
+    id: "containers.create",
+    title: "Create box",
+    description: "Create a box with another distribution (openSUSE Leap 15.6, 16.0 or 16.1, Tumbleweed, Fedora, Ubuntu 24.04 or 26.04) and set it up. Downloads several hundred MB the first time. Installs distrobox and podman first if needed.",
+    risk: Risk::Change,
+    params: &[
+        Param::choice("image", &PRESET_KEYS, "Distribution to run in the box"),
+        Param::text("name", "Name for the box; default: after the distribution, e.g. leap15-6").optional().check(validate::box_name),
+    ],
+};
+
+const ENTER: ActionSpec = ActionSpec {
+    id: "containers.enter",
+    title: "Open terminal",
+    description: "Open a terminal window inside a box (distrobox enter). Without a desktop session, shows the command to run instead.",
+    risk: Risk::Change,
+    params: &[NAME],
+};
+
+const EXPORT_APP: ActionSpec = ActionSpec {
+    id: "containers.export_app",
+    title: "Add app to menu",
+    description: "Put an app installed in a box into the desktop's app menu (distrobox-export --app), so it starts like any other app.",
+    risk: Risk::Change,
+    params: &[NAME, Param::text("app", "App to export, e.g. code or org.gnome.gedit").check(validate::box_app)],
+};
+
+const UPGRADE: ActionSpec = ActionSpec {
+    id: "containers.upgrade",
+    title: "Update box",
+    description: "Install all updates inside a box with its own package manager (distrobox upgrade).",
+    risk: Risk::Change,
+    params: &[NAME],
+};
+
+const REMOVE: ActionSpec = ActionSpec {
+    id: "containers.remove",
+    title: "Remove",
+    description: "Delete a box and everything installed in it. Your home directory is shared with the box, so your files stay.",
+    risk: Risk::Dangerous,
+    params: &[NAME],
+};
+
+pub fn register(reg: &mut Registry) {
+    reg.module(ModuleSpec {
+        id: "containers",
+        title: "Containers",
+        tagline: "Other distributions with distrobox",
+        overview: OVERVIEW.id,
+        row_actions: &[ENTER.id, EXPORT_APP.id, UPGRADE.id, REMOVE.id],
+        overview_needs_admin: false,
+    });
+
+    reg.action(OVERVIEW, |ctx, _| async move { overview(&ctx).await });
+    reg.action(INSTALL, |ctx, _| async move {
+        packages::install_rpms(&ctx, RPMS).await?;
+        Ok(Output::Done(if ctx.distro.transactional {
+            "Installed distrobox and podman into a new snapshot; reboot to use them".into()
+        } else {
+            "Installed distrobox and podman".into()
+        }))
+    });
+    reg.already_done(INSTALL.id, |ctx, _| async move {
+        packages::rpm_installed(&ctx, RPMS).await?.iter().all(|&i| i).then(|| "distrobox and podman are already installed".to_owned())
+    });
+    reg.action(CREATE, |ctx, args| async move {
+        let p = preset(args.str("image"));
+        let name = args.opt_str("name").unwrap_or(p.name);
+        if !installed() {
+            packages::install_rpms(&ctx, RPMS).await?;
+            if ctx.distro.transactional {
+                bail!("distrobox and podman were installed into a new snapshot; reboot, then create the box");
+            }
+        }
+        if boxes(&ctx).await?.iter().any(|b| b.name == name) {
+            bail!("there is already a box called {name}; pick another name");
+        }
+        ctx.run(&[DISTROBOX, "create", "--yes", "--image", p.image, "--name", name]).await?;
+        // The first start sets the box up (user, packages); doing it now
+        // means it opens straight away later and apps can be exported.
+        ctx.run(&[DISTROBOX, "enter", "--no-tty", name, "--", "true"]).await?;
+        Ok(Output::Done(format!("Created the box {name} with {}", p.label)))
+    });
+    reg.action(ENTER, |ctx, args| async move { enter(&ctx, args.str("name")).await });
+    reg.action(EXPORT_APP, |ctx, args| async move {
+        let (name, app) = (args.str("name"), args.str("app"));
+        ctx.run(&[DISTROBOX, "enter", "--no-tty", name, "--", "distrobox-export", "--app", app]).await?;
+        Ok(Output::Done(format!("{app} from {name} is now in the app menu")))
+    });
+    reg.action(UPGRADE, |ctx, args| async move {
+        ctx.run(&[DISTROBOX, "upgrade", args.str("name")]).await?;
+        Ok(Output::Done(format!("Updated the box {}", args.str("name"))))
+    });
+    reg.action(REMOVE, |ctx, args| async move {
+        let name = args.str("name");
+        ctx.run(&[DISTROBOX, "rm", "--force", name]).await?;
+        remove_stale_launchers(name);
+        Ok(Output::Done(format!("Removed the box {name}; your files in the home directory are still there")))
+    });
+
+    reg.shell(OVERVIEW.id, |_, _| vec!["distrobox list".into()]);
+    reg.shell(INSTALL.id, |_, d| vec![install_cmd(d)]);
+    reg.shell(CREATE.id, |a, _| {
+        let p = preset(a.str("image"));
+        let name = sq(a.opt_str("name").unwrap_or(p.name));
+        vec![format!("distrobox create --yes --image {} --name {name}", p.image), format!("distrobox enter --no-tty {name} -- true")]
+    });
+    reg.shell(ENTER.id, |a, _| vec![format!("distrobox enter {}", sq(a.str("name")))]);
+    reg.shell(EXPORT_APP.id, |a, _| vec![format!("distrobox enter {} -- distrobox-export --app {}", sq(a.str("name")), sq(a.str("app")))]);
+    reg.shell(UPGRADE.id, |a, _| vec![format!("distrobox upgrade {}", sq(a.str("name")))]);
+    reg.shell(REMOVE.id, |a, _| vec![format!("distrobox rm --force {}", sq(a.str("name")))]);
+}
+
+/// Whether a desktop file was exported from box `name`: its Exec line runs
+/// `distrobox-enter -n NAME`, as `distrobox-export --app` writes it.
+fn exported_from(desktop: &str, name: &str) -> bool {
+    desktop.lines().filter_map(|l| l.strip_prefix("Exec=")).any(|exec| {
+        let words: Vec<&str> = exec.split_whitespace().collect();
+        words.first().is_some_and(|w| w.ends_with("distrobox-enter")) && words.windows(2).any(|w| w[0] == "-n" && w[1] == name)
+    })
+}
+
+/// `distrobox rm` (1.8.2) leaves the menu entries of exported apps behind;
+/// takes out the ones that start the removed box.
+fn remove_stale_launchers(name: &str) {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let dir = Path::new(&home).join(".local/share/applications");
+    let Ok(entries) = std::fs::read_dir(&dir) else { return };
+    let prefix = format!("{name}-");
+    for e in entries.flatten() {
+        let file = e.file_name().to_string_lossy().into_owned();
+        if file.starts_with(&prefix) && file.ends_with(".desktop") && std::fs::read_to_string(e.path()).is_ok_and(|t| exported_from(&t, name)) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+fn installed() -> bool {
+    Path::new(DISTROBOX).exists() && Path::new(PODMAN).exists()
+}
+
+fn install_cmd(d: &Distro) -> String {
+    if d.transactional {
+        "sudo transactional-update --continue pkg install distrobox podman".into()
+    } else {
+        "sudo zypper install distrobox podman".into()
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct Box_ {
+    name: String,
+    status: String,
+    image: String,
+}
+
+/// Parses `distrobox list --no-color`:
+/// `ID           | NAME       | STATUS        | IMAGE`.
+fn parse_list(out: &str) -> Vec<Box_> {
+    out.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('|').map(str::trim).collect();
+            (f.len() >= 4 && f[0] != "ID" && !f[1].is_empty()).then(|| Box_ { name: f[1].into(), status: f[2].into(), image: f[3].into() })
+        })
+        .collect()
+}
+
+async fn boxes(ctx: &Context) -> Result<Vec<Box_>> {
+    Ok(parse_list(&ctx.read_ok(&[DISTROBOX, "list", "--no-color"], &[0]).await?))
+}
+
+/// The preset an image came from, for a friendlier name in the table.
+fn label_of(image: &str) -> &str {
+    let bare = image.trim_start_matches("docker://");
+    PRESETS.iter().find(|p| p.image == bare).map_or("", |p| p.label)
+}
+
+/// "Up 3 hours" is running, "Exited (0) 2 days ago" or "Created" is not.
+fn state_of(status: &str) -> &'static str {
+    if status.starts_with("Up") {
+        "running"
+    } else {
+        "stopped"
+    }
+}
+
+async fn overview(ctx: &Context) -> Result<Output> {
+    if !installed() {
+        let missing: Vec<&str> =
+            [("distrobox", DISTROBOX), ("podman", PODMAN)].iter().filter(|(_, path)| !Path::new(path).exists()).map(|&(n, _)| n).collect();
+        return Ok(Output::Text(format!(
+            "{} not installed. Boxes need distrobox and podman: use Install distrobox, or Create box, which installs them first.",
+            if missing.len() == 1 { format!("{} is", missing[0]) } else { "distrobox and podman are".into() }
+        )));
+    }
+    let list = boxes(ctx).await?;
+    let mut t = Table::new(&[("name", "Box"), ("distribution", "Distribution"), ("state", "State"), ("image", "Image")]).essential(&[
+        "name",
+        "distribution",
+        "state",
+    ]);
+    for b in list {
+        let label = label_of(&b.image).to_owned();
+        t.push(vec![b.name, label, state_of(&b.status).into(), b.image]);
+    }
+    if t.rows.is_empty() {
+        return Ok(Output::Text("You have no boxes yet. Use Create box to run another distribution next to openSUSE.".into()));
+    }
+    Ok(Output::Table(t))
+}
+
+/// Terminal programs and how each takes a command, in the order tried:
+/// xdg-terminal-exec honours the user's own choice where it is set up.
+const TERMINALS: &[(&str, &[&str])] = &[
+    ("/usr/bin/xdg-terminal-exec", &[]),
+    ("/usr/bin/ptyxis", &["--"]),
+    ("/usr/bin/kgx", &["--"]),
+    ("/usr/bin/gnome-terminal", &["--"]),
+    ("/usr/bin/konsole", &["-e"]),
+    ("/usr/bin/xfce4-terminal", &["-x"]),
+    ("/usr/bin/xterm", &["-e"]),
+];
+
+/// Opens a terminal window running `distrobox enter NAME`, or says what to
+/// type when there is no desktop session (the TUI over SSH) or no terminal.
+async fn enter(ctx: &Context, name: &str) -> Result<Output> {
+    let cmd = format!("distrobox enter {}", sq(name));
+    if !installed() {
+        bail!("distrobox is not installed; use Install distrobox first");
+    }
+    if !boxes(ctx).await?.iter().any(|b| b.name == name) {
+        bail!("there is no box called {name}");
+    }
+    let desktop = std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
+    let terminal = TERMINALS.iter().find(|(path, _)| Path::new(path).exists());
+    let (true, Some((term, flags))) = (desktop, terminal) else {
+        return Ok(Output::Text(format!("Run this in a terminal to work in the box:\n\n    {cmd}")));
+    };
+    // Like the browser, the terminal keeps the environment (display, session
+    // bus); the box name is validated.
+    tokio::process::Command::new(term)
+        .args(flags.iter())
+        .args([DISTROBOX, "enter", name])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("could not start {term}: {e}; run {cmd} in a terminal"))?;
+    Ok(Output::Done(format!("Opened a terminal in the box {name} ({cmd})")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn presets_use_fixed_tags_and_valid_names() {
+        for p in PRESETS {
+            assert!(!p.image.ends_with(":latest") || p.key == "tumbleweed", "{}: use a release tag", p.key);
+            assert!(!p.image.contains("leap:latest"), "{}", p.key);
+            assert!(validate::box_name(p.name).is_ok(), "{}", p.name);
+            assert_eq!(p.key, p.key.to_ascii_lowercase(), "choices are matched in lowercase");
+        }
+        assert_eq!(PRESET_KEYS.len(), PRESETS.len());
+        assert_eq!(preset("fedora").image, "quay.io/fedora/fedora-toolbox:45");
+    }
+
+    #[test]
+    fn parses_distrobox_list() {
+        let out = "ID           | NAME                 | STATUS             | IMAGE                         \n\
+                   2c1f4a7b9e0d | tumbleweed           | Up 3 minutes       | registry.opensuse.org/opensuse/tumbleweed:latest\n\
+                   8d0e3f2a1b4c | ubuntu-24-04         | Exited (0) 2 days ago | quay.io/toolbx/ubuntu-toolbox:24.04\n";
+        let b = parse_list(out);
+        assert_eq!(b.len(), 2);
+        assert_eq!(
+            b[0],
+            Box_ { name: "tumbleweed".into(), status: "Up 3 minutes".into(), image: "registry.opensuse.org/opensuse/tumbleweed:latest".into() }
+        );
+        assert_eq!(state_of(&b[0].status), "running");
+        assert_eq!(state_of(&b[1].status), "stopped");
+        assert_eq!(label_of(&b[1].image), "Ubuntu 24.04 LTS");
+        assert_eq!(label_of("docker.io/library/alpine:latest"), "");
+        assert!(parse_list("").is_empty());
+    }
+
+    #[test]
+    fn finds_launchers_exported_from_a_box() {
+        let desktop = "[Desktop Entry]\nName=XTerm  (on tw)\nExec=/usr/bin/distrobox-enter  -n tw  --   xterm\nType=Application\n";
+        assert!(exported_from(desktop, "tw"));
+        assert!(!exported_from(desktop, "tw2"));
+        assert!(!exported_from("[Desktop Entry]\nExec=xterm -n tw\n", "tw"));
+    }
+}
