@@ -56,6 +56,19 @@ got it wrong, with the likelier one first. The report already holds what
 was run and its output; you add what you expected, and nothing is sent
 until you submit it in the browser.
 
+The tip under the links says why. YAiST reads the error and the end of
+the output for it:
+
+* *Probably not a bug*: the disk is full (free some space, old snapshots
+  often take most of it, then *Continue the upgrade* or *Retry*), a name
+  doesn't exist, or the network was down.
+* *Suggested: Report a … bug* (in colour): a package's script or RPM itself
+  failed, or the repositories have a dependency problem.
+* *Suggested: Report a YAiST issue* (in colour): YAiST misread what the
+  tools said.
+* *Not sure where this belongs*: nothing points either way; neither link
+  is coloured. The output under the card often tells.
+
 [[fig-report]]
 .A failed install, with a bug report offered
 image::report.png[A failed package install: hplip's %post script failed, with "Report a Tumbleweed bug" suggested and "Report a YAiST issue" next to it,pdfwidth=100%]

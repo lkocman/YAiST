@@ -10,6 +10,7 @@ use tokio::sync::{mpsc, oneshot};
 use yaist_agent::{action_id, Agent, LlmClient, LlmConfig, TEXT_SIZE_TOOL};
 use yaist_core::ask::{self, Question};
 use yaist_core::log;
+use yaist_core::snapshot::Readiness;
 use yaist_core::{command, ActionSpec, Context, Registry, Risk};
 
 use crate::state::{Asked, Entry, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus, LOG_LINES};
@@ -94,9 +95,23 @@ struct Shared {
     /// What the conversation is doing ("Thinking…") and which change runs;
     /// the state shows the first, else the second.
     activity: Arc<Mutex<(Option<String>, Option<String>)>>,
+    /// A demo scene set the snapshot readiness: keep it.
+    snapshots_pinned: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Shared {
+    /// Reads again whether snapshots are set up (cheap: no root, no
+    /// commands), e.g. after snapshots.set_up ran.
+    fn reread_snapshots(&self) {
+        if self.snapshots_pinned.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let r = Readiness::detect(self.ctx.distro.transactional);
+        if self.state.lock().map(|s| s.snapshots != r).unwrap_or(true) {
+            self.update(|s| s.snapshots = r);
+        }
+    }
+
     fn update<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
         let r = f(&mut self.state.lock().unwrap_or_else(|e| e.into_inner()));
         (self.notify)();
@@ -130,6 +145,7 @@ impl Shared {
         if !self.panels {
             return;
         }
+        self.reread_snapshots();
         let sh = self.clone();
         tokio::spawn(async move {
             let Some(spec) = sh.reg.modules.get(index).copied() else { return };
@@ -341,6 +357,7 @@ impl Session {
             llm_url: llm.config.url.clone(),
             updates: UpdateStatus::Checking,
             release: None,
+            snapshots: Readiness::detect(ctx.distro.transactional),
             question: None,
             text_size: zoom.then(text_size::load),
         }));
@@ -355,6 +372,7 @@ impl Session {
             questions: Default::default(),
             next_question: Arc::new(1.into()),
             activity: Default::default(),
+            snapshots_pinned: Default::default(),
         };
         let (tx, mut rx) = mpsc::unbounded_channel::<Cmd>();
         let (job_tx, job_rx) = mpsc::unbounded_channel::<Cmd>();
@@ -539,6 +557,15 @@ impl Jobs {
         let started = Instant::now();
         let release = target.name();
         self.sh.push(Entry::User(format!("What's new in {release}?")));
+        // Told before in this conversation: the same card (and its summary)
+        // again, down here, rather than reading and summarising once more.
+        let earlier = self.sh.update(|s| crate::told_before(&s.conversation, &release));
+        if !earlier.is_empty() {
+            for e in earlier {
+                self.sh.push(e);
+            }
+            return;
+        }
         self.sh.busy(Some("Reading the release notes…".into()));
         let notes = release_notes::load(&self.sh.ctx, &target).await;
         self.sh.push(Entry::Notes(notes.clone()));
@@ -575,6 +602,13 @@ impl Jobs {
             return;
         };
         let mut module = None;
+        // The snapshot state the scene pretends, kept until another scene.
+        let pretend = crate::demo::snapshots_of(name);
+        self.sh.snapshots_pinned.store(pretend.is_some(), std::sync::atomic::Ordering::SeqCst);
+        if let Some((r, m)) = pretend {
+            self.sh.update(|s| s.snapshots = r);
+            module = Some(m);
+        }
         for e in entries {
             if let Entry::Plan(p) = &e {
                 self.next_id = self.next_id.max(p.id + 1);
@@ -952,6 +986,7 @@ mod tests {
             llm_url: String::new(),
             updates: UpdateStatus::Checking,
             release: None,
+            snapshots: Readiness::Ready,
             question: None,
             text_size: None,
         }));
@@ -966,6 +1001,7 @@ mod tests {
             questions: Default::default(),
             next_question: Arc::new(1.into()),
             activity: Default::default(),
+            snapshots_pinned: Default::default(),
         };
         let agent = Agent::new(&reg, &sh.ctx.distro, LlmClient::new(LlmConfig::from_env()));
         let (tx, rx) = mpsc::unbounded_channel();

@@ -3,6 +3,67 @@
 
 // TODO(handbook): what this part of the system is for and why it matters, then a list of what the chapter covers.
 
+=== Set up snapshots
+
+A snapshot is a copy of the system as it was at one moment. With snapshots
+on, a software change that breaks something, an update or a whole upgrade,
+can be undone by booting the system as it was before. On openSUSE the
+installer turns them on when the system is on btrfs, but they can be
+missing: snapper was removed, or its configuration deleted.
+
+The Snapshots panel starts with a big switch that shows the state:
+
+* *On*: snapper takes a snapshot before and after every software change,
+  and YAiST one before every upgrade. Immutable systems are always on: every
+  change goes into a new snapshot. The list of snapshots follows.
+* *Off*: the system is on btrfs, but snapper isn't installed or has no
+  configuration for the root filesystem. Click the switch, or *Set up
+  snapshots*, and confirm the plan. The panel shows nothing else until
+  then: there are no snapshots to list or roll back to.
+* *Unavailable*: the root filesystem isn't btrfs (ext4 or XFS, for
+  example), so snapper can't take snapshots of it. There is no switch, only
+  this explanation. Keep a backup of your data instead, above all before an
+  upgrade.
+
+Setting up installs what is missing, and only that: `snapper`,
+`snapper-zypp-plugin` (the snapshots around every zypper run) and, when the
+system boots with GRUB, `grub2-snapper-plugin`, which lists the snapshots
+in the boot menu. Systems that boot with systemd-boot or GRUB with BLS get
+their snapshot entries from `sdbootutil-snapper`, which comes along with
+snapper there. Then it creates snapper's configuration for `/`. When the
+`/.snapshots` subvolume is still there from before (the default layout
+keeps it, with the old snapshots, when snapper is removed), YAiST keeps it
+and only writes the configuration. When everything is in place already,
+asking for it says *Nothing to do: snapshots are already set up*.
+
+Every other action here checks first that snapper and its configuration
+are there; if not, it says that snapshots aren't set up instead of asking
+for your password and failing.
+
+[[fig-snapshots-off]]
+.The Snapshots panel with snapshots off
+image::snapshots-off.png[The Snapshots panel: a switch in the off position, the label OFF, the explanation that snapper is not installed, and a Set up snapshots button,pdfwidth=100%]
+
+// BEGIN GENERATED snapshots.set_up -- written by `yaist docs` from the module's code; edit the code, not this block
+[[snapshots.set_up]]
+[.operation]
+****
+Turn on snapper snapshots of the root filesystem (btrfs only): installs snapper, its zypper plugin (a snapshot before and after every software change) and, with GRUB, the plugin that lists snapshots in the boot menu, then creates snapper's configuration for /. Skips what is already in place. Do this before a system upgrade, so it can be rolled back.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+rpm -q snapper snapper-zypp-plugin grub2-snapper-plugin   # which of these are installed already
+grep LOADER_TYPE /etc/sysconfig/bootloader   # grub2-snapper-plugin only for grub2 or grub2-efi
+sudo zypper install <the ones that are not>
+test -e /etc/snapper/configs/root || sudo snapper -c root create-config /
+sudo snapper list
+----
+****
+// END GENERATED
+
 === List snapshots
 
 // TODO(handbook): when and why to use this, then how it looks in YAiST.
@@ -132,6 +193,7 @@ sudo reboot
 |===
 |Operation |Runs
 |<<snapshots.list,List snapshots>> |straight away
+|<<snapshots.set_up,Set up snapshots>> |after you confirm
 |<<snapshots.changes,Changes since>> |straight away
 |<<snapshots.create,Create snapshot>> |after you confirm
 |<<snapshots.delete,Delete>> |after you confirm (hard to undo)
