@@ -1,4 +1,5 @@
-//! The bit of systemd other modules need: enabling a unit over D-Bus.
+//! The bit of systemd other modules need: enabling, stopping and masking a
+//! unit over D-Bus.
 //! systemd checks polkit itself, so this asks for authentication through
 //! the desktop's polkit agent.
 
@@ -19,4 +20,31 @@ pub(crate) async fn enable(ctx: &Context, unit: &str, now: bool) -> Result<()> {
         ctx.call::<_, OwnedObjectPath>(SYSTEMD, SYSTEMD_PATH, MANAGER, "StartUnit", &(unit, "replace"), true).await?;
     }
     Ok(())
+}
+
+/// Stops a unit now (`systemctl stop`).
+pub(crate) async fn stop(ctx: &Context, unit: &str) -> Result<()> {
+    ctx.call::<_, OwnedObjectPath>(SYSTEMD, SYSTEMD_PATH, MANAGER, "StopUnit", &(unit, "replace"), true).await?;
+    Ok(())
+}
+
+/// Masks a unit (`systemctl mask`): nothing can start it, D-Bus activation
+/// included, until it is unmasked.
+pub(crate) async fn mask(ctx: &Context, unit: &str) -> Result<()> {
+    ctx.call::<_, Vec<(String, String, String)>>(SYSTEMD, SYSTEMD_PATH, MANAGER, "MaskUnitFiles", &(vec![unit], false, true), true).await?;
+    ctx.call::<_, ()>(SYSTEMD, SYSTEMD_PATH, MANAGER, "Reload", &(), true).await?;
+    Ok(())
+}
+
+/// Undoes [`mask`] (`systemctl unmask`).
+pub(crate) async fn unmask(ctx: &Context, unit: &str) -> Result<()> {
+    ctx.call::<_, Vec<(String, String, String)>>(SYSTEMD, SYSTEMD_PATH, MANAGER, "UnmaskUnitFiles", &(vec![unit], false), true).await?;
+    ctx.call::<_, ()>(SYSTEMD, SYSTEMD_PATH, MANAGER, "Reload", &(), true).await?;
+    Ok(())
+}
+
+/// The unit file's state (`systemctl is-enabled`): enabled, static,
+/// masked…; an error when there is no such unit.
+pub(crate) async fn file_state(ctx: &Context, unit: &str) -> Result<String> {
+    ctx.call::<_, String>(SYSTEMD, SYSTEMD_PATH, MANAGER, "GetUnitFileState", &(unit,), false).await
 }

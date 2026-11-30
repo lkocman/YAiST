@@ -12,6 +12,7 @@ mod helper;
 mod media;
 // Network (NetworkManager)
 mod network;
+pub mod packagekit;
 mod packages;
 mod printers;
 pub mod release_notes;
@@ -53,6 +54,7 @@ pub fn registry() -> Registry {
     firewall::register(&mut reg);
     selinux::register(&mut reg);
     packages::register(&mut reg);
+    packagekit::register(&mut reg);
     repos::register(&mut reg);
     containers::register(&mut reg);
     media::register(&mut reg);

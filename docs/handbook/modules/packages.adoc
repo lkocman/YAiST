@@ -391,6 +391,106 @@ sudo zypper install -t patch PATCH
 ****
 // END GENERATED
 
+=== Stop PackageKit
+
+[[packages-packagekit]]
+PackageKit is the service behind the software centre (GNOME Software,
+Discover) and the desktop's update notifications. It installs and updates
+with the same package manager as zypper and YAiST, and while it works,
+for example refreshing the repositories in the background, it holds the
+package manager's lock. zypper then says _System management is locked by
+the application with pid … (packagekitd)_, and a change in YAiST fails
+with that message.
+
+YAiST waits up to a minute for the lock, and asks you whether to ask
+PackageKit to stop what it is doing; it stops as soon as it safely can.
+If it is still busy after that, the change fails as in
+<<fig-packagekit-lock>>. Often *Retry* is then enough. If PackageKit keeps
+getting in the way, the failed plan offers two ways out, and both are
+fine.
+
+[[fig-packagekit-lock]]
+.PackageKit held the package manager: stop it, remove it, or Retry
+image::packagekit-lock.png[A failed plan to install vlc: System management is locked by the application packagekitd; below, an explanation and the buttons Stop PackageKit, Remove PackageKit and Retry,pdfwidth=100%] The package manager needs nothing from PackageKit; only the
+software centre and the update notifications do. Either way, updates are
+then up to you, with YAiST (the updates banner) or zypper.
+
+* *Stop PackageKit* stops it and masks it, so nothing starts it again.
+  It stays installed, and *Allow PackageKit* undoes it. Choose this if
+  you may want the software centre back.
+* *Remove PackageKit* removes it, with the software centre plugins that
+  need it, and adds a zypper lock so a later update doesn't bring it
+  back. Choose this on a server, or if you never use the software centre.
+
+// BEGIN GENERATED packages.packagekit_stop -- written by `yaist docs` from the module's code; edit the code, not this block
+[[packages.packagekit_stop]]
+[.operation]
+****
+Stop PackageKit and keep it from starting again (systemctl mask), so it no longer holds the zypper lock. It stays installed. The software centre (GNOME Software, Discover) and the desktop's update notifications stop working until it is allowed again, so updates are up to you, with YAiST or zypper. Undo with Allow PackageKit.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+sudo systemctl stop packagekit.service
+sudo systemctl mask packagekit.service
+----
+****
+// END GENERATED
+
+=== Allow PackageKit
+
+After *Stop PackageKit*, to have the software centre and the update
+notifications back. PackageKit then starts again when they ask for it.
+
+// BEGIN GENERATED packages.packagekit_allow -- written by `yaist docs` from the module's code; edit the code, not this block
+[[packages.packagekit_allow]]
+[.operation]
+****
+Undo Stop PackageKit (systemctl unmask): the software centre and update notifications work again, and PackageKit can hold the zypper lock again while it works.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+sudo systemctl unmask packagekit.service
+----
+****
+// END GENERATED
+
+=== Remove PackageKit
+
+When you don't use the software centre at all, for example on a server.
+To have it back: remove the lock with `sudo zypper removelock PackageKit`,
+then install PackageKit (and the software centre's plugin) again.
+
+// BEGIN GENERATED packages.packagekit_remove -- written by `yaist docs` from the module's code; edit the code, not this block
+[[packages.packagekit_remove]]
+[.operation]
+****
+Remove PackageKit, with the software centre plugins that need it, and add a zypper lock so updates don't bring it back. It can no longer hold the zypper lock; updates are up to you, with YAiST or zypper. To undo: zypper removelock PackageKit, then install it again.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo zypper remove PackageKit
+sudo zypper addlock PackageKit
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue pkg remove PackageKit
+sudo transactional-update --continue run zypper addlock PackageKit
+sudo reboot
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED packages -- written by `yaist docs` from the module's code; edit the code, not this block
 [[packages-at-a-glance]]
 === Packages at a glance
@@ -414,5 +514,8 @@ sudo zypper install -t patch PATCH
 |<<packages.install_security,Install security updates>> |after you confirm (hard to undo)
 |<<packages.clean,Clean caches>> |after you confirm
 |<<packages.refresh,Refresh repositories>> |after you confirm
+|<<packages.packagekit_stop,Stop PackageKit>> |after you confirm
+|<<packages.packagekit_allow,Allow PackageKit>> |after you confirm
+|<<packages.packagekit_remove,Remove PackageKit>> |after you confirm (hard to undo)
 |===
 // END GENERATED

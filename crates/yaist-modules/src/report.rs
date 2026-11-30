@@ -243,7 +243,9 @@ pub(crate) async fn environment(ctx: &Context) -> Vec<String> {
 pub fn suggest(error: &str, log: &str) -> (&'static str, &'static str) {
     let e = error.to_lowercase();
     let all = format!("{e}\n{}", log.to_lowercase());
-    if disk_full(&all) {
+    if crate::packagekit::holds_the_lock(error, log) {
+        ("none", "PackageKit (the software centre and update notifications) was using the package manager. Wait a minute and Retry, or stop or remove PackageKit")
+    } else if disk_full(&all) {
         ("none", "the disk is full. Free some space (old snapshots often take most of it, see Snapshots), then Continue the upgrade or Retry")
     } else if not_found(&e) {
         ("none", "the name doesn't exist, perhaps a typo")

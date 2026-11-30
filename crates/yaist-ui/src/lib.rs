@@ -187,8 +187,20 @@ pub fn is_status_column(key: &str) -> bool {
 pub fn reportable(plan: &Plan) -> bool {
     let PlanStatus::Failed(error) = &plan.status else { return false };
     let cancelled = ["cancelled", "authentication was cancelled"].iter().any(|c| error.starts_with(c));
-    !plan.executed.is_empty() && !cancelled && plan.spec.id != REPORT_ACTION
+    !plan.executed.is_empty() && !cancelled && plan.spec.id != REPORT_ACTION && !held_by_packagekit(plan)
 }
+
+/// Whether the plan failed because PackageKit held the zypper lock: then
+/// the card offers to stop or remove it (and Retry), not a bug report.
+pub fn held_by_packagekit(plan: &Plan) -> bool {
+    let PlanStatus::Failed(error) = &plan.status else { return false };
+    let tail = &plan.log[plan.log.len().saturating_sub(SUGGESTION_LOG_LINES)..];
+    yaist_modules::packagekit::holds_the_lock(error, &tail.join("\n"))
+}
+
+/// The ways out when PackageKit holds the zypper lock, as action ids:
+/// stop and mask it (it stays installed), or remove it.
+pub const PACKAGEKIT_WAYS_OUT: [&str; 2] = [yaist_modules::packagekit::STOP.id, yaist_modules::packagekit::REMOVE.id];
 
 /// The snapshot the helper took before an upgrade or switching to Packman's
 /// codecs, as it said in the log (`==> snapshot N taken before the change`):

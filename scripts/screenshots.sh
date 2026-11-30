@@ -56,6 +56,7 @@ use yaist-screenshots registry.opensuse.org/opensuse/tumbleweed:latest
 shot package-conflict 30 -e YAIST_DEMO_CONFIRM=1 \
     -e "YAIST_DEMO=zypper in postfix sendmail exim pipewire-pulseaudio pulseaudio busybox-which which"
 shot report 8 -e YAIST_DEMO_SCENE=report-distro
+shot packagekit-lock 8 -e YAIST_DEMO_SCENE=packagekit-lock
 shot whats-new 8 -e YAIST_DEMO_SCENE=whats-new
 shot snapshots-off 8 -e YAIST_DEMO_SCENE=snapshots-off
 shot completion 8 -e $'YAIST_DEMO_TYPE=/firewall \t\t\t\t'
