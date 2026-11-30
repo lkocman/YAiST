@@ -156,8 +156,8 @@ If the notes were shown earlier in the conversation, it offers *Show what's
 new in Leap 16.1 again*, which repeats that card (and its summary) at the
 bottom. Once the upgrade is done, a quiet *What's new in Leap 16.1* link
 sits next to *Roll back to snapshot N*, for reading before the reboot. In
-the terminal (`yaist`) the running or finished upgrade shows the command
-for the same: `/upgrade release-notes 16.1`.
+the terminal, the running or finished upgrade says how to see them: ask
+"what's new in Leap 16.1?".
 
 [[fig-whats-new]]
 .What's new during an upgrade to Leap 16.1

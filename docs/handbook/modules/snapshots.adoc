@@ -50,7 +50,6 @@ image::snapshots-off.png[The Snapshots panel: a switch in the off position, the 
 ****
 Turn on snapper snapshots of the root filesystem (btrfs only): installs snapper, its zypper plugin (a snapshot before and after every software change) and, with GRUB, the plugin that lists snapshots in the boot menu, then creates snapper's configuration for /. Skips what is already in place. Do this before a system upgrade, so it can be rolled back.
 
-*Command:* `/snapshots set-up` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal
@@ -194,6 +193,7 @@ sudo reboot
 |===
 |Operation |Runs
 |<<snapshots.list,List snapshots>> |straight away
+|<<snapshots.set_up,Set up snapshots>> |after you confirm
 |<<snapshots.changes,Changes since>> |straight away
 |<<snapshots.create,Create snapshot>> |after you confirm
 |<<snapshots.delete,Delete>> |after you confirm (hard to undo)
