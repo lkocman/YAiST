@@ -32,6 +32,8 @@ include::modules/packages.adoc[]
 
 include::modules/repos.adoc[]
 
+include::modules/containers.adoc[]
+
 include::modules/upgrade.adoc[]
 
 = Users and security

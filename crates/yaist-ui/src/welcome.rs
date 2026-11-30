@@ -246,6 +246,7 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
             "Which SELinux booleans are on?",
         ],
         "printers" => vec!["Find my printer", "Print a test page", "Set up my HP printer", "Cancel all print jobs"],
+        "containers" => vec!["Give me an Ubuntu box", "Which boxes do I have?", "Update my Tumbleweed box", "Add VS Code from my box to the menu"],
         "media" => vec!["Set up Steam", "Set up the graphics driver", "Play all video formats", "What's set up for gaming?"],
         "assistant" => {
             vec!["Can this computer run the assistant?", "Install the NVIDIA driver", "Make the assistant use my NVIDIA card", "Set up the assistant"]
