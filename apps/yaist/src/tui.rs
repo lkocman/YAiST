@@ -974,7 +974,7 @@ impl App {
         f.render_widget(block, input_area);
         let prompt = Span::styled(" › ", self.style(if focused { t.accent } else { t.faint }).add_modifier(Modifier::BOLD));
         let line = if self.input.is_empty() {
-            Line::from(vec![prompt, Span::styled("Ask YAiST, or type /help", self.style(t.faint))])
+            Line::from(vec![prompt, Span::styled("Ask YAiST, or type help", self.style(t.faint))])
         } else {
             Line::from(vec![prompt, Span::styled(self.input.clone(), self.style(t.ink_strong))])
         };

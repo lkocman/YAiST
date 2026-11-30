@@ -13,7 +13,6 @@
 ****
 List configured printers with their state, whether they are the default, their device and queued jobs.
 
-*Command:* `/printers list` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -34,7 +33,6 @@ lpstat -p -d -v
 ****
 Look for printers on the network (IPP/driverless) and connected by USB, and say which are HP devices that work best with HPLIP.
 
-*Command:* `/printers find` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -56,7 +54,6 @@ sudo lpinfo -v
 ****
 List queued print jobs.
 
-*Command:* `/printers jobs` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -77,7 +74,6 @@ lpstat -o
 ****
 Install HPLIP, HP's printing and scanning drivers and tools (hplip, hplip-sane), for HP printers and all-in-ones.
 
-*Command:* `/printers install-hplip` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal, on Tumbleweed and Leap 16.0
@@ -104,7 +100,6 @@ sudo transactional-update --continue pkg install hplip hplip-sane
 ****
 Set up an HP printer or all-in-one with HPLIP (hp-setup), by IP address, hostname or USB serial number. Installs HPLIP first if needed.
 
-*Command:* `/printers add-hp ADDRESS` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -137,7 +132,6 @@ sudo hp-setup -i -a -x ADDRESS
 ****
 Add a printer by its device URI with the driverless IPP Everywhere driver (works for most network and IPP-over-USB printers made since 2010).
 
-*Command:* `/printers add NAME URI` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -162,7 +156,6 @@ sudo lpadmin -p NAME -E -v URI -m everywhere
 ****
 Print the CUPS test page.
 
-*Command:* `/printers test-page PRINTER` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -186,7 +179,6 @@ lp -d PRINTER /usr/share/cups/data/testprint
 ****
 Make a printer the system's default.
 
-*Command:* `/printers set-default PRINTER` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -210,7 +202,6 @@ sudo lpadmin -d PRINTER
 ****
 Enable a printer and accept jobs.
 
-*Command:* `/printers enable PRINTER` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -234,7 +225,6 @@ sudo cupsenable PRINTER && sudo cupsaccept PRINTER
 ****
 Pause a printer and stop accepting jobs.
 
-*Command:* `/printers disable PRINTER` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -258,7 +248,6 @@ sudo cupsdisable PRINTER && sudo cupsreject PRINTER
 ****
 Cancel all of your queued jobs on a printer.
 
-*Command:* `/printers cancel-jobs PRINTER` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -282,7 +271,6 @@ cancel -a PRINTER
 ****
 Delete a printer queue.
 
-*Command:* `/printers remove PRINTER` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -306,7 +294,6 @@ sudo lpadmin -x PRINTER
 ****
 Share (or stop sharing) this computer's printers on the local network. Other computers also need the ipp service allowed in the firewall.
 
-*Command:* `/printers share` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -325,21 +312,21 @@ sudo cupsctl --share-printers
 === Printers at a glance
 
 .Printers: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<printers.list,Printers>> |`/printers list` |straight away
-|<<printers.find,Find printers>> |`/printers find` |straight away
-|<<printers.jobs,Print jobs>> |`/printers jobs` |straight away
-|<<printers.install_hplip,Install HP drivers>> |`/printers install-hplip` |after you confirm
-|<<printers.add_hp,Add HP printer>> |`/printers add-hp ADDRESS` |after you confirm
-|<<printers.add,Add printer>> |`/printers add NAME URI` |after you confirm
-|<<printers.test_page,Test page>> |`/printers test-page PRINTER` |after you confirm
-|<<printers.set_default,Make default>> |`/printers set-default PRINTER` |after you confirm
-|<<printers.enable,Enable>> |`/printers enable PRINTER` |after you confirm
-|<<printers.disable,Disable>> |`/printers disable PRINTER` |after you confirm
-|<<printers.cancel_jobs,Cancel jobs>> |`/printers cancel-jobs PRINTER` |after you confirm
-|<<printers.remove,Remove>> |`/printers remove PRINTER` |after you confirm (hard to undo)
-|<<printers.share,Share printers>> |`/printers share` |after you confirm
+|Operation |Runs
+|<<printers.list,Printers>> |straight away
+|<<printers.find,Find printers>> |straight away
+|<<printers.jobs,Print jobs>> |straight away
+|<<printers.install_hplip,Install HP drivers>> |after you confirm
+|<<printers.add_hp,Add HP printer>> |after you confirm
+|<<printers.add,Add printer>> |after you confirm
+|<<printers.test_page,Test page>> |after you confirm
+|<<printers.set_default,Make default>> |after you confirm
+|<<printers.enable,Enable>> |after you confirm
+|<<printers.disable,Disable>> |after you confirm
+|<<printers.cancel_jobs,Cancel jobs>> |after you confirm
+|<<printers.remove,Remove>> |after you confirm (hard to undo)
+|<<printers.share,Share printers>> |after you confirm
 |===
 // END GENERATED

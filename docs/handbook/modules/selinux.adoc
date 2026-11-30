@@ -13,7 +13,6 @@
 ****
 List SELinux booleans (policy switches such as httpd_can_network_connect) and their values.
 
-*Command:* `/selinux booleans` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -37,7 +36,6 @@ getsebool -a
 ****
 Show whether SELinux is enabled, its current and configured mode, and the policy.
 
-*Command:* `/selinux status` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -58,7 +56,6 @@ sestatus
 ****
 Show recent SELinux AVC denials from the audit log. Use this when something fails with 'permission denied' and SELinux may be the cause.
 
-*Command:* `/selinux denials` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -88,7 +85,6 @@ Asking for the mode SELinux is already in also gives *Nothing to do*.
 ****
 Turn an SELinux boolean on or off.
 
-*Command:* `/selinux set-boolean BOOLEAN false` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -114,7 +110,6 @@ sudo setsebool -P BOOLEAN off
 ****
 Switch SELinux between enforcing and permissive until the next reboot. Permissive only logs denials and weakens security.
 
-*Command:* `/selinux set-mode enforcing` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -133,13 +128,13 @@ sudo setenforce 1
 === SELinux at a glance
 
 .SELinux: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<selinux.booleans,Booleans>> |`/selinux booleans` |straight away
-|<<selinux.status,Status>> |`/selinux status` |straight away
-|<<selinux.denials,Recent denials>> |`/selinux denials` |straight away
-|<<selinux.set_boolean,Set boolean>> |`/selinux set-boolean BOOLEAN false` |after you confirm
-|<<selinux.set_mode,Set mode>> |`/selinux set-mode enforcing` |after you confirm (hard to undo)
+|Operation |Runs
+|<<selinux.booleans,Booleans>> |straight away
+|<<selinux.status,Status>> |straight away
+|<<selinux.denials,Recent denials>> |straight away
+|<<selinux.set_boolean,Set boolean>> |after you confirm
+|<<selinux.set_mode,Set mode>> |after you confirm (hard to undo)
 |===
 // END GENERATED

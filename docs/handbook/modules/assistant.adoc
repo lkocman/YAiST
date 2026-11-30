@@ -44,8 +44,8 @@ their output.
 
 [TIP]
 ====
-Everything in YAiST works without the assistant. Each module's panel, the
-`/commands` and the terminal client `yaist` use the same operations, so
+Everything in YAiST works without the assistant. Each module's panel and
+the terminal client `yaist` use the same operations, so
 when the assistant is not running you lose the conversation, nothing else. A few extras also rely on the
 assistant, such as the summary of what's new during an upgrade
 (<<fig-whats-new>>).
@@ -151,7 +151,6 @@ computers with two GPUs, and the llama.cpp runtime.
 ****
 Check whether this computer can run the local AI assistant: the minimum memory and processor, whether it runs on the GPU or in the slower CPU mode, the GPUs, the NVIDIA driver, GPU switching (switcheroo-control) on computers with two GPUs, and the llama.cpp runtime.
 
-*Command:* `/assistant status` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -189,7 +188,6 @@ reboot: the driver should say *loaded*.
 ****
 Prepare this computer for the local AI assistant: the NVIDIA driver on NVIDIA cards (needs a reboot), switcheroo-control on computers with two GPUs so the assistant runs on the discrete GPU rather than the integrated one, and llama.cpp with its Vulkan backend.
 
-*Command:* `/assistant set-up` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal, on Tumbleweed
@@ -240,10 +238,10 @@ from your system, then travels to that machine.
 === AI assistant at a glance
 
 .AI assistant: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<assistant.status,Assistant readiness>> |`/assistant status` |straight away
-|<<assistant.set_up,Set up>> |`/assistant set-up` |after you confirm
+|Operation |Runs
+|<<assistant.status,Assistant readiness>> |straight away
+|<<assistant.set_up,Set up>> |after you confirm
 |===
 // END GENERATED

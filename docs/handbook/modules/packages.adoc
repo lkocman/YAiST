@@ -13,7 +13,6 @@
 ****
 List available updates from the cached repository metadata: on Leap the needed patches (security fixes first), on rolling releases the packages with a newer version.
 
-*Command:* `/packages list-updates` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal, on Tumbleweed
@@ -40,7 +39,6 @@ zypper list-patches
 ****
 Find software to install: search the enabled repositories by package name, showing whether each is installed.
 
-*Command:* `/packages search QUERY` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -64,7 +62,6 @@ zypper search QUERY
 ****
 Show a package's version, repository, install status and description.
 
-*Command:* `/packages info PACKAGES` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -106,7 +103,6 @@ image::package-conflict.png[A package conflict dialog: "Package conflict 1 of 3"
 ****
 Install packages (and their dependencies). Where openSUSE has a pattern of the same name (e.g. hyprland, gnome, kde), the user picks between that complete setup and just the package.
 
-*Command:* `/packages install PACKAGES` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -137,7 +133,6 @@ sudo reboot
 ****
 Update specific packages to their newest version.
 
-*Command:* `/packages update PACKAGES` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -168,7 +163,6 @@ sudo reboot
 ****
 Remove packages. Packages that depend on them are removed too.
 
-*Command:* `/packages remove PACKAGES` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -199,7 +193,6 @@ sudo reboot
 ****
 Search Flatpak apps (e.g. on Flathub) by name. Prefer Flatpak for desktop apps on Leap and on immutable systems.
 
-*Command:* `/packages flatpak-search QUERY` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -223,7 +216,6 @@ flatpak search QUERY
 ****
 List Flatpak apps installed for the current user.
 
-*Command:* `/packages flatpak-list` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -244,7 +236,6 @@ flatpak list --user --app
 ****
 Install a Flatpak app for the current user (flatpak --user, no root). Sets up Flathub for the user if needed.
 
-*Command:* `/packages flatpak-install APP` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -270,7 +261,6 @@ flatpak install --user flathub APP
 ****
 Remove a Flatpak app installed for the current user.
 
-*Command:* `/packages flatpak-remove APP` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -294,7 +284,6 @@ flatpak uninstall --user APP
 ****
 Install all available updates: update the whole system the way this distribution expects (Leap: zypper update, or zypper dup while the release is in Alpha/Beta/RC; Tumbleweed/Slowroll: zypper dup; immutable: transactional-update into a new snapshot).
 
-*Command:* `/packages update-system` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 .In the terminal, on Tumbleweed
@@ -328,7 +317,6 @@ sudo reboot
 ****
 Install only the pending security patches (Leap: zypper patch --category security). Rolling releases have no separate security updates; there use <<packages.update_system,Update system>>.
 
-*Command:* `/packages install-security` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 .In the terminal
@@ -349,7 +337,6 @@ sudo zypper patch --category security
 ****
 Delete downloaded packages and cached repository metadata, then download fresh metadata (zypper clean --all, zypper refresh). Fixes failures from a mirror that was still syncing or a damaged download.
 
-*Command:* `/packages clean` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal
@@ -371,7 +358,6 @@ sudo zypper refresh
 ****
 Only download fresh repository metadata (zypper refresh); installs nothing. To install updates use <<packages.update_system,Update system>>.
 
-*Command:* `/packages refresh` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal
@@ -392,7 +378,6 @@ sudo zypper refresh
 ****
 Install one patch (Leap): the fix for one issue, with exactly the package updates it needs (zypper install -t patch).
 
-*Command:* `/packages install-patch PATCH` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -411,23 +396,23 @@ sudo zypper install -t patch PATCH
 === Packages at a glance
 
 .Packages: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<packages.list_updates,Available updates>> |`/packages list-updates` |straight away
-|<<packages.search,Search>> |`/packages search QUERY` |straight away
-|<<packages.info,Details>> |`/packages info PACKAGES` |straight away
-|<<packages.install,Install>> |`/packages install PACKAGES` |after you confirm
-|<<packages.update,Update>> |`/packages update PACKAGES` |after you confirm
-|<<packages.install_patch,Install>> |`/packages install-patch PATCH` |after you confirm
-|<<packages.remove,Remove>> |`/packages remove PACKAGES` |after you confirm (hard to undo)
-|<<packages.flatpak_search,Search Flatpak apps>> |`/packages flatpak-search QUERY` |straight away
-|<<packages.flatpak_list,Flatpak apps>> |`/packages flatpak-list` |straight away
-|<<packages.flatpak_install,Install Flatpak app>> |`/packages flatpak-install APP` |after you confirm
-|<<packages.flatpak_remove,Remove Flatpak app>> |`/packages flatpak-remove APP` |after you confirm
-|<<packages.update_system,Update system>> |`/packages update-system` |after you confirm (hard to undo)
-|<<packages.install_security,Install security updates>> |`/packages install-security` |after you confirm (hard to undo)
-|<<packages.clean,Clean caches>> |`/packages clean` |after you confirm
-|<<packages.refresh,Refresh repositories>> |`/packages refresh` |after you confirm
+|Operation |Runs
+|<<packages.list_updates,Available updates>> |straight away
+|<<packages.search,Search>> |straight away
+|<<packages.info,Details>> |straight away
+|<<packages.install,Install>> |after you confirm
+|<<packages.update,Update>> |after you confirm
+|<<packages.install_patch,Install>> |after you confirm
+|<<packages.remove,Remove>> |after you confirm (hard to undo)
+|<<packages.flatpak_search,Search Flatpak apps>> |straight away
+|<<packages.flatpak_list,Flatpak apps>> |straight away
+|<<packages.flatpak_install,Install Flatpak app>> |after you confirm
+|<<packages.flatpak_remove,Remove Flatpak app>> |after you confirm
+|<<packages.update_system,Update system>> |after you confirm (hard to undo)
+|<<packages.install_security,Install security updates>> |after you confirm (hard to undo)
+|<<packages.clean,Clean caches>> |after you confirm
+|<<packages.refresh,Refresh repositories>> |after you confirm
 |===
 // END GENERATED
