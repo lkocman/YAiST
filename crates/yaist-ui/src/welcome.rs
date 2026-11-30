@@ -192,8 +192,24 @@ pub const ROTATE_SECS: u64 = 20;
 
 /// The modules the welcome screen's greeting picks requests from, the most
 /// asked about first.
-const PICK_FROM: &[&str] =
-    &["packages", "media", "snapshots", "firewall", "upgrade", "repos", "system", "printers", "users", "selinux", "assistant", "community"];
+const PICK_FROM: &[&str] = &[
+    "packages",
+    "media",
+    "troubleshoot",
+    "snapshots",
+    "firewall",
+    "upgrade",
+    "repos",
+    "system",
+    "network",
+    "containers",
+    "printers",
+    "users",
+    "selinux",
+    "boot",
+    "assistant",
+    "community",
+];
 
 /// Requests for the conversation's greeting: the open module's own, or on
 /// the welcome screen four picked from different modules, other ones every
