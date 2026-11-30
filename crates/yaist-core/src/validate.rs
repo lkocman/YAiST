@@ -421,6 +421,121 @@ mod container_tests {
     }
 }
 
+// --- Network (NetworkManager) ---
+
+/// A NetworkManager connection: its name ("Wired connection 1") or UUID.
+/// Names may have spaces; they go to nmcli as one argument.
+pub fn connection_name(s: &str) -> R {
+    if s.is_empty() || s.len() > 255 || s.starts_with('-') || s.trim() != s || s.chars().any(char::is_control) {
+        return Err("expected a connection name such as 'Wired connection 1'".into());
+    }
+    Ok(())
+}
+
+/// A network interface name (`eth0`, `enp3s0`, `br0`): what the kernel
+/// takes, at most 15 characters, kept to letters, digits, '_', '.', '-'.
+pub fn ifname(s: &str) -> R {
+    if s.is_empty() || s.len() > 15 || s.starts_with(['-', '.']) || !chars_ok(s, "_.-") {
+        return Err("expected an interface name like eth0 or br0 (up to 15 letters, digits, '_', '.', '-')".into());
+    }
+    Ok(())
+}
+
+/// The name of a new bridge: its interface name and its connection's name.
+pub fn bridge_name(s: &str) -> R {
+    ifname(s).map_err(|_| "expected a bridge name like br0 (up to 15 letters, digits, '_', '.', '-')".into())
+}
+
+/// An IPv4 or IPv6 address, without a prefix.
+pub fn ip_address(s: &str) -> R {
+    match s.parse::<std::net::IpAddr>() {
+        Ok(ip) if !ip.is_unspecified() && !ip.is_multicast() => Ok(()),
+        _ => Err("expected an IP address such as 192.168.1.1 or fd00::1".into()),
+    }
+}
+
+/// An address with its prefix length: `192.168.1.20/24` or `fd00::20/64`.
+pub fn ip_prefix(s: &str) -> R {
+    let err = || Err("expected an address with its prefix, such as 192.168.1.20/24 or fd00::20/64".into());
+    let Some((addr, prefix)) = s.split_once('/') else { return err() };
+    let Ok(prefix) = prefix.parse::<u8>() else { return err() };
+    match addr.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) if (1..=32).contains(&prefix) && !ip.is_unspecified() && !ip.is_multicast() && !ip.is_broadcast() => Ok(()),
+        Ok(std::net::IpAddr::V6(ip)) if (1..=128).contains(&prefix) && !ip.is_unspecified() && !ip.is_multicast() => Ok(()),
+        _ => err(),
+    }
+}
+
+/// DNS servers: one to eight addresses, separated by spaces or commas.
+pub fn dns_servers(s: &str) -> R {
+    let list: Vec<&str> = s.split([' ', ',']).filter(|w| !w.is_empty()).collect();
+    if list.is_empty() || list.len() > 8 {
+        return Err("expected one to eight DNS server addresses, e.g. 9.9.9.9 1.1.1.1".into());
+    }
+    for a in list {
+        ip_address(a).map_err(|_| format!("'{a}' is not an IP address"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod network_tests {
+    use super::*;
+
+    #[test]
+    fn connection_names() {
+        assert!(connection_name("Wired connection 1").is_ok());
+        assert!(connection_name("3a6b1c3e-1f2a-4d6e-9c1b-2a3b4c5d6e7f").is_ok());
+        assert!(connection_name("--help").is_err());
+        assert!(connection_name("").is_err());
+        assert!(connection_name(" padded").is_err());
+        assert!(connection_name("two\nlines").is_err());
+    }
+
+    #[test]
+    fn interface_names() {
+        assert!(ifname("eth0").is_ok());
+        assert!(ifname("enp3s0f1").is_ok());
+        assert!(bridge_name("br0").is_ok());
+        assert!(bridge_name("br-vm.10").is_ok());
+        assert!(ifname("abcdefghijklmno").is_ok());
+        assert!(ifname("abcdefghijklmnop").is_err(), "16 characters is too long");
+        for bad in ["", ".", "..", "-x", "a/b", "a b", "a:b", "eth0;reboot", "br\u{e9}"] {
+            assert!(ifname(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn addresses() {
+        assert!(ip_address("192.168.1.1").is_ok());
+        assert!(ip_address("fd00::1").is_ok());
+        assert!(ip_address("0.0.0.0").is_err());
+        assert!(ip_address("224.0.0.1").is_err());
+        assert!(ip_address("192.168.1.1/24").is_err());
+        assert!(ip_address("-1").is_err());
+        assert!(ip_prefix("192.168.1.20/24").is_ok());
+        assert!(ip_prefix("fd00::20/64").is_ok());
+        assert!(ip_prefix("192.168.1.20").is_err());
+        assert!(ip_prefix("192.168.1.20/33").is_err());
+        assert!(ip_prefix("192.168.1.20/0").is_err());
+        assert!(ip_prefix("fd00::20/129").is_err());
+        assert!(ip_prefix("255.255.255.255/32").is_err());
+        assert!(ip_prefix("10.0.0.1/24 ipv4.method").is_err());
+    }
+
+    #[test]
+    fn dns_server_lists() {
+        assert!(dns_servers("9.9.9.9").is_ok());
+        assert!(dns_servers("9.9.9.9 1.1.1.1").is_ok());
+        assert!(dns_servers("9.9.9.9, 2620:fe::fe").is_ok());
+        assert!(dns_servers("").is_err());
+        assert!(dns_servers("dns.example.org").is_err());
+        assert!(dns_servers(&["1.1.1.1"; 9].join(" ")).is_err());
+    }
+}
+
+// --- end Network ---
+
 #[cfg(test)]
 mod tests {
     use super::*;

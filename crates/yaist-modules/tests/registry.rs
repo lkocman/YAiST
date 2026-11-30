@@ -119,6 +119,8 @@ fn every_action_teaches_its_terminal_command() {
                     "id" => "4242",
                     "path" => "/srv/www",
                     "type" => "http_port_t",
+                    "ip" => "192.168.1.20/24",
+                    "servers" => "9.9.9.9 1.1.1.1",
                     _ => "example",
                 },
             };

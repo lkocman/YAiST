@@ -10,6 +10,8 @@ mod flatpak;
 pub mod handbook;
 mod helper;
 mod media;
+// Network (NetworkManager)
+mod network;
 mod packages;
 mod printers;
 pub mod release_notes;
@@ -46,6 +48,8 @@ pub fn registry() -> Registry {
     system::register(&mut reg);
     troubleshoot::register(&mut reg);
     users::register(&mut reg);
+    // Network (NetworkManager)
+    network::register(&mut reg);
     firewall::register(&mut reg);
     selinux::register(&mut reg);
     packages::register(&mut reg);

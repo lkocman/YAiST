@@ -40,6 +40,8 @@ include::modules/upgrade.adoc[]
 
 include::modules/users.adoc[]
 
+include::modules/network.adoc[]
+
 include::modules/firewall.adoc[]
 
 include::modules/selinux.adoc[]
