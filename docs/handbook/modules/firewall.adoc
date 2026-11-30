@@ -65,7 +65,6 @@ open?"_. Reading the rules never needs your confirmation.
 ****
 List the open ports and allowed services in each active firewall zone.
 
-*Command:* `/firewall overview` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -93,7 +92,6 @@ by its everyday name.
 ****
 List the service names firewalld knows (e.g. ssh, http, https, samba). Use it to find the right name for <<firewall.allow_service,Allow service>>.
 
-*Command:* `/firewall available-services` +
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
@@ -126,7 +124,6 @@ want unless you have set up zones of your own.
 ****
 Allow a known service (e.g. ssh, http, https) through the firewall.
 
-*Command:* `/firewall allow-service SERVICE` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -159,7 +156,6 @@ server"_ or _"open 27015 UDP"_.
 ****
 Open a port (or port range) in a firewall zone. Prefer <<firewall.allow_service,Allow service>> when a known service fits.
 
-*Command:* `/firewall open-port PORT` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -197,7 +193,6 @@ rule that is not there is not an error, so it is safe to repeat.
 ****
 Close a port or stop allowing a service. rule is either port/protocol (8080/tcp) or a service name (http).
 
-*Command:* `/firewall remove RULE` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -225,13 +220,13 @@ port your SSH server really uses first.
 === Firewall at a glance
 
 .Firewall: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<firewall.overview,Rules>> |`/firewall overview` |straight away
-|<<firewall.available_services,Known services>> |`/firewall available-services` |straight away
-|<<firewall.open_port,Open port>> |`/firewall open-port PORT` |after you confirm
-|<<firewall.allow_service,Allow service>> |`/firewall allow-service SERVICE` |after you confirm
-|<<firewall.remove,Remove>> |`/firewall remove RULE` |after you confirm
+|Operation |Runs
+|<<firewall.overview,Rules>> |straight away
+|<<firewall.available_services,Known services>> |straight away
+|<<firewall.open_port,Open port>> |after you confirm
+|<<firewall.allow_service,Allow service>> |after you confirm
+|<<firewall.remove,Remove>> |after you confirm
 |===
 // END GENERATED

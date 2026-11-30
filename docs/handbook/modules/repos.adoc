@@ -13,7 +13,6 @@
 ****
 List configured repositories: RPM repositories (zypper) and Flatpak remotes, with their URL, whether they are enabled, and whether enabled RPM repositories can be reached (status broken: zypper would skip them).
 
-*Command:* `/repos list` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -34,7 +33,6 @@ zypper repos --uri
 ****
 Add a package repository by URL and trust its signing key. Only for sources the user trusts.
 
-*Command:* `/repos add URL ALIAS` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -60,7 +58,6 @@ sudo zypper --gpg-auto-import-keys refresh --repo ALIAS
 ****
 Add a community repository from the Open Build Service (e.g. home:user or devel:languages:rust), built for this distribution, and trust its signing key.
 
-*Command:* `/repos add-obs PROJECT` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -100,7 +97,6 @@ sudo zypper --gpg-auto-import-keys refresh --repo PROJECT
 ****
 Make sure openSUSE's non-oss repository is set up and enabled: freely distributable software that is not open source, such as Steam, some firmware and fonts.
 
-*Command:* `/repos enable-non-oss` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal, on Tumbleweed
@@ -129,7 +125,6 @@ sudo zypper addrepo --refresh 'http://cdn.opensuse.org/distribution/leap/${relea
 ****
 Add Flathub, the main source of Flatpak apps, for the current user (flatpak --user, no root needed).
 
-*Command:* `/repos add-flathub` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal
@@ -150,7 +145,6 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 ****
 Enable a repository (RPM or Flatpak).
 
-*Command:* `/repos enable ALIAS` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -175,7 +169,6 @@ sudo zypper modifyrepo --enable ALIAS
 ****
 Disable a repository (RPM or Flatpak) without removing it.
 
-*Command:* `/repos disable ALIAS` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -200,7 +193,6 @@ sudo zypper modifyrepo --disable ALIAS
 ****
 Remove a repository (RPM or Flatpak).
 
-*Command:* `/repos remove ALIAS` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 [horizontal]
@@ -220,16 +212,16 @@ sudo zypper removerepo ALIAS
 === Repositories at a glance
 
 .Repositories: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<repos.list,List repositories>> |`/repos list` |straight away
-|<<repos.add,Add repository>> |`/repos add URL ALIAS` |after you confirm (hard to undo)
-|<<repos.add_obs,Add OBS project>> |`/repos add-obs PROJECT` |after you confirm (hard to undo)
-|<<repos.enable_non_oss,Enable non-oss>> |`/repos enable-non-oss` |after you confirm
-|<<repos.add_flathub,Add Flathub>> |`/repos add-flathub` |after you confirm
-|<<repos.enable,Enable>> |`/repos enable ALIAS` |after you confirm
-|<<repos.disable,Disable>> |`/repos disable ALIAS` |after you confirm
-|<<repos.remove,Remove>> |`/repos remove ALIAS` |after you confirm (hard to undo)
+|Operation |Runs
+|<<repos.list,List repositories>> |straight away
+|<<repos.add,Add repository>> |after you confirm (hard to undo)
+|<<repos.add_obs,Add OBS project>> |after you confirm (hard to undo)
+|<<repos.enable_non_oss,Enable non-oss>> |after you confirm
+|<<repos.add_flathub,Add Flathub>> |after you confirm
+|<<repos.enable,Enable>> |after you confirm
+|<<repos.disable,Disable>> |after you confirm
+|<<repos.remove,Remove>> |after you confirm (hard to undo)
 |===
 // END GENERATED

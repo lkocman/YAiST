@@ -1334,7 +1334,7 @@ impl App {
                 let edit = fu.add(
                     egui::TextEdit::singleline(&mut self.input)
                         .lock_focus(completing)
-                        .hint_text(RichText::new("Ask YAiST, or type /help").color(t.faint))
+                        .hint_text(RichText::new("Ask YAiST, or type help").color(t.faint))
                         .frame(Frame::NONE)
                         .desired_width(field.width() - 24.0)
                         .font(FontId::new(14.0, egui::FontFamily::Proportional)),

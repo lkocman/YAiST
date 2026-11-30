@@ -13,7 +13,6 @@
 ****
 Show hostname, operating system, kernel, time zone, uptime, memory and security module.
 
-*Command:* `/system overview` +
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
@@ -35,7 +34,6 @@ timedatectl
 ****
 Set the machine's static hostname.
 
-*Command:* `/system set-hostname HOSTNAME` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -59,7 +57,6 @@ sudo hostnamectl set-hostname HOSTNAME
 ****
 Set the system time zone (an IANA zone such as Europe/Prague or America/New_York).
 
-*Command:* `/system set-timezone TIMEZONE` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -83,7 +80,6 @@ sudo timedatectl set-timezone TIMEZONE
 ****
 Restart the computer now, e.g. to finish updates installed into a new snapshot. Running programs are closed.
 
-*Command:* `/system reboot` +
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 .In the terminal
@@ -104,7 +100,6 @@ sudo systemctl reboot
 ****
 Turn automatic time synchronisation (NTP) on or off.
 
-*Command:* `/system set-ntp` +
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
@@ -123,13 +118,13 @@ sudo timedatectl set-ntp true
 === System at a glance
 
 .System: every operation
-[cols="3,4,2",options="header"]
+[cols="3,2",options="header"]
 |===
-|Operation |Command |Runs
-|<<system.overview,Overview>> |`/system overview` |straight away
-|<<system.set_hostname,Set hostname>> |`/system set-hostname HOSTNAME` |after you confirm
-|<<system.set_timezone,Set time zone>> |`/system set-timezone TIMEZONE` |after you confirm
-|<<system.reboot,Reboot>> |`/system reboot` |after you confirm (hard to undo)
-|<<system.set_ntp,Network time>> |`/system set-ntp` |after you confirm
+|Operation |Runs
+|<<system.overview,Overview>> |straight away
+|<<system.set_hostname,Set hostname>> |after you confirm
+|<<system.set_timezone,Set time zone>> |after you confirm
+|<<system.reboot,Reboot>> |after you confirm (hard to undo)
+|<<system.set_ntp,Network time>> |after you confirm
 |===
 // END GENERATED
