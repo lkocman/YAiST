@@ -32,7 +32,8 @@ The sidebar:: One entry, or *module*, for each part of the system. Each
 chapter of this handbook covers one module, under the same name.
 The panel:: What the selected module shows: a table of users, snapshots or
 firewall rules, with buttons for what you can do. Buttons on a row act on
-that row.
+that row. A long table, such as the list of updates, scrolls with the rest
+of the panel.
 The conversation:: Where you ask the assistant, in your own words, and
 where YAiST shows plans, progress and results. Not sure what to ask? Type
 *help* for examples.
