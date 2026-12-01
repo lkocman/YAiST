@@ -25,6 +25,11 @@ from main: [HTML](https://lkocman.github.io/YAiST/) ·
 [EPUB](https://lkocman.github.io/YAiST/opensuse-handbook.epub)
 [![Handbook build](https://github.com/lkocman/YAiST/actions/workflows/handbook.yml/badge.svg?branch=main)](https://github.com/lkocman/YAiST/actions/workflows/handbook.yml)
 
+**Packages**: built in the OBS project
+[home:lkocman:YAiST](https://build.opensuse.org/project/show/home:lkocman:YAiST)
+for Tumbleweed, Slowroll and Leap 16; see [Installing](#installing).
+[![OBS build](https://build.opensuse.org/projects/home:lkocman:YAiST/packages/YAiST/badge.svg)](https://build.opensuse.org/package/show/home:lkocman:YAiST/YAiST)
+
 ![YAiST welcome screen on openSUSE Leap 16.0: modules on the left; in the middle, a banner saying openSUSE Leap 16.1 is available with Upgrade to 16.1 and What's new, and two updates waiting below it; the AI conversation on the right](docs/screenshots/welcome.png)
 
 ## Examples
