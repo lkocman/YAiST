@@ -1303,6 +1303,16 @@ impl App {
         ui.add_space(18.0);
     }
 
+    /// The row actions of `action`'s module that a result table can run
+    /// straight from a row (every required parameter is a column).
+    fn result_row_actions(&self, action: &str, table: &Table) -> Vec<yaist_core::ActionSpec> {
+        let reg = &self.session.registry;
+        let Some(m) = reg.get(action).and_then(|s| reg.find_module(s.module())) else { return Vec::new() };
+        let all: Vec<yaist_core::ActionSpec> =
+            m.row_actions.iter().filter(|id| yaist_ui::RESULT_ROW_ACTIONS.contains(id)).filter_map(|id| reg.get(id).copied()).collect();
+        yaist_ui::row_actions_for(&all, table).into_iter().filter(|a| !a.params.is_empty() && yaist_ui::row_action_is_direct(a, table)).collect()
+    }
+
     fn row_action(&mut self, a: &yaist_core::ActionSpec, table: &Table, row: &[String]) {
         let raw = row_args(a, table, row);
         if row_action_is_direct(a, table) {
@@ -1532,11 +1542,16 @@ impl App {
             }
             Entry::Plan(p) => self.plan_card(ui, p),
             Entry::Notes(n) => self.notes_card(ui, n),
-            Entry::Result { title, shell, output } => {
+            Entry::Result { title, action, shell, output } => {
                 widgets::hud(ui, title, t.faint);
                 shell_block(ui, shell);
                 match output {
-                    Output::Table(table) => compact_table(ui, table),
+                    Output::Table(table) => {
+                        let actions = self.result_row_actions(action, table);
+                        if let Some((a, r)) = compact_table(ui, table, &actions) {
+                            self.row_action(&a, table, &table.rows[r]);
+                        }
+                    }
                     Output::Facts(f) => facts_grid(ui, f, 4.0),
                     Output::Text(s) | Output::Done(s) => {
                         let text = if s.contains('\n') { RichText::new(s).monospace().size(12.0) } else { RichText::new(s) };
@@ -2191,18 +2206,35 @@ fn status_line(ui: &mut Ui, label: &str, color: Color32, msg: &str, msg_color: C
 }
 
 /// A result table in the conversation: the first rows, in mono.
-fn compact_table(ui: &mut Ui, table: &Table) {
+/// A result table in the conversation, with a button per row for each of
+/// `actions` (first column, so a narrow conversation still shows them).
+/// Which was clicked, on which row.
+fn compact_table(ui: &mut Ui, table: &Table, actions: &[yaist_core::ActionSpec]) -> Option<(yaist_core::ActionSpec, usize)> {
     let t = Tokens::get(ui.ctx());
     const MAX: usize = 12;
+    let mut clicked = None;
     Frame::new().stroke(t.hairline()).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         egui::ScrollArea::horizontal().id_salt(ui.next_auto_id()).show(ui, |ui| {
-            egui::Grid::new(ui.next_auto_id()).num_columns(table.columns.len()).spacing(vec2(14.0, 3.0)).show(ui, |ui| {
+            let n = table.columns.len() + usize::from(!actions.is_empty());
+            egui::Grid::new(ui.next_auto_id()).num_columns(n).spacing(vec2(14.0, 3.0)).show(ui, |ui| {
+                if !actions.is_empty() {
+                    ui.label("");
+                }
                 for c in &table.columns {
                     widgets::hud(ui, c.title, t.faint);
                 }
                 ui.end_row();
-                for row in table.rows.iter().take(MAX) {
+                for (r, row) in table.rows.iter().take(MAX).enumerate() {
+                    if !actions.is_empty() {
+                        ui.horizontal(|ui| {
+                            for a in actions {
+                                if widgets::badge_button(ui, a.title, None).on_hover_text(a.description).clicked() {
+                                    clicked = Some((*a, r));
+                                }
+                            }
+                        });
+                    }
                     for (c, v) in row.iter().enumerate() {
                         let color = if yaist_ui::is_status_column(table.columns[c].key) { t.tone(tone_of(v)) } else { t.ink };
                         let short: String = if v.chars().count() > 40 { v.chars().take(39).chain(['…']).collect() } else { v.clone() };
@@ -2218,4 +2250,5 @@ fn compact_table(ui: &mut Ui, table: &Table) {
             widgets::hud(ui, "nothing", t.faint);
         }
     });
+    clicked
 }

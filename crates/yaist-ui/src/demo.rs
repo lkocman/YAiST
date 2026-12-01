@@ -188,7 +188,7 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
             let why = format!("{}{}.", why[..1].to_uppercase(), &why[1..]);
             vec![
                 Entry::Command("/snapshots list".into()),
-                Entry::Result { title: "List snapshots".into(), shell: vec!["sudo snapper list".into()], output: Output::Text(why) },
+                Entry::Result { title: "List snapshots".into(), action: "snapshots.list", shell: vec!["sudo snapper list".into()], output: Output::Text(why) },
             ]
         }
         // An upgrade asked for without snapshots: set them up first.

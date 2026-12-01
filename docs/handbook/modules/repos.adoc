@@ -23,6 +23,156 @@ zypper repos --uri
 ****
 // END GENERATED
 
+=== Use openSUSE-repos
+
+[[repos-mirrors]]
+openSUSE's own repositories (OSS, non-OSS, openh264, and NVIDIA's where
+you use it) come from one of two places, never both:
+
+openSUSE-repos (the default, recommended):: The packages
+`openSUSE-repos-*` define the repositories as zypper services
+(`openSUSE:repo-oss`, `NVIDIA:repo-non-free`). openSUSE's release
+engineering maintains them for every release, so your repositories are
+always the right ones, also after an upgrade. Packages come from
+*cdn.opensuse.org*, a worldwide content delivery network that is fast
+almost everywhere. That is also its catch: it always uses the CDN, which
+not everyone wants.
+Your own repository files:: You manage the repositories yourself, from a
+mirror of your choice. YAiST sets them up the way openSUSE-repos would,
+with the mirror's address instead of the CDN's. Keeping them current is
+then up to you.
+
+Upgrading to a newer Leap goes through openSUSE-repos either way: the
+upgrade installs the new release's openSUSE-repos, which brings you back
+to it (and to the CDN). Choose your mirror again after the upgrade.
+
+To tidy up your repositories, start here: openSUSE-repos, or a fast
+mirror with your own files. Asking the assistant to clean up your
+repositories leads to the same choice.
+
+*Use openSUSE-repos* goes back to the default from your own files: it
+installs openSUSE-repos again and removes the repository files YAiST
+wrote. What you had enabled stays enabled.
+
+// BEGIN GENERATED repos.use_opensuse_repos -- written by `yaist docs` from the module's code; edit the code, not this block
+[[repos.use_opensuse_repos]]
+[.operation]
+****
+Let openSUSE-repos manage the distribution's repositories again, from cdn.opensuse.org: install it (and its NVIDIA part where NVIDIA's repository is in use) and remove the repository files YAiST wrote instead. The recommended way: openSUSE's release engineering keeps its definitions current for every release, and upgrades between Leap releases rely on it. When the user wants to clean up or fix their repositories, offer this or a fast mirror (<<repos.mirrors,Find a fast mirror>>).
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal, on Tumbleweed
+[source,shell]
+----
+sudo zypper install openSUSE-repos-Tumbleweed
+sudo zypper removerepo repo-oss repo-non-oss repo-openh264 …   # the files YAiST wrote
+----
+
+.In the terminal, on Leap 16.0
+[source,shell]
+----
+sudo zypper install openSUSE-repos-Leap
+sudo zypper removerepo repo-oss repo-non-oss repo-openh264 …   # the files YAiST wrote
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue pkg install openSUSE-repos-Leap
+sudo reboot
+sudo zypper removerepo repo-oss repo-non-oss repo-openh264 …   # the files YAiST wrote
+----
+****
+// END GENERATED
+
+=== Find a fast mirror
+
+*Find a fast mirror* (also a card on the Welcome page on Leap) looks up
+the openSUSE mirrors in your country that carry this release and are
+current, and times each from your computer, together with
+cdn.opensuse.org. Your country is guessed from the time zone; give
+another one to look there. Where there are no mirrors in your country, as
+in India, cdn.opensuse.org is the one to use, and YAiST recommends it.
+Nothing about your computer is sent anywhere: YAiST only reads the public
+mirror list and fetches one small file from each mirror.
+
+On Tumbleweed, stay with cdn.opensuse.org: mirrors often lag behind its
+daily snapshots.
+
+// BEGIN GENERATED repos.mirrors -- written by `yaist docs` from the module's code; edit the code, not this block
+[[repos.mirrors]]
+[.operation]
+****
+List openSUSE mirrors that carry this release and are current, in the user's country (guessed from the time zone unless given), with cdn.opensuse.org (worldwide CDN), timed from this computer, fastest first. Reads only. Using one means managing the repository files yourself (<<repos.use_mirror,Use this mirror>>).
+
+*Runs:* straight away; it only reads the system.
+
+[horizontal]
+`country`:: Country, e.g. Czech Republic or cz; empty: from the time zone; the form lists the matching ones as you type (optional)
+
+.In the terminal
+[source,shell]
+----
+curl -s https://download.opensuse.org/rest/repmirror   # the mirrors and how current they are
+----
+****
+// END GENERATED
+
+=== Use this mirror
+
+Moves to your own repository files, from the mirror on that row. YAiST
+writes the same repositories openSUSE-repos defines, enabled as they are
+now, with the mirror's address; openh264 stays on codecs.opensuse.org and
+always enabled, NVIDIA's stays on NVIDIA's server. It checks that the
+mirror answers before changing anything, then removes openSUSE-repos:
+otherwise its next update would add its repositories back next to yours.
+
+Choose a mirror again at any time to move to another one. After an
+upgrade to a newer Leap, openSUSE-repos is back (see above): choose the
+mirror again.
+
+// BEGIN GENERATED repos.use_mirror -- written by `yaist docs` from the module's code; edit the code, not this block
+[[repos.use_mirror]]
+[.operation]
+****
+Manage the distribution's repositories yourself, from a mirror: write repository files like openSUSE-repos' (same repositories, enabled as now; openh264 always enabled) with the mirror's address, check that it answers, then remove openSUSE-repos (and its NVIDIA part), whose updates would bring its services back. Updates then come from that mirror; the definitions are then the user's to keep current. An upgrade to a newer Leap installs openSUSE-repos again (back to cdn.opensuse.org): choose the mirror again afterwards. Undo with <<repos.use_opensuse_repos,Use openSUSE-repos>>.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`mirror`:: The mirror's address, e.g. https://ftp.linux.cz/pub/linux/opensuse (required)
+
+.In the terminal, on Tumbleweed
+[source,shell]
+----
+# repository files like openSUSE-repos', with the mirror's address
+sudo zypper addrepo /tmp/yaist-mirror.repo
+sudo zypper refresh repo-oss
+sudo zypper remove openSUSE-repos-Tumbleweed openSUSE-repos-Tumbleweed-NVIDIA
+----
+
+.In the terminal, on Leap 16.0
+[source,shell]
+----
+# repository files like openSUSE-repos', with the mirror's address
+sudo zypper addrepo /tmp/yaist-mirror.repo
+sudo zypper refresh repo-oss
+sudo zypper remove openSUSE-repos-Leap openSUSE-repos-Leap-NVIDIA
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+# repository files like openSUSE-repos', with the mirror's address
+sudo zypper addrepo /tmp/yaist-mirror.repo
+sudo zypper refresh repo-oss
+sudo transactional-update --continue pkg remove openSUSE-repos-Leap openSUSE-repos-Leap-NVIDIA
+sudo reboot
+----
+****
+// END GENERATED
+
 === Add repository
 
 // TODO(handbook): when and why to use this, then how it looks in YAiST.
@@ -215,6 +365,9 @@ sudo zypper removerepo ALIAS
 [cols="3,2",options="header"]
 |===
 |Operation |Runs
+|<<repos.use_opensuse_repos,Use openSUSE-repos>> |after you confirm
+|<<repos.mirrors,Find a fast mirror>> |straight away
+|<<repos.use_mirror,Use this mirror>> |after you confirm (hard to undo)
 |<<repos.list,List repositories>> |straight away
 |<<repos.add,Add repository>> |after you confirm (hard to undo)
 |<<repos.add_obs,Add OBS project>> |after you confirm (hard to undo)

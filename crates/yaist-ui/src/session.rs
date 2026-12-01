@@ -735,7 +735,7 @@ impl Jobs {
                     Some(format!("Error: {e:#}"))
                 }
                 (Ok(out), false) => {
-                    self.sh.push(Entry::Result { title: spec.title.to_owned(), shell, output: out });
+                    self.sh.push(Entry::Result { title: spec.title.to_owned(), action: spec.id, shell, output: out });
                     None
                 }
                 (Err(e), false) => {

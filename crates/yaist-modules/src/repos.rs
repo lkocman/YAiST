@@ -88,9 +88,15 @@ pub fn register(reg: &mut Registry) {
         title: "Repositories",
         tagline: "RPM and Flatpak repositories",
         overview: LIST.id,
-        row_actions: &[ENABLE.id, DISABLE.id, REMOVE.id],
+        // Each table offers the ones it has the columns for: the mirror
+        // list (column "mirror") Use this mirror, the repositories the rest.
+        row_actions: &[ENABLE.id, DISABLE.id, REMOVE.id, crate::mirrors::USE_MIRROR.id],
         overview_needs_admin: false,
     });
+
+    // Where the distribution's packages come from leads the page:
+    // openSUSE-repos first, then finding a mirror.
+    crate::mirrors::register(reg);
 
     reg.action(LIST, |ctx, _| async move { list(&ctx).await });
 
@@ -244,17 +250,17 @@ async fn list(ctx: &Context) -> Result<Output> {
 }
 
 /// An RPM repository as zypper lists it (URLs with variables expanded).
-struct RpmRepo {
-    alias: String,
-    name: String,
-    url: String,
+pub(crate) struct RpmRepo {
+    pub(crate) alias: String,
+    pub(crate) name: String,
+    pub(crate) url: String,
     priority: String,
-    enabled: bool,
+    pub(crate) enabled: bool,
     /// `rpm-md`, `yast2`, `plaindir`…; empty until zypper could fetch it.
     kind: String,
 }
 
-async fn rpm_repos(ctx: &Context) -> Result<Vec<RpmRepo>> {
+pub(crate) async fn rpm_repos(ctx: &Context) -> Result<Vec<RpmRepo>> {
     let xml = zypper::query(ctx, &["repos"]).await?;
     let doc = zypper::parse(&xml)?;
     Ok(doc

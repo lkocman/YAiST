@@ -53,7 +53,8 @@ you to reboot.
 Below the banners, *Get started* has the jobs people usually want first:
 *Play all videos* (the full multimedia codecs, see
 <<media.packman_codecs>>), finding software, gaming and the graphics
-driver, setting up a printer, taking a snapshot, and a newer Leap or
+driver, setting up a printer, a fast mirror (Leap; taking a snapshot on
+Tumbleweed), and a newer Leap or
 community software. Updates aren't among them: the updates banner offers
 them as soon as there are any. Each card takes you to its
 module and starts there: *Find software* opens Packages and asks for the

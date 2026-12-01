@@ -1112,7 +1112,7 @@ impl App {
                     }
                 }
             }
-            Entry::Result { title, shell, output } => {
+            Entry::Result { title, shell, output, .. } => {
                 out.push(Line::from(vec![Span::raw(" "), self.hud(title, t.faint)]));
                 for c in shell {
                     out.push(Line::from(vec![
