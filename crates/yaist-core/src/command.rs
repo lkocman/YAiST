@@ -327,12 +327,13 @@ pub fn complete(registry: &Registry, line: &str, client: &[ClientCommand]) -> Co
     Completion { start, candidates }
 }
 
-/// The values a parameter can take, when there is a fixed set.
-fn values(p: &Param) -> &'static [&'static str] {
+/// The values a parameter can take, when there is a fixed set, or the
+/// usual ones the system knows ([`Param::suggest`]).
+fn values(p: &Param) -> Vec<String> {
     match p.kind {
-        ParamKind::Choice(options) => options,
-        ParamKind::Bool => &["yes", "no"],
-        ParamKind::Text | ParamKind::Integer => &[],
+        ParamKind::Choice(options) => options.iter().map(|o| (*o).to_owned()).collect(),
+        ParamKind::Bool => vec!["yes".into(), "no".into()],
+        ParamKind::Text | ParamKind::Integer => p.suggest.map(|f| f()).unwrap_or_default(),
     }
 }
 
@@ -340,12 +341,12 @@ fn values(p: &Param) -> &'static [&'static str] {
 /// [`parse`] reads them: `name=value`, or the next free parameter in order.
 fn param_words(spec: &ActionSpec, typed: &[&str], word: &str) -> Vec<String> {
     if let Some((name, _)) = word.split_once('=') {
-        return spec.param(name).map(|p| values(p).iter().map(|v| format!("{name}={v}")).collect()).unwrap_or_default();
+        return spec.param(name).map(|p| values(p).into_iter().map(|v| format!("{name}={v}")).collect()).unwrap_or_default();
     }
     let named: Vec<&str> = typed.iter().filter_map(|w| w.split_once('=').map(|(k, _)| k)).filter(|k| spec.param(k).is_some()).collect();
     let positional = typed.len() - named.len();
     let free: Vec<&Param> = spec.params.iter().filter(|p| !named.contains(&p.name)).skip(positional).collect();
-    let mut out: Vec<String> = free.first().map(|p| values(p).iter().map(|v| (*v).to_owned()).collect()).unwrap_or_default();
+    let mut out: Vec<String> = free.first().map(|p| values(p)).unwrap_or_default();
     out.extend(free.iter().map(|p| format!("{}=", p.name)));
     out
 }
@@ -551,5 +552,37 @@ mod tests {
     #[test]
     fn help_lists_modules() {
         assert!(matches!(parse(&registry(), "/help").unwrap(), Parsed::Help(None)));
+    }
+
+    fn zones() -> Vec<String> {
+        ["Europe/Paris", "Europe/Prague", "America/New_York", "UTC"].iter().map(|z| (*z).to_owned()).collect()
+    }
+
+    const SET_TZ: ActionSpec = ActionSpec {
+        id: "system.set_timezone",
+        title: "Set time zone",
+        description: "test",
+        risk: Risk::Change,
+        params: &[Param::text("timezone", "zone").suggest(zones)],
+    };
+
+    #[test]
+    fn tab_offers_the_suggested_values() {
+        let mut reg = Registry::default();
+        reg.action(SET_TZ, |_, _| async { Ok(Output::Done(String::new())) });
+        let c = complete(&reg, "/system set-timezone Europe/P", &[]);
+        assert_eq!(c.candidates, ["Europe/Paris", "Europe/Prague"]);
+        let c = complete(&reg, "/system set-timezone timezone=Am", &[]);
+        assert_eq!(c.candidates, ["timezone=America/New_York"]);
+    }
+
+    #[test]
+    fn suggestions_match_anywhere_prefix_first() {
+        let z = zones();
+        assert_eq!(Param::matching(&z, "prague", 8), ["Europe/Prague"]);
+        assert_eq!(Param::matching(&z, "eu", 8), ["Europe/Paris", "Europe/Prague"]);
+        // "or" starts no part but is inside New_York.
+        assert_eq!(Param::matching(&z, "york", 8), ["America/New_York"]);
+        assert_eq!(Param::matching(&z, "", 2).len(), 2);
     }
 }

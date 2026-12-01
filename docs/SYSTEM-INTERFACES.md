@@ -76,6 +76,14 @@ argument that reaches a command or D-Bus is validated there**, whoever sent
 it. `ActionSpec::validate` turns raw strings into typed `Args`, and it
 rejects unknown parameter names, so a confused model can't add any.
 
+A `text` parameter can `suggest(f)` the values it usually takes, read
+from the system when asked (the time zones, from tzdata). Tab completes
+from them, and forms list the ones matching what is typed
+(`Param::matching`: those starting with it or with a part after `/`
+first, then those containing it, case-insensitive). They are only
+suggestions: any value the validator accepts is fine, and the model gets
+no `enum` for them.
+
 **Results** (`Output`) are one of:
 
 - `Done(line)`: a finished change, in one line.
@@ -184,8 +192,8 @@ starts and the whole words that can stand there:
 | `/help ` | module ids |
 | `/<session-command> ` | its argument words |
 | `/<module> ` | the module's verbs (sorted) |
-| `/<module> <verb> …` | values of the next free parameter when it is a `choice` or `boolean` (`yes`, `no`), then `name=` for each free parameter, in declared order |
-| `… name=` | `name=<value>` for a `choice` or `boolean` parameter |
+| `/<module> <verb> …` | values of the next free parameter when it is a `choice`, a `boolean` (`yes`, `no`) or a `text` with suggestions, then `name=` for each free parameter, in declared order |
+| `… name=` | `name=<value>` for a `choice`, `boolean` or suggested `text` parameter |
 
 Free text (`text`, `integer`) and plain-language requests complete to
 nothing.

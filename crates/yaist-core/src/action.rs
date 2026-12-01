@@ -37,6 +37,11 @@ pub enum ParamKind {
 /// Checks a text value beyond its type: user names, unit names, URLs.
 pub type Validator = fn(&str) -> std::result::Result<(), String>;
 
+/// The values a text parameter usually takes, read from the system (the
+/// time zones): offered by Tab and as a list in forms. Any other value
+/// that passes the validator is still fine.
+pub type Suggest = fn() -> Vec<String>;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Param {
     pub name: &'static str,
@@ -50,20 +55,41 @@ pub struct Param {
     pub secret: bool,
     /// Long text (error output, steps): a multi-line field in forms.
     pub multiline: bool,
+    pub suggest: Option<Suggest>,
 }
 
 impl Param {
     pub const fn text(name: &'static str, help: &'static str) -> Self {
-        Self { name, kind: ParamKind::Text, required: true, help, default: None, validate: None, secret: false, multiline: false }
+        Self { name, kind: ParamKind::Text, required: true, help, default: None, validate: None, secret: false, multiline: false, suggest: None }
     }
     pub const fn integer(name: &'static str, help: &'static str) -> Self {
-        Self { name, kind: ParamKind::Integer, required: true, help, default: None, validate: None, secret: false, multiline: false }
+        Self { name, kind: ParamKind::Integer, required: true, help, default: None, validate: None, secret: false, multiline: false, suggest: None }
     }
     pub const fn boolean(name: &'static str, help: &'static str) -> Self {
-        Self { name, kind: ParamKind::Bool, required: false, help, default: Some("false"), validate: None, secret: false, multiline: false }
+        Self {
+            name,
+            kind: ParamKind::Bool,
+            required: false,
+            help,
+            default: Some("false"),
+            validate: None,
+            secret: false,
+            multiline: false,
+            suggest: None,
+        }
     }
     pub const fn choice(name: &'static str, options: &'static [&'static str], help: &'static str) -> Self {
-        Self { name, kind: ParamKind::Choice(options), required: true, help, default: None, validate: None, secret: false, multiline: false }
+        Self {
+            name,
+            kind: ParamKind::Choice(options),
+            required: true,
+            help,
+            default: None,
+            validate: None,
+            secret: false,
+            multiline: false,
+            suggest: None,
+        }
     }
     pub const fn required(mut self) -> Self {
         self.required = true;
@@ -90,6 +116,28 @@ impl Param {
     pub const fn check(mut self, validate: Validator) -> Self {
         self.validate = Some(validate);
         self
+    }
+    pub const fn suggest(mut self, values: Suggest) -> Self {
+        self.suggest = Some(values);
+        self
+    }
+    /// The suggested values matching `typed`, best first: those starting
+    /// with it, then those containing it (case-insensitive, so "prague"
+    /// finds Europe/Prague); at most `max`.
+    pub fn matching(values: &[String], typed: &str, max: usize) -> Vec<String> {
+        let t = typed.trim().to_lowercase();
+        let (mut first, mut then) = (Vec::new(), Vec::new());
+        for v in values {
+            let l = v.to_lowercase();
+            if l.starts_with(&t) || l.split('/').any(|part| part.starts_with(&t)) {
+                first.push(v.clone());
+            } else if l.contains(&t) {
+                then.push(v.clone());
+            }
+        }
+        first.extend(then);
+        first.truncate(max);
+        first
     }
 }
 

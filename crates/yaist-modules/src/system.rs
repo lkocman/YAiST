@@ -30,7 +30,7 @@ const SET_TIMEZONE: ActionSpec = ActionSpec {
     title: "Set time zone",
     description: "Set the system time zone (an IANA zone such as Europe/Prague or America/New_York).",
     risk: Risk::Change,
-    params: &[Param::text("timezone", "IANA time zone, e.g. Europe/Prague").check(validate::timezone)],
+    params: &[Param::text("timezone", "Type a city or region to find it, e.g. Prague").check(validate::timezone).suggest(timezones)],
 };
 
 const SET_NTP: ActionSpec = ActionSpec {
@@ -48,6 +48,35 @@ const REBOOT: ActionSpec = ActionSpec {
     risk: Risk::Dangerous,
     params: &[],
 };
+
+/// The system's time zones, as `timedatectl list-timezones` has them: the
+/// zones and links in tzdata.zi, or zone1970.tab where that is missing.
+fn timezones() -> Vec<String> {
+    let dir = std::path::Path::new("/usr/share/zoneinfo");
+    let mut zones: Vec<String> = match std::fs::read_to_string(dir.join("tzdata.zi")) {
+        Ok(zi) => zi
+            .lines()
+            .filter_map(|l| {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                match f.as_slice() {
+                    ["Z", name, ..] => Some((*name).to_owned()),
+                    ["L", _, name] => Some((*name).to_owned()),
+                    _ => None,
+                }
+            })
+            .collect(),
+        Err(_) => std::fs::read_to_string(dir.join("zone1970.tab"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split('\t').nth(2).map(str::to_owned))
+            .collect(),
+    };
+    zones.retain(|z| z.contains('/') || z == "UTC");
+    zones.sort();
+    zones.dedup();
+    zones
+}
 
 pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
@@ -172,4 +201,18 @@ fn memory() -> String {
     let total = kb("MemTotal:");
     let avail = kb("MemAvailable:");
     format!("{:.1} GiB used of {:.1} GiB", gib(total - avail), gib(total))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn time_zones_from_the_system() {
+        let zones = super::timezones();
+        // Only where tzdata is installed (the build container may lack it).
+        if std::path::Path::new("/usr/share/zoneinfo/Europe/Prague").exists() {
+            assert!(zones.iter().any(|z| z == "Europe/Prague"), "{} zones", zones.len());
+            let bad: Vec<_> = zones.iter().filter(|z| yaist_core::validate::timezone(z).is_err()).collect();
+            assert!(bad.is_empty(), "suggestions the validator rejects: {bad:?}");
+        }
+    }
 }

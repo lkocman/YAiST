@@ -506,6 +506,12 @@ impl App {
             KeyCode::Backspace if matches!(kind, Some(ParamKind::Text | ParamKind::Integer)) => {
                 form.values[i].pop();
             }
+            // Right takes the best of the suggested values (time zones).
+            KeyCode::Right if matches!(kind, Some(ParamKind::Text)) => {
+                if let Some(best) = form.matches(i, 1).into_iter().next() {
+                    form.values[i] = best;
+                }
+            }
             _ => {}
         }
     }
@@ -1282,7 +1288,12 @@ impl App {
             };
             let st = if sel { Style::new().fg(c(t.ink_strong)).bg(c(t.sunken)) } else { self.style(t.ink) };
             lines.push(Line::from(vec![Span::styled(format!(" {:<w$}", value, w = inner.width.saturating_sub(2) as usize), st)]));
-            lines.push(Line::from(Span::styled(if sel { format!(" {}", p.help) } else { String::new() }, self.style(t.faint))));
+            let hint = match form.matches(i, 4) {
+                m if sel && !m.is_empty() => format!(" {}   → {}", m.join("  "), "takes the first"),
+                _ if sel => format!(" {}", p.help),
+                _ => String::new(),
+            };
+            lines.push(Line::from(Span::styled(clip(&hint, inner.width as usize), self.style(t.faint))));
         }
         f.render_widget(Paragraph::new(lines), inner);
     }

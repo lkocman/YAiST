@@ -221,6 +221,7 @@ fn unplaceholder(s: &str, ints: &[(String, String)]) -> String {
 fn param_note(p: &yaist_core::Param) -> String {
     let choices = match p.kind {
         ParamKind::Choice(opts) => format!(": {}", opts.iter().map(|o| format!("`{o}`")).collect::<Vec<_>>().join(", ")),
+        _ if p.suggest.is_some() => "; the form lists the matching ones as you type".to_owned(),
         _ => String::new(),
     };
     let when = match (p.required, p.default) {

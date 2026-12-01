@@ -1986,6 +1986,26 @@ impl App {
                         if !p.multiline && edit.lost_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Enter)) {
                             submit = true;
                         }
+                        // The values the system knows (time zones): typing
+                        // filters them, a click fills the field.
+                        let matches = form.matches(i, 8);
+                        if !matches.is_empty() {
+                            Frame::new().fill(t.sunken).stroke(t.hairline()).inner_margin(Margin::symmetric(4, 4)).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                for m in matches {
+                                    let row = ui.add(
+                                        egui::Button::new(RichText::new(&m).size(13.0).color(t.ink))
+                                            .frame(false)
+                                            .min_size(vec2(ui.available_width(), 24.0)),
+                                    );
+                                    if row.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                        form.values[i] = m;
+                                    }
+                                }
+                            });
+                            ui.add_space(4.0);
+                        }
                         ui.label(RichText::new(p.help).size(12.0).color(t.faint));
                     }
                 }
