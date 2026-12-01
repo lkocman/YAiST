@@ -171,14 +171,21 @@ pub fn switch(ui: &mut Ui, on: bool, on_colour: Color32, height: f32) -> Respons
 }
 
 /// A suggestion chip: natural-case text on a sunken fill; inverts on hover.
-pub fn chip(ui: &mut Ui, text: &str) -> Response {
+/// On its way in it is drawn `rise` points below its place and `opacity`
+/// visible. Its place in the row (and where it takes clicks) is
+/// the final one. A long text wraps, so a chip is never wider than the row:
+/// in a resizable panel a wider one would push the panel wider.
+pub fn chip_entering(ui: &mut Ui, text: &str, rise: f32, opacity: f32) -> Response {
     let t = Tokens::get(ui.ctx());
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::new(13.0, egui::FontFamily::Proportional), t.ink);
+    let wrap = (ui.max_rect().width() - 24.0).max(60.0);
+    let galley = ui.painter().layout(text.to_owned(), egui::FontId::new(13.0, egui::FontFamily::Proportional), t.ink, wrap);
     let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(24.0, 14.0), Sense::click());
-    let hovered = resp.hovered();
+    let hovered = resp.hovered() && opacity >= 1.0;
     let (fill, ink) = if hovered { (t.invert_bg, t.invert_fg) } else { (t.sunken, t.ink) };
-    ui.painter().rect(rect, CornerRadius::ZERO, fill, t.hairline(), egui::StrokeKind::Inside);
-    paint_centred(ui, rect, galley, ink);
+    let (fill, ink, line) = (fill.gamma_multiply(opacity), ink.gamma_multiply(opacity), t.line.gamma_multiply(opacity));
+    let drawn = rect.translate(vec2(0.0, rise));
+    ui.painter().rect(drawn, CornerRadius::ZERO, fill, egui::Stroke::new(1.0, line), egui::StrokeKind::Inside);
+    paint_centred(ui, drawn, galley, ink);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

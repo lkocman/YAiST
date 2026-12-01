@@ -62,14 +62,16 @@ immutable systems *Play all videos* opens Gaming & media instead: there
 Flatpak apps bring their own codecs.
 
 While the conversation is empty, it suggests requests to try. On the
-Welcome page they come from different modules and change every 20
-seconds; on a module's page they are about that module. Click one to send
-it.
+Welcome page they come from different modules, and every 20 seconds new
+ones slide into place; on a module's page they are about that module.
+Click one to send it. The Welcome page itself keeps to the banners and the
+starting points: the conversation is where to ask.
 
 When you are stuck, *Need help? Ask on the forums* opens
 https://forums.opensuse.org/, where other openSUSE users answer questions.
-The button is on the Welcome page and under the suggested requests in the
-conversation.
+The button is under the suggested requests in the conversation; typing
+*help* shows the link too. More places to meet other users, such as the
+chat and the events calendar, are in the Community module.
 
 To make the text bigger, for screen sharing or reading comfort, use the
 *A-* and *A+* buttons in the header, kbd:[Ctrl+Plus] and kbd:[Ctrl+Minus],

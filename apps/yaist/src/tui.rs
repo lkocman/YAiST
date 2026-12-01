@@ -891,44 +891,6 @@ impl App {
             ]));
         }
         lines.push(Line::from(""));
-        lines.push(Line::from(vec![Span::raw(" "), self.hud("02 / try asking", t.faint)]));
-        let mut chips = vec![Span::raw(" ")];
-        for q in welcome::suggestions(d) {
-            chips.push(Span::styled(format!(" {q} "), Style::new().fg(c(t.ink)).bg(c(t.sunken))));
-            chips.push(Span::raw("  "));
-        }
-        lines.push(Line::from(chips));
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![Span::raw(" "), self.hud("03 / your system", t.faint)]));
-        if let Panel::Ready(Output::Facts(facts)) = &s.modules[s.selected].panel {
-            for (k, v) in facts.iter().filter(|(_, v)| !v.contains('\n')) {
-                lines.push(Line::from(vec![
-                    Span::styled(format!(" {:<18}", k.to_uppercase()), self.style(t.faint)),
-                    Span::styled(v.clone(), self.style(t.ink)),
-                ]));
-            }
-        }
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![
-            Span::raw(" "),
-            self.hud("04 / get help, join the community", t.faint),
-            self.hud("   more in the community module", t.faint),
-        ]));
-        let help = welcome::help();
-        lines.push(Line::from(vec![
-            Span::styled(" Need help?    ", self.style(t.ink_strong).add_modifier(Modifier::BOLD)),
-            Span::styled(help.url.to_owned(), self.style(t.accent)),
-            Span::styled("  Ask on the forums", self.style(t.muted)),
-        ]));
-        for title in welcome::FEATURED {
-            if let Some(l) = welcome::link(title) {
-                lines.push(Line::from(vec![
-                    Span::styled(format!(" {:<14}", l.title), self.style(t.ink_strong)),
-                    Span::styled(l.url.to_owned(), self.style(t.accent)),
-                    Span::styled(format!("  {}", l.text), self.style(t.muted)),
-                ]));
-            }
-        }
         f.render_widget(Paragraph::new(lines), area);
     }
 
