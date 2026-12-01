@@ -139,10 +139,20 @@ pub fn start_items(d: &Distro) -> Vec<StartItem> {
             text: "Find printers on the network and on USB, and add them.",
             start: Start::Action("printers.find"),
         },
-        StartItem {
-            title: "Take a snapshot",
-            text: "Save the system state with snapper, so you can roll back.",
-            start: Start::Action("snapshots.create"),
+        // Leap: packages from the fastest mirror. Rolling releases stay on
+        // cdn.opensuse.org (mirrors often lag behind), so a snapshot there.
+        if d.rolling {
+            StartItem {
+                title: "Take a snapshot",
+                text: "Save the system state with snapper, so you can roll back.",
+                start: Start::Action("snapshots.create"),
+            }
+        } else {
+            StartItem {
+                title: "Find a fast mirror",
+                text: "Updates from the quickest server near you, or the worldwide CDN.",
+                start: Start::Action("repos.mirrors"),
+            }
         },
     ];
     items.push(if d.id == "opensuse-leap" {
@@ -373,6 +383,8 @@ mod tests {
             }
         }
         assert_eq!(Start::Action("packages.search").module(), "packages");
+        assert!(start_items(&leap).iter().any(|i| matches!(i.start, Start::Action("repos.mirrors"))));
+        assert!(start_items(&tw).iter().all(|i| !matches!(i.start, Start::Action("repos.mirrors"))));
         // The updates banner offers updates; no card repeats it.
         assert!(start_items(&leap).iter().all(|i| !matches!(i.start, Start::Action("packages.update_system"))));
         assert_eq!(start_items(&leap).len(), 6);

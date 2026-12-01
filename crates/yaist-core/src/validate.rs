@@ -91,6 +91,27 @@ pub fn repo_url(s: &str) -> R {
     Ok(())
 }
 
+/// The base URL of an openSUSE mirror, the directory that has
+/// `distribution/`, `tumbleweed/`…, e.g. `https://ftp.linux.cz/pub/linux/opensuse`.
+/// It ends up in repository files, so nothing a .repo line or a shell
+/// could misread.
+pub fn mirror_url(s: &str) -> R {
+    let ok_scheme = ["https://", "http://"].iter().any(|p| s.starts_with(p));
+    let host = s.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
+    if !ok_scheme || host.is_empty() || s.contains("..") || s.chars().any(|c| c.is_whitespace() || c.is_control() || "'\"`$;\\<>|".contains(c)) {
+        return Err("expected the mirror's https:// address, e.g. https://ftp.linux.cz/pub/linux/opensuse".into());
+    }
+    Ok(())
+}
+
+/// A country, as a two-letter code (`cz`) or its name (`Czech Republic`).
+pub fn country(s: &str) -> R {
+    if s.is_empty() || s.chars().count() > 60 || !s.chars().all(|c| c.is_alphabetic() || " '-.,&()".contains(c)) {
+        return Err("expected a country name or its two-letter code, e.g. cz".into());
+    }
+    Ok(())
+}
+
 /// OBS project, e.g. `home:alice` or `devel:languages:rust`.
 pub fn obs_project(s: &str) -> R {
     if s.is_empty() || s.starts_with(':') || s.contains("::") || !chars_ok(s, ":_.+-") {
@@ -632,6 +653,33 @@ mod boot_tests {
         assert!(kernel_version("6.17.7-1-default").is_ok());
         for bad in ["", "-1", "default", "6.12/../x", "6.12 x", "6..12", "6.12;rm"] {
             assert!(kernel_version(bad).is_err(), "{bad}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::*;
+
+    #[test]
+    fn mirror_urls() {
+        for ok in ["https://ftp.linux.cz/pub/linux/opensuse", "https://cdn.opensuse.org", "http://mirror.example.org/opensuse/"] {
+            assert!(mirror_url(ok).is_ok(), "{ok}");
+        }
+        for bad in
+            ["ftp://ftp.linux.cz/pub", "https://", "https://x/a b", "https://x/$(id)", "https://x/../etc", "https://x/a\"b", "cdn.opensuse.org"]
+        {
+            assert!(mirror_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn countries() {
+        for ok in ["cz", "Czech Republic", "Côte d'Ivoire", "Bosnia & Herzegovina"] {
+            assert!(country(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "cz;rm", "a/b", "1"] {
+            assert!(country(bad).is_err(), "{bad}");
         }
     }
 }

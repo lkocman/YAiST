@@ -198,6 +198,11 @@ pub fn held_by_packagekit(plan: &Plan) -> bool {
     yaist_modules::packagekit::holds_the_lock(error, &tail.join("\n"))
 }
 
+/// Row actions a result table in the conversation offers on its rows (the
+/// mirror list: Use this mirror). Chosen one by one: a package search has
+/// the columns for Update too, which makes no sense for what isn't installed.
+pub const RESULT_ROW_ACTIONS: &[&str] = &[yaist_modules::mirrors::USE_MIRROR.id];
+
 /// The ways out when PackageKit holds the zypper lock, as action ids:
 /// stop and mask it (it stays installed), or remove it.
 pub const PACKAGEKIT_WAYS_OUT: [&str; 2] = [yaist_modules::packagekit::STOP.id, yaist_modules::packagekit::REMOVE.id];

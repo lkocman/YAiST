@@ -10,6 +10,7 @@ mod flatpak;
 pub mod handbook;
 mod helper;
 mod media;
+pub mod mirrors;
 // Network (NetworkManager)
 mod network;
 pub mod packagekit;

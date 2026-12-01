@@ -89,6 +89,9 @@ pub enum Entry {
     Plan(Plan),
     Result {
         title: String,
+        /// The action that produced this: a table offers that module's row
+        /// actions on its rows (Use this mirror on the mirror list).
+        action: &'static str,
         /// The terminal equivalent of what produced this.
         shell: Vec<String>,
         output: Output,
