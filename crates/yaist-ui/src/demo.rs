@@ -15,6 +15,7 @@ use yaist_modules::release_notes::{NoteEntry, Notes};
 
 /// The scenes, for `/demo` without one and the error message on a typo.
 pub const SCENES: &[&str] = &[
+    "packagekit-lock",
     "report-disk-full",
     "report-distro",
     "report-yaist",
@@ -67,6 +68,23 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
     let zypper =
         |args: &str| format!("/usr/bin/pkexec /usr/bin/setsid --ctty --wait /usr/bin/env ZYPP_LOCK_TIMEOUT=60 /usr/bin/zypper --xmlout {args}");
     Some(match name {
+        // PackageKit kept the zypper lock past the minute YAiST waits, and
+        // didn't stop when asked: stop or remove it, or Retry.
+        "packagekit-lock" => vec![
+            Entry::User("install vlc".into()),
+            plan(
+                0,
+                "packages.install",
+                &[("packages", "vlc")],
+                &[&zypper("install -- vlc")],
+                &[
+                    "PackageKit is blocking zypper. This happens if you have an updater applet or other software",
+                    "management application using PackageKit running.",
+                    "PackageKit is using the package manager: Ask PackageKit to stop",
+                ],
+                "System management is locked by the application with pid 1874 (/usr/libexec/packagekitd).\nClose this application before trying again.",
+            ),
+        ],
         // A package's own script failed: the distribution's bug.
         "report-distro" => vec![
             Entry::User("install hplip so I can scan".into()),

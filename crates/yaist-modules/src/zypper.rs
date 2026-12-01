@@ -132,6 +132,7 @@ pub fn info_messages(doc: &roxmltree::Document<'_>) -> Vec<String> {
 /// zypper's prompt ids (`src/output/prompt.h`).
 const PROMPT_CONTINUE: u32 = 0;
 const PROMPT_DEP_RESOLVE: u32 = 1;
+const PROMPT_PACKAGEKIT_QUIT: u32 = 23;
 
 /// Exit codes for a finished package change: done, done with a reboot or
 /// zypper restart needed, some repositories skipped, an RPM scriptlet failed.
@@ -394,10 +395,12 @@ fn items(chunk: &str) -> Result<Vec<Item>> {
                 options: n
                     .children()
                     .filter(|c| c.has_tag_name("option"))
-                    .map(|o| Choice {
-                        value: o.attribute("value").unwrap_or("").to_owned(),
-                        label: o.attribute("desc").unwrap_or("").to_owned(),
-                        default: o.attribute("default") == Some("1"),
+                    .map(|o| {
+                        let value = o.attribute("value").unwrap_or("").to_owned();
+                        // Some prompts (yes/no) describe their options with
+                        // nothing: show the value rather than a blank choice.
+                        let label = o.attribute("desc").filter(|d| !d.is_empty()).map_or_else(|| value.clone(), str::to_owned);
+                        Choice { value, label, default: o.attribute("default") == Some("1") }
                     })
                     .collect(),
             })),
@@ -617,6 +620,19 @@ impl Session {
                     .collect();
                 Some(Question { title, text: problem.text, choices })
             }
+            // PackageKit holds the lock: asking it to stop is what the user
+            // wants, they asked for this change. It stops when it safely can.
+            PROMPT_PACKAGEKIT_QUIT => Some(Question {
+                title: "PackageKit is using the package manager".into(),
+                text: "PackageKit, behind the software centre and update notifications, is busy with the package manager. \
+                       YAiST can ask it to stop what it is doing; it stops as soon as it safely can. \
+                       Or wait for it to finish (up to a minute)."
+                    .into(),
+                choices: vec![
+                    Choice { value: "yes".into(), label: "Ask PackageKit to stop".into(), default: true },
+                    Choice { value: "no".into(), label: "Wait for it".into(), default: false },
+                ],
+            }),
             id => {
                 let choices: Vec<Choice> = offered().cloned().collect();
                 if choices.is_empty() {
@@ -984,5 +1000,20 @@ calls sendmail...</description></solvable>
         })
         .await;
         assert!(s.finish(0).unwrap_err().to_string().contains("no packages were changed"));
+    }
+
+    const PACKAGEKIT_QUIT: &str = "<prompt id=\"23\">
+<text>Ask PackageKit to quit?</text>
+<option value=\"yes\" desc=\"\"/>
+<option default=\"1\" value=\"no\" desc=\"\"/>
+</prompt>";
+
+    #[test]
+    fn packagekit_in_the_way_is_a_real_question() {
+        let p = prompt(PACKAGEKIT_QUIT);
+        assert!(p.options.iter().all(|o| !o.label.is_empty()), "no blank choices: {:?}", p.options);
+        let q = Session::default().question(&p).expect("asked");
+        assert_eq!(q.default_choice().map(|c| c.value.as_str()), Some("yes"));
+        assert!(q.choices.iter().all(|c| c.value == "yes" || c.value == "no"));
     }
 }

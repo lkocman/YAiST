@@ -1693,6 +1693,30 @@ impl App {
                 }
                 PlanStatus::Failed(m) => {
                     status_line(ui, "failed", t.bad, m, t.bad);
+                    // PackageKit held the zypper lock: not a bug. Two ways out,
+                    // either fine (it stays installed, or it goes); Retry below.
+                    if yaist_ui::held_by_packagekit(p) {
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(
+                                "PackageKit, behind the software centre and update notifications, was using the package manager. \
+                                 It often finishes in a minute: Retry. To keep it from getting in the way, stop it or remove it; \
+                                 either way, updates are then up to you.",
+                            )
+                            .size(13.0)
+                            .color(t.ink),
+                        );
+                        ui.add_space(6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            for id in yaist_ui::PACKAGEKIT_WAYS_OUT {
+                                let Some(spec) = self.session.registry.get(id).copied() else { continue };
+                                if widgets::badge_button(ui, spec.title, None).on_hover_text(spec.description).clicked() {
+                                    self.acts.push(Act::Propose(spec.id, Map::new()));
+                                }
+                            }
+                        });
+                    }
                     // Only when the user wants to: quiet links, not a prompt. The
                     // likelier place comes first, with the reason.
                     if yaist_ui::reportable(p) {

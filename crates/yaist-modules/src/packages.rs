@@ -304,7 +304,7 @@ pub fn register(reg: &mut Registry) {
 }
 
 /// `zypper <op> <packages>`, or its transactional-update form.
-fn pkg_cmd(op: &str, packages: &str, d: &yaist_core::Distro) -> Vec<String> {
+pub(crate) fn pkg_cmd(op: &str, packages: &str, d: &yaist_core::Distro) -> Vec<String> {
     let pkgs: Vec<String> = packages.split_whitespace().map(sq).collect();
     if d.transactional {
         vec![format!("sudo transactional-update --continue pkg {op} {}", pkgs.join(" ")), "sudo reboot".into()]
@@ -343,7 +343,7 @@ pub(crate) async fn install_rpms(ctx: &Context, pkgs: &[&str]) -> Result<String>
     pkg_op(ctx, "install", pkgs).await
 }
 
-async fn pkg_op(ctx: &Context, op: &str, pkgs: &[&str]) -> Result<String> {
+pub(crate) async fn pkg_op(ctx: &Context, op: &str, pkgs: &[&str]) -> Result<String> {
     if ctx.distro.transactional {
         // Package names are validated not to start with '-', and
         // transactional-update would take a "--" as its own.
