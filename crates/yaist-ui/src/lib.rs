@@ -356,6 +356,9 @@ pub struct Form {
     pub values: Vec<String>,
     /// The plan this form edits, cancelled when the form is submitted.
     pub replaces: Option<u64>,
+    /// Per parameter, the values it usually takes ([`Param::suggest`]),
+    /// read once when the form opens.
+    pub suggestions: Vec<Vec<String>>,
 }
 
 impl Form {
@@ -377,12 +380,23 @@ impl Form {
                 _ => v,
             })
             .collect();
-        Self { spec, values, replaces: None }
+        let suggestions = spec.params.iter().map(|p| p.suggest.map(|f| f()).unwrap_or_default()).collect();
+        Self { spec, values, replaces: None, suggestions }
     }
 
     /// Editing an existing plan: start from its arguments.
     pub fn edit(plan: &Plan) -> Self {
         Self { replaces: Some(plan.id), ..Self::new(plan.spec, &plan.args.0) }
+    }
+
+    /// Suggested values for parameter `i` matching what is typed, best
+    /// first; nothing once the value is one of them.
+    pub fn matches(&self, i: usize, max: usize) -> Vec<String> {
+        let (Some(all), Some(typed)) = (self.suggestions.get(i), self.values.get(i)) else { return Vec::new() };
+        if all.is_empty() || all.iter().any(|v| v == typed) {
+            return Vec::new();
+        }
+        yaist_core::Param::matching(all, typed, max)
     }
 
     pub fn toggle(&mut self, i: usize) {

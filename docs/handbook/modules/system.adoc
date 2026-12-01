@@ -60,7 +60,7 @@ Set the system time zone (an IANA zone such as Europe/Prague or America/New_York
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
-`timezone`:: IANA time zone, e.g. Europe/Prague (required)
+`timezone`:: Type a city or region to find it, e.g. Prague; the form lists the matching ones as you type (required)
 
 .In the terminal
 [source,shell]
