@@ -210,6 +210,7 @@ pub const RESULT_ROW_ACTIONS: &[(&str, &str)] = &[
     (yaist_modules::mirrors::FIND.id, yaist_modules::mirrors::USE_MIRROR.id),
     ("repos.clean_up", "repos.disable"),
     ("repos.clean_up", "repos.remove"),
+    ("snapshots.space", "snapshots.delete"),
 ];
 
 /// The ways out when PackageKit holds the zypper lock, as action ids:

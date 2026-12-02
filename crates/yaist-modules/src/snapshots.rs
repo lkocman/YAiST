@@ -47,6 +47,14 @@ const CREATE: ActionSpec = ActionSpec {
     params: &[Param::text("description", "What the snapshot is for").check(validate::description)],
 };
 
+pub const SPACE: ActionSpec = ActionSpec {
+    id: "snapshots.space",
+    title: "Snapshot space",
+    description: "Show how much disk space the snapshots take: each snapshot with the space only it holds (what deleting it frees), largest first, and all of them together (what deleting every snapshot would free), next to the disk's size and free space. Needs btrfs quotas (snapper setup-quota); slower than the list. Reads only; each row offers Delete.",
+    risk: Risk::Read,
+    params: &[],
+};
+
 const DELETE: ActionSpec = ActionSpec {
     id: "snapshots.delete",
     title: "Delete",
@@ -84,6 +92,14 @@ pub fn register(reg: &mut Registry) {
     });
 
     reg.action(LIST, |ctx, _| async move { list(&ctx).await });
+    reg.action(SPACE, |ctx, _| async move { space(&ctx).await });
+    reg.shell(SPACE.id, |_, _| {
+        vec![
+            "sudo snapper list   # the Used Space column needs btrfs quotas".into(),
+            "sudo btrfs qgroup show /   # 1/0: all snapshots together".into(),
+            "df -h /".into(),
+        ]
+    });
 
     reg.action(SET_UP, |ctx, _| async move {
         match Readiness::detect(ctx.distro.transactional) {
@@ -206,7 +222,117 @@ async fn list(ctx: &Context) -> Result<Output> {
     Ok(Output::Table(t))
 }
 
+/// "1.5 GiB": sizes as people read them.
+fn human(bytes: u64) -> String {
+    let units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut v = bytes as f64;
+    let mut u = 0;
+    while v >= 1024.0 && u < units.len() - 1 {
+        v /= 1024.0;
+        u += 1;
+    }
+    if u == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{v:.1} {}", units[u])
+    }
+}
+
+/// The exclusive size of btrfs quota group 1/0, which snapper puts every
+/// snapshot in: what deleting all of them frees. From `btrfs qgroup show
+/// --raw` (columns: qgroupid, referenced, exclusive[, path]).
+fn all_snapshots_exclusive(qgroups: &str) -> Option<u64> {
+    qgroups.lines().find_map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        (f.first() == Some(&"1/0")).then(|| f.get(2)?.parse().ok()).flatten()
+    })
+}
+
+/// (number, date, description, space it alone holds) from `snapper
+/// --jsonout list` with used space; None for space when quotas are off.
+fn snapshot_space(v: &Value) -> Vec<(u64, String, String, Option<u64>)> {
+    v.get("root")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| {
+                    let n = s["number"].as_u64().filter(|n| *n != 0)?;
+                    let text = |k: &str| s[k].as_str().unwrap_or("").to_owned();
+                    Some((n, text("date"), text("description"), s["used-space"].as_u64()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn space(ctx: &Context) -> Result<Output> {
+    if let Some(why) = snapshot::snapper_unusable() {
+        return Ok(Output::Text(format!("{}.", capitalised(&why))));
+    }
+    let out = helper::run(ctx, &["snapper-space"]).await?;
+    let json = out.find('{').map(|i| &out[i..]).ok_or_else(|| anyhow!("snapper returned no data"))?;
+    let v: Value = serde_json::from_str(json).map_err(|e| anyhow!("reading snapper's output: {e}"))?;
+    let mut snaps = snapshot_space(&v);
+    if snaps.is_empty() {
+        return Ok(Output::Text("There are no snapshots, so they take no space.".into()));
+    }
+    if snaps.iter().all(|s| s.3.is_none()) {
+        return Ok(Output::Text(
+            "snapper can't tell how much space each snapshot holds: btrfs quotas are off. `sudo snapper setup-quota` turns them on (they make btrfs a little slower, and snapper then also cleans up by space).".into(),
+        ));
+    }
+    snaps.sort_by_key(|s| std::cmp::Reverse(s.3.unwrap_or(0)));
+    let all = helper::run(ctx, &["btrfs-qgroups"]).await.ok().as_deref().and_then(all_snapshots_exclusive);
+    let disk = ctx.run(&["/usr/bin/df", "-B1", "--output=size,avail", "/"]).await.unwrap_or_default();
+    let nums: Vec<u64> = disk.lines().nth(1).map(|l| l.split_whitespace().filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+    // Space before the rest: it's what this is about, and a narrow
+    // conversation column cuts the columns on the right.
+    let mut t = Table::new(&[("number", "#"), ("space", "Space it holds"), ("description", "Description"), ("date", "Date")]).essential(&[
+        "number",
+        "space",
+        "description",
+    ]);
+    // First the whole: what all of them hold together (more than the sum
+    // of the rows: space shared by several snapshots belongs to none alone).
+    let whole = match (all, nums.as_slice()) {
+        (Some(a), [size, avail, ..]) => format!("{} (disk: {}, {} free)", human(a), human(*size), human(*avail)),
+        (Some(a), _) => human(a),
+        (None, [size, avail, ..]) => format!("? (disk: {}, {} free)", human(*size), human(*avail)),
+        _ => "?".into(),
+    };
+    t.push(vec![String::new(), whole, format!("All {} snapshots together: deleting them all frees this", snaps.len()), String::new()]);
+    for (n, date, description, used) in snaps {
+        t.push(vec![n.to_string(), used.map(human).unwrap_or_else(|| "?".into()), description, date]);
+    }
+    Ok(Output::Table(t))
+}
+
 fn capitalised(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn space_per_snapshot_and_all_together() {
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"root":[
+            {"number":0,"date":"","description":"current","used-space":0},
+            {"number":12,"date":"2026-11-30 10:00:00","description":"before update","used-space":1610612736},
+            {"number":13,"date":"2026-12-01 10:00:00","description":"after update","used-space":52428800}]}"#,
+        )
+        .unwrap();
+        let s = super::snapshot_space(&v);
+        assert_eq!(s.len(), 2, "snapshot 0 is the running system, not a snapshot");
+        assert_eq!(s[0].3, Some(1_610_612_736));
+        assert_eq!(super::human(1_610_612_736), "1.5 GiB");
+        let qgroups = "Qgroupid    Referenced    Exclusive   Path\n--------    ----------    ---------   ----\n0/5         16384         16384       <toplevel>\n1/0         9876543210    4294967296  <0 member qgroups>\n";
+        assert_eq!(super::all_snapshots_exclusive(qgroups), Some(4_294_967_296));
+        // Older btrfs-progs: no path column.
+        assert_eq!(super::all_snapshots_exclusive("qgroupid rfer excl\n1/0 100 42\n"), Some(42));
+        // Quotas off: no used-space at all.
+        let off: serde_json::Value = serde_json::from_str(r#"{"root":[{"number":5,"date":"","description":"x"}]}"#).unwrap();
+        assert_eq!(super::snapshot_space(&off)[0].3, None);
+    }
 }

@@ -2330,7 +2330,8 @@ fn compact_table(ui: &mut Ui, table: &Table, actions: &[yaist_core::ActionSpec])
                 for (r, row) in table.rows.iter().take(MAX).enumerate() {
                     if !actions.is_empty() {
                         ui.horizontal(|ui| {
-                            for a in actions {
+                            // Only those this row has the values for (a summary row has none).
+                            for a in actions.iter().filter(|a| yaist_ui::row_action_fits(a, table, row)) {
                                 if widgets::badge_button(ui, a.title, None).on_hover_text(a.description).clicked() {
                                     clicked = Some((*a, r));
                                 }

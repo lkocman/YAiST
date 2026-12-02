@@ -84,6 +84,48 @@ sudo snapper list
 ****
 // END GENERATED
 
+=== Snapshot space
+
+Snapshots share their data with the running system and with each other:
+a snapshot only takes the space of what changed since. Over months of
+updates that adds up, and a full root filesystem is one of the most
+common problems on the forums. *Snapshot space* shows where it went:
+
+* each snapshot with the space only it holds, which is what deleting it
+  frees, largest first, with *Delete* on each row;
+* the first row: all snapshots together, which is what deleting every
+  one of them would free, next to the disk's size and free space. That is
+  more than the sum of the rows, because space that several snapshots
+  share belongs to none of them alone.
+
+It needs btrfs quotas, which openSUSE usually turns on with snapper. When
+they're off, YAiST says so instead: `sudo snapper setup-quota` turns them
+on (btrfs gets a little slower, and snapper can then also clean up by
+space). Counting takes a moment on a big disk, which is why the plain
+list doesn't do it.
+
+snapper deletes old snapshots on its own, by number and by space. Delete
+one by hand only when you know you won't need to roll back to it; the one
+the system boots from can't be deleted.
+
+// BEGIN GENERATED snapshots.space -- written by `yaist docs` from the module's code; edit the code, not this block
+[[snapshots.space]]
+[.operation]
+****
+Show how much disk space the snapshots take: each snapshot with the space only it holds (what deleting it frees), largest first, and all of them together (what deleting every snapshot would free), next to the disk's size and free space. Needs btrfs quotas (snapper setup-quota); slower than the list. Reads only; each row offers Delete.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+sudo snapper list   # the Used Space column needs btrfs quotas
+sudo btrfs qgroup show /   # 1/0: all snapshots together
+df -h /
+----
+****
+// END GENERATED
+
 === Changes since
 
 // TODO(handbook): when and why to use this, then how it looks in YAiST.
@@ -193,6 +235,7 @@ sudo reboot
 |===
 |Operation |Runs
 |<<snapshots.list,List snapshots>> |straight away
+|<<snapshots.space,Snapshot space>> |straight away
 |<<snapshots.set_up,Set up snapshots>> |after you confirm
 |<<snapshots.changes,Changes since>> |straight away
 |<<snapshots.create,Create snapshot>> |after you confirm
