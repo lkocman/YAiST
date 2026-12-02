@@ -353,7 +353,7 @@ fn health_of(status: u16) -> Health {
 /// openSUSE's or SUSE's own repositories: the distribution itself, its
 /// updates and debug/source trees, wherever the alias came from. OBS
 /// projects (/repositories/) and vendors are not.
-fn is_distribution(alias: &str, url: &str) -> bool {
+pub(crate) fn is_distribution(alias: &str, url: &str) -> bool {
     if alias.starts_with("openSUSE:") || alias.starts_with("SUSE:") || alias.starts_with("SLE") {
         return true;
     }

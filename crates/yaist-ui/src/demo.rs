@@ -21,6 +21,7 @@ pub const SCENES: &[&str] = &[
     "report-yaist",
     "selinux-not-set-up",
     "selinux-permissive",
+    "snapshot-space",
     "snapshots-off",
     "snapshots-unavailable",
     "update-done",
@@ -186,6 +187,30 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
         // (crate::selinux_state reads the scene): not set up (AppArmor), and
         // permissive until the next reboot.
         "selinux-not-set-up" | "selinux-permissive" => vec![Entry::Command("/selinux status".into())],
+        // Where the space went (made up: a container has no btrfs with snapper).
+        "snapshot-space" => {
+            let mut t = yaist_core::Table::new(&[("number", "#"), ("space", "Space it holds"), ("description", "Description"), ("date", "Date")]);
+            for row in [
+                ["", "9.4 GiB (disk: 58.0 GiB, 6.1 GiB free)", "All 6 snapshots together: deleting them all frees this", ""],
+                ["212", "3.8 GiB", "before upgrading to 16.1", "2026-10-02 09:14:03"],
+                ["247", "1.2 GiB", "zypp(zypper)", "2026-11-12 18:40:51"],
+                ["251", "640.3 MiB", "before Packman codecs", "2026-11-28 07:02:12"],
+                ["258", "88.1 MiB", "zypp(zypper)", "2026-12-01 20:31:44"],
+                ["259", "12.4 MiB", "zypp(zypper)", "2026-12-01 20:33:02"],
+                ["260", "1.1 MiB", "timeline", "2026-12-02 08:00:00"],
+            ] {
+                t.push(row.iter().map(|c| (*c).to_owned()).collect());
+            }
+            vec![
+                Entry::Command("/snapshots space".into()),
+                Entry::Result {
+                    title: "Snapshot space".into(),
+                    action: "snapshots.space",
+                    shell: vec!["sudo snapper list".into(), "sudo btrfs qgroup show /".into(), "df -h /".into()],
+                    output: Output::Table(t),
+                },
+            ]
+        }
         // Snapshots not set up: the Snapshots panel leads with setting them up.
         "snapshots-off" | "snapshots-unavailable" => {
             let fs = if name == "snapshots-off" { "btrfs" } else { "ext4" };

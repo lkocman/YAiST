@@ -118,7 +118,7 @@ pub struct Asked {
 #[derive(Clone, Debug)]
 pub enum UpdateStatus {
     Checking,
-    Known { packages: usize, security: usize, reboot: bool, checked: std::time::Instant },
+    Known { packages: usize, security: usize, flatpaks: usize, flatpak_tracked: bool, reboot: bool, checked: std::time::Instant },
     Failed(String),
 }
 

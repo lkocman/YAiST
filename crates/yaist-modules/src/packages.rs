@@ -14,7 +14,7 @@ const PACKAGES_PARAM: Param = Param::text("packages", "Package names, space sepa
 const UPDATES: ActionSpec = ActionSpec {
     id: "packages.list_updates",
     title: "Available updates",
-    description: "List available updates from the cached repository metadata: on Leap the needed patches (security fixes first), on rolling releases the packages with a newer version.",
+    description: "List every update waiting, RPM and Flatpak, from cached metadata: on Leap the needed patches (security fixes first) plus package updates from other repositories (Chrome, NVIDIA, Packman: they have no patches), on rolling releases the packages with a newer version; and Flatpak apps and runtimes with updates, system-wide and per user. The Type column says which. When answering, give RPM and Flatpak updates separately, and mention that Flatpak apps are checked too, also when they are up to date.",
     risk: Risk::Read,
     params: &[],
 };
@@ -259,7 +259,9 @@ pub fn register(reg: &mut Registry) {
         // The repositories stay disabled whatever happens to the update.
         let out = out.map_err(|e| anyhow::anyhow!("{e:#}.{note}"))?;
         let why = phase.map(|p| format!(", {} is in {p}", d.pretty)).unwrap_or_default();
-        Ok(Output::Done(format!("System updated ({verb}{why}): {out}.{note}")))
+        // Updates are everything enabled: the Flatpak apps too.
+        let flatpaks = update_flatpaks(&ctx).await;
+        Ok(Output::Done(format!("System updated ({verb}{why}): {out}.{note}{flatpaks}")))
     });
 
     reg.action(INSTALL_SECURITY, |ctx, _| async move {
@@ -288,17 +290,30 @@ pub fn register(reg: &mut Registry) {
         Ok(Output::Done("Repository metadata refreshed".into()))
     });
 
-    reg.shell(UPDATES.id, |_, d| vec![if d.rolling { "zypper list-updates" } else { "zypper list-patches" }.into()]);
+    reg.shell(UPDATES.id, |_, d| {
+        let mut cmds = if d.rolling {
+            vec!["zypper list-updates".to_owned()]
+        } else {
+            vec!["zypper list-patches".to_owned(), "zypper list-updates   # packages from other repositories".to_owned()]
+        };
+        cmds.extend(["flatpak remote-ls --updates --user".to_owned(), "flatpak remote-ls --updates --system".to_owned()]);
+        cmds
+    });
     reg.shell(SEARCH.id, |a, _| vec![format!("zypper search {}", sq(a.str("query")))]);
     reg.shell(INFO.id, |a, _| vec![format!("zypper info {}", sq(a.str("packages")))]);
     reg.shell(INSTALL.id, |a, d| pkg_cmd("install", a.str("packages"), d));
     reg.shell(UPDATE.id, |a, d| pkg_cmd("update", a.str("packages"), d));
     reg.shell(REMOVE.id, |a, d| pkg_cmd("remove", a.str("packages"), d));
-    reg.shell(UPDATE_SYSTEM.id, |_, d| match (d.transactional, d.rolling) {
-        (true, true) => vec!["sudo transactional-update --continue dup".into(), "sudo reboot".into()],
-        (true, false) => vec!["sudo transactional-update --continue up".into(), "sudo reboot".into()],
-        (false, true) => vec!["sudo zypper dup --download-in-advance".into()],
-        (false, false) => vec!["sudo zypper update --download-in-advance".into()],
+    reg.shell(UPDATE_SYSTEM.id, |_, d| {
+        match (d.transactional, d.rolling) {
+            (true, true) => vec!["sudo transactional-update --continue dup".into(), "sudo reboot".into()],
+            (true, false) => vec!["sudo transactional-update --continue up".into(), "sudo reboot".into()],
+            (false, true) => vec!["sudo zypper dup --download-in-advance".into()],
+            (false, false) => vec!["sudo zypper update --download-in-advance".into()],
+        }
+        .into_iter()
+        .chain(["flatpak update --user -y   # Flatpak apps too".to_owned(), "sudo flatpak update --system -y".to_owned()])
+        .collect()
     });
     reg.shell(REFRESH.id, |_, _| vec!["sudo zypper refresh".into()]);
 }
@@ -364,6 +379,10 @@ pub struct UpdateCounts {
     pub packages: usize,
     /// Needed security patches (Leap; rolling releases have no patches).
     pub security: usize,
+    /// Flatpak apps and runtimes with an update (system and per user).
+    pub flatpaks: usize,
+    /// Some Flatpak remote is enabled: Flatpak is checked, even when up to date.
+    pub flatpak_tracked: bool,
     /// Installed changes wait for a reboot (a pending transactional
     /// snapshot, or a new kernel or core libraries).
     pub reboot: bool,
@@ -385,7 +404,8 @@ pub async fn update_counts(ctx: &Context) -> Result<UpdateCounts> {
             .filter(|n| n.attribute("category") == Some("security") && n.attribute("status") == Some("needed"))
             .count()
     };
-    Ok(UpdateCounts { packages, security, reboot: zypper::reboot_needed(ctx).await })
+    let (flatpak_updates, flatpak_tracked) = flatpak::updates(ctx).await;
+    Ok(UpdateCounts { packages, security, flatpaks: flatpak_updates.len(), flatpak_tracked, reboot: zypper::reboot_needed(ctx).await })
 }
 
 /// One package with a newer version waiting.
@@ -476,21 +496,104 @@ fn needed_patches(xml: &str) -> Result<Table> {
     Ok(t)
 }
 
-async fn updates(ctx: &Context) -> Result<Output> {
-    // Leap's updates come as patches, one per fixed issue: what to pick
-    // from. Rolling releases have none; there the packages say what the
-    // update brings.
-    if !ctx.distro.rolling {
-        let xml = zypper::query(ctx, &["list-patches"]).await?;
-        return Ok(Output::Table(needed_patches(&xml)?));
+/// Updates the Flatpak installations that have updates waiting, the user's
+/// without root; what to add to the outcome. A Flatpak failure doesn't
+/// undo the system update, it's reported.
+async fn update_flatpaks(ctx: &Context) -> String {
+    let (pending, _) = flatpak::updates(ctx).await;
+    let mut said = Vec::new();
+    for user in [true, false] {
+        let n = pending.iter().filter(|f| f.user == user).count();
+        if n == 0 {
+            continue;
+        }
+        let scope = if user { "your" } else { "system-wide" };
+        said.push(match flatpak::update_all(ctx, user).await {
+            Ok(_) => format!("updated {n} {scope} Flatpak {}", if n == 1 { "app" } else { "apps" }),
+            Err(e) => format!("updating the {scope} Flatpak apps failed: {e:#}"),
+        });
     }
-    let xml = zypper::query(ctx, &["list-updates"]).await?;
-    let mut t = Table::new(&[("packages", "Package"), ("current", "Installed"), ("new", "Available"), ("repo", "Repository")])
-        .essential(&["packages", "new"]);
-    for u in pending_updates(&xml)? {
-        t.push(vec![u.name, u.installed, u.available, u.repo]);
+    if said.is_empty() {
+        String::new()
+    } else {
+        format!(" Flatpak: {}.", said.join("; "))
+    }
+}
+
+/// Every update waiting, RPM and Flatpak, in one table: Leap's patches
+/// (one per fixed issue, security first) and the package updates no patch
+/// brings (other repositories: Chrome, NVIDIA, Packman); on rolling
+/// releases the packages; then Flatpak apps and runtimes, system and user.
+/// The row actions find their column filled on the rows they fit: Install
+/// on patches, Update and Details on packages.
+async fn updates(ctx: &Context) -> Result<Output> {
+    let mut t = Table::new(&[
+        ("summary", "Update"),
+        ("kind", "Type"),
+        ("current", "Installed"),
+        ("new", "Available"),
+        ("from", "From"),
+        ("patch", "Patch"),
+        ("packages", "Package"),
+    ])
+    .essential(&["summary", "kind", "new"]);
+    let rpm = zypper::query(ctx, &["list-updates"]).await?;
+    if !ctx.distro.rolling {
+        for p in needed_patches(&zypper::query(ctx, &["list-patches"]).await?)?.rows {
+            // needed_patches: summary, category, severity, name
+            let kind = if p[1] == "security" { format!("RPM security patch ({})", p[2]) } else { "RPM patch".into() };
+            t.push(vec![p[0].clone(), kind, String::new(), String::new(), String::new(), p[3].clone(), String::new()]);
+        }
+    }
+    for (u, url) in package_updates(&rpm)? {
+        // On Leap the distribution's package updates come with the patches.
+        if !ctx.distro.rolling && crate::repos::is_distribution(&u.repo, &url) {
+            continue;
+        }
+        t.push(vec![u.name.clone(), "RPM package".into(), u.installed, u.available, u.repo, String::new(), u.name]);
+    }
+    let (flatpaks, tracked) = flatpak::updates(ctx).await;
+    for f in &flatpaks {
+        let what = if f.runtime { "runtime" } else { "app" };
+        let scope = if f.user { "user" } else { "system" };
+        t.push(vec![
+            f.id.clone(),
+            format!("Flatpak {what} ({scope})"),
+            f.installed.clone(),
+            f.available.clone(),
+            f.remote.clone(),
+            String::new(),
+            String::new(),
+        ]);
+    }
+    // Flatpak is tracked too (when it's installed): say so when there is
+    // nothing to update, and offer to track apps when no remote is set up.
+    let note = match (flatpak::installed(), tracked, flatpaks.is_empty()) {
+        (true, true, true) => Some("Flatpak apps: up to date"),
+        (true, false, _) => Some("Flatpak apps: no remote set up; Repositories → Add Flathub tracks them"),
+        _ => None,
+    };
+    if let Some(note) = note {
+        t.push(vec![note.into(), "Flatpak".into(), String::new(), String::new(), String::new(), String::new(), String::new()]);
     }
     Ok(Output::Table(t))
+}
+
+/// The package updates in `zypper --xmlout list-updates`, with the source
+/// repository's URL (to tell the distribution from other repositories).
+fn package_updates(xml: &str) -> Result<Vec<(PendingUpdate, String)>> {
+    let doc = zypper::parse(xml)?;
+    Ok(doc
+        .descendants()
+        .filter(|n| n.has_tag_name("update") && n.attribute("kind").is_none_or(|k| k == "package"))
+        .map(|u| {
+            let attr = |k| u.attribute(k).unwrap_or("").to_owned();
+            let source = u.children().find(|c| c.has_tag_name("source"));
+            let alias = source.and_then(|s| s.attribute("alias")).unwrap_or("").to_owned();
+            let url = source.and_then(|s| s.attribute("url")).unwrap_or("").to_owned();
+            (PendingUpdate { name: attr("name"), installed: attr("edition-old"), available: attr("edition"), repo: alias }, url)
+        })
+        .collect())
 }
 
 async fn search(ctx: &Context, query: &str) -> Result<Output> {
@@ -676,6 +779,20 @@ mod tests {
 </update-list>
 </update-status>
 </stream>";
+
+    #[test]
+    fn package_updates_know_their_repository() {
+        let xml = r#"<?xml version='1.0'?><stream><update-status><update-list>
+<update kind="package" name="google-chrome-stable" edition="158.0.8127.107-1" arch="x86_64" edition-old="158.0.8127.88-1"><source url="https://dl.google.com/linux/chrome/rpm/stable/x86_64" alias="google-chrome"/></update>
+<update kind="package" name="kernel-default" edition="6.12.1-1" arch="x86_64" edition-old="6.12.0-1"><source url="http://cdn.opensuse.org/distribution/leap/16.0/repo/oss/x86_64" alias="openSUSE:repo-oss"/></update>
+</update-list></update-status></stream>"#;
+        let u = package_updates(xml).unwrap();
+        assert_eq!(u.len(), 2);
+        // On Leap only the first is listed as a package: the second comes with a patch.
+        let third_party: Vec<&str> = u.iter().filter(|(p, url)| !crate::repos::is_distribution(&p.repo, url)).map(|(p, _)| p.name.as_str()).collect();
+        assert_eq!(third_party, ["google-chrome-stable"]);
+        assert_eq!((u[0].0.installed.as_str(), u[0].0.available.as_str()), ("158.0.8127.88-1", "158.0.8127.107-1"));
+    }
 
     #[test]
     fn needed_patches_security_first() {

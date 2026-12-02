@@ -196,7 +196,14 @@ impl Shared {
                 }
             });
             let status = match yaist_modules::update_counts(&sh.ctx).await {
-                Ok(c) => UpdateStatus::Known { packages: c.packages, security: c.security, reboot: c.reboot, checked: Instant::now() },
+                Ok(c) => UpdateStatus::Known {
+                    packages: c.packages,
+                    security: c.security,
+                    flatpaks: c.flatpaks,
+                    flatpak_tracked: c.flatpak_tracked,
+                    reboot: c.reboot,
+                    checked: Instant::now(),
+                },
                 Err(e) => UpdateStatus::Failed(format!("{e:#}")),
             };
             sh.update(|s| s.updates = status);

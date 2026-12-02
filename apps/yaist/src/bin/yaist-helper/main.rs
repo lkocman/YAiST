@@ -6,6 +6,8 @@
 //! This is the seed of the planned `yaistd` daemon.
 //!
 //!   yaist-helper snapper-list
+//!   yaist-helper snapper-space          (the list with the space each holds)
+//!   yaist-helper btrfs-qgroups          (btrfs qgroup show --raw /)
 //!   yaist-helper snapper-create <description>
 //!   yaist-helper snapper-status <number>
 //!   yaist-helper snapper-delete <number>
@@ -65,6 +67,9 @@ fn run(args: &[String]) -> R {
     }
     match op {
         Some("snapper-list") => snapper(&["--jsonout", "list", "--disable-used-space"]),
+        // With the space each snapshot holds: slower (btrfs quotas), so only on request.
+        Some("snapper-space") => snapper(&["--jsonout", "list"]),
+        Some("btrfs-qgroups") => exec("/usr/sbin/btrfs", &["qgroup", "show", "--raw", "/"]),
         Some("snapper-create") => {
             let d = arg(1)?;
             validate::description(d)?;
@@ -99,7 +104,7 @@ fn run(args: &[String]) -> R {
         Some("selinux-set-mode") => selinux::set_mode(arg(1)?, args.get(2).map(String::as_str) == Some("--next-boot")),
         Some("selinux-allow-port") => selinux::allow_port(arg(1)?, arg(2)?, arg(3)?),
         Some("selinux-label-path") => selinux::label_path(arg(1)?, arg(2)?),
-        _ => Err("usage: yaist-helper snapper-list|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman|logs|selinux-set-mode|selinux-allow-port|selinux-label-path …".into()),
+        _ => Err("usage: yaist-helper snapper-list|snapper-space|btrfs-qgroups|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman|logs|selinux-set-mode|selinux-allow-port|selinux-label-path …".into()),
     }
 }
 

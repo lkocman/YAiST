@@ -98,3 +98,83 @@ pub async fn remote_cmd(ctx: &Context, user: bool, args: &[&str]) -> Result<()> 
 }
 
 pub const BIN: &str = FLATPAK;
+
+/// One Flatpak app or runtime with an update waiting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Update {
+    pub id: String,
+    pub branch: String,
+    pub installed: String,
+    pub available: String,
+    pub remote: String,
+    pub user: bool,
+    pub runtime: bool,
+}
+
+/// Updates waiting in the system and per-user installations, from the
+/// cached remote metadata (no network, no root), and whether any enabled
+/// remote exists at all (then Flatpak is tracked even with nothing to do).
+pub async fn updates(ctx: &Context) -> (Vec<Update>, bool) {
+    if !installed() {
+        return (Vec::new(), false);
+    }
+    let tracked = remotes(ctx).await.iter().any(|r| r.enabled);
+    let mut out = Vec::new();
+    for (scope, user) in [("--user", true), ("--system", false)] {
+        let pending =
+            ctx.run(&[FLATPAK, "remote-ls", "--updates", "--cached", scope, "--columns=application,branch,version,origin"]).await.unwrap_or_default();
+        if pending.trim().is_empty() {
+            continue;
+        }
+        let have = ctx.run(&[FLATPAK, "list", scope, "--columns=application,branch,version,options"]).await.unwrap_or_default();
+        out.extend(parse_updates(&pending, &have, user));
+    }
+    (out, tracked)
+}
+
+fn parse_updates(pending: &str, have: &str, user: bool) -> Vec<Update> {
+    let installed: Vec<Vec<&str>> = have.lines().map(|l| l.split('\t').collect()).collect();
+    pending
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            let id = f.first().filter(|s| !s.is_empty())?.to_string();
+            let branch = f.get(1).copied().unwrap_or("").to_owned();
+            let mine = installed.iter().find(|i| i.first() == Some(&id.as_str()) && i.get(1).copied().unwrap_or("") == branch);
+            Some(Update {
+                installed: mine.and_then(|i| i.get(2)).copied().unwrap_or("").to_owned(),
+                available: f.get(2).copied().unwrap_or("").to_owned(),
+                remote: f.get(3).copied().unwrap_or("").to_owned(),
+                runtime: mine.and_then(|i| i.get(3)).is_some_and(|o| o.split(',').any(|x| x == "runtime")),
+                id,
+                branch,
+                user,
+            })
+        })
+        .collect()
+}
+
+/// Updates the system-wide installation (root) or the user's one.
+pub async fn update_all(ctx: &Context, user: bool) -> Result<String> {
+    if user {
+        ctx.run(&[FLATPAK, "update", "--user", "--noninteractive", "-y"]).await
+    } else {
+        ctx.run_privileged(&[FLATPAK, "update", "--system", "--noninteractive", "-y"]).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn updates_with_installed_versions() {
+        let pending = "org.videolan.VLC\tstable\t3.0.22\tflathub\norg.freedesktop.Platform\t24.08\t24.08.9\tflathub\n";
+        let have = "org.videolan.VLC\tstable\t3.0.21\tsystem,current\norg.freedesktop.Platform\t24.08\t24.08.8\tsystem,runtime\n";
+        let u = super::parse_updates(pending, have, true);
+        assert_eq!(u.len(), 2);
+        assert_eq!(
+            (u[0].id.as_str(), u[0].installed.as_str(), u[0].available.as_str(), u[0].runtime),
+            ("org.videolan.VLC", "3.0.21", "3.0.22", false)
+        );
+        assert!(u[1].runtime && u[1].user && u[1].remote == "flathub");
+    }
+}
