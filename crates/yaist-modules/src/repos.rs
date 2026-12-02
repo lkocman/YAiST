@@ -60,6 +60,14 @@ const NON_OSS: ActionSpec = ActionSpec {
     params: &[],
 };
 
+pub const CLEAN_UP: ActionSpec = ActionSpec {
+    id: "repos.clean_up",
+    title: "Clean up repositories",
+    description: "List RPM repositories that could go, each with why: unused (no package of theirs is installed, in any version), failing (404, unreachable: zypper skips them and updates go without their packages) or disabled (not used at all). Distribution repositories (openSUSE-repos' and NVIDIA's, openh264, the mirror files from repos.use_mirror, openSUSE's own trees) are never listed. Reads only; each row offers Disable and Remove. When the user wants to clean up their repositories, offer this together with openSUSE-repos or a fast mirror (repos.use_opensuse_repos, repos.mirrors).",
+    risk: Risk::Read,
+    params: &[],
+};
+
 const ENABLE: ActionSpec = ActionSpec {
     id: "repos.enable",
     title: "Enable",
@@ -97,6 +105,7 @@ pub fn register(reg: &mut Registry) {
     // Where the distribution's packages come from leads the page:
     // openSUSE-repos first, then finding a mirror.
     crate::mirrors::register(reg);
+    reg.action(CLEAN_UP, |ctx, _| async move { clean_up(&ctx).await });
 
     reg.action(LIST, |ctx, _| async move { list(&ctx).await });
 
@@ -173,6 +182,13 @@ pub fn register(reg: &mut Registry) {
     }
 
     reg.shell(LIST.id, |_, _| vec!["zypper repos --uri".into()]);
+    reg.shell(CLEAN_UP.id, |_, _| {
+        vec![
+            "zypper repos --uri --details".into(),
+            "zypper search --details --repo ALIAS   # i or v: something from it is installed".into(),
+            "sudo zypper refresh   # failing repositories show here".into(),
+        ]
+    });
     reg.shell(ADD.id, |a, _| add_cmds(a.str("url"), a.str("alias")));
     reg.shell(ADD_OBS.id, |a, d| {
         let project = a.str("project");
@@ -348,6 +364,63 @@ fn is_distribution(alias: &str, url: &str) -> bool {
     suse || (opensuse && !path.starts_with("repositories/"))
 }
 
+/// Never offered for clean-up: the distribution in any form. Besides
+/// [`is_distribution`], openSUSE-repos' NVIDIA service, openh264 (on its own
+/// host, always wanted) and the files repos.use_mirror writes (plain
+/// `repo-*` aliases on a mirror's distribution tree).
+fn kept_by_clean_up(alias: &str, url: &str) -> bool {
+    let mirror_file = alias.starts_with("repo-")
+        && ["/distribution/", "/tumbleweed/", "/slowroll/", "/update/", "/debug/", "/source/"].iter().any(|t| url.contains(t));
+    is_distribution(alias, url) || alias.starts_with("NVIDIA:") || alias.ends_with("openh264") || url.contains("codecs.opensuse.org") || mirror_file
+}
+
+/// Whether anything installed comes from a repository: a package of the same
+/// name in any version (`i` or `v` in zypper search), so an outdated install
+/// (the repository already has a newer build) still counts. None when zypper
+/// can't tell (no metadata yet): then the repository isn't offered.
+async fn in_use(ctx: &Context, alias: &str) -> Option<bool> {
+    let xml = zypper::query(ctx, &["search", "--details", "--repo", alias]).await.ok()?;
+    let doc = zypper::parse(&xml).ok()?;
+    let mut any = false;
+    for s in doc.descendants().filter(|n| n.has_tag_name("solvable")) {
+        any = true;
+        if matches!(s.attribute("status"), Some("installed" | "other-version")) {
+            return Some(true);
+        }
+    }
+    any.then_some(false)
+}
+
+async fn clean_up(ctx: &Context) -> Result<Output> {
+    let repos = rpm_repos(ctx).await?;
+    let health = check(&repos).await;
+    let mut t = Table::new(&[("alias", "Alias"), ("reason", "Why"), ("kind", "Type"), ("url", "URL")]).essential(&["alias", "reason"]);
+    let mut rows = Vec::new();
+    for (r, h) in repos.iter().zip(&health) {
+        if kept_by_clean_up(&r.alias, &r.url) {
+            continue;
+        }
+        // Failing first, unused next, disabled last: in the order they matter.
+        let (order, reason) = match h {
+            Health::Broken(why) | Health::Unreachable(why) => (0, format!("failing: {why}; zypper skips it, updates go without its packages")),
+            _ if !r.enabled => (2, "disabled: zypper doesn't use it; packages from it, if any, get no updates".to_owned()),
+            _ => match in_use(ctx, &r.alias).await {
+                Some(false) => (1, "unused: nothing installed comes from it".to_owned()),
+                _ => continue,
+            },
+        };
+        rows.push((order, vec![r.alias.clone(), reason, "rpm".into(), r.url.clone()]));
+    }
+    if rows.is_empty() {
+        return Ok(Output::Text("Nothing to clean up: every repository besides the distribution's is in use and working.".into()));
+    }
+    rows.sort_by_key(|(o, _)| *o);
+    for (_, row) in rows {
+        t.push(row);
+    }
+    Ok(Output::Table(t))
+}
+
 /// Before a system update: zypper skips repositories it can't refresh and
 /// plans without their packages, so a distribution upgrade (dup) could
 /// downgrade or remove what came from them. Asks to disable broken ones
@@ -415,6 +488,27 @@ mod tests {
         ));
         assert!(!is_distribution("google-chrome", "https://dl.google.com/linux/chrome/rpm/stable/x86_64"));
         assert!(!is_distribution("openh264", "https://codecs.opensuse.org/openh264/openSUSE_Leap_16"));
+    }
+
+    #[test]
+    fn clean_up_keeps_the_distribution_in_every_form() {
+        for (alias, url) in [
+            ("openSUSE:repo-oss", "http://cdn.opensuse.org/distribution/leap/16.0/repo/oss/x86_64"),
+            ("NVIDIA:repo-non-free", "https://download.nvidia.com/opensuse/leap/16.0"),
+            ("openSUSE:repo-openh264", "https://codecs.opensuse.org/openh264/openSUSE_Leap_16"),
+            ("repo-openh264", "https://codecs.opensuse.org/openh264/openSUSE_Leap_16"),
+            ("repo-oss", "https://ftp.linux.cz/pub/linux/opensuse/distribution/leap/16.0/repo/oss/x86_64"),
+            ("https-download.opensuse.org-f0a9b0b6", "https://download.opensuse.org/distribution/leap/16.0/repo/oss/x86_64"),
+        ] {
+            assert!(kept_by_clean_up(alias, url), "{alias}");
+        }
+        for (alias, url) in [
+            ("google-chrome", "https://dl.google.com/linux/chrome/rpm/stable/x86_64"),
+            ("home_alice", "https://download.opensuse.org/repositories/home:/alice/16.0/"),
+            ("packman", "https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Leap_16.0/"),
+        ] {
+            assert!(!kept_by_clean_up(alias, url), "{alias}");
+        }
     }
 
     #[test]

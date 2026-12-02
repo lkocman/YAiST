@@ -35,8 +35,8 @@ gap = "Vendor conflicts (Packman, third-party) explained and resolved; pre-updat
 
 [repos]
 level = "fixes"
-yaist = "Repositories: openSUSE-repos or a fast mirror, add, enable, disable, remove, non-oss, Flathub"
-gap = "Clean up unused and failing repositories"
+yaist = "Repositories: openSUSE-repos or a fast mirror, clean up unused and failing ones, add, enable, disable, remove, non-oss, Flathub"
+gap = ""
 
 [codecs]
 level = "fixes"

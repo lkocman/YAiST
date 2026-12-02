@@ -173,6 +173,48 @@ sudo reboot
 ****
 // END GENERATED
 
+=== Clean up repositories
+
+Repositories pile up: one added for a single program years ago, an OBS
+project that no longer builds for your release, a vendor's repository
+you stopped using. *Clean up repositories* lists the ones that could go,
+each with why:
+
+failing:: zypper can't refresh it (the address answers 404, or doesn't
+answer). zypper skips it, so updates go on without its packages; a
+distribution upgrade could even replace or remove what came from it.
+unused:: nothing you have installed comes from it: no package of that
+name, in any version. An older version than the repository's newest
+still counts as in use.
+disabled:: zypper doesn't use it at all. YAiST can't see what it holds,
+so packages from it, if any, simply get no updates.
+
+Each row has *Disable* (keeps it, in case you want it back) and
+*Remove*; both ask first. The distribution's repositories are never
+listed: openSUSE-repos' and NVIDIA's, openh264, the files *Use this
+mirror* writes, and openSUSE's own trees.
+
+Asking the assistant to clean up your repositories leads here, together
+with the choice between openSUSE-repos and a fast mirror above.
+
+// BEGIN GENERATED repos.clean_up -- written by `yaist docs` from the module's code; edit the code, not this block
+[[repos.clean_up]]
+[.operation]
+****
+List RPM repositories that could go, each with why: unused (no package of theirs is installed, in any version), failing (404, unreachable: zypper skips them and updates go without their packages) or disabled (not used at all). Distribution repositories (openSUSE-repos' and NVIDIA's, openh264, the mirror files from <<repos.use_mirror,Use this mirror>>, openSUSE's own trees) are never listed. Reads only; each row offers Disable and Remove. When the user wants to clean up their repositories, offer this together with openSUSE-repos or a fast mirror (<<repos.use_opensuse_repos,Use openSUSE-repos>>, <<repos.mirrors,Find a fast mirror>>).
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+zypper repos --uri --details
+zypper search --details --repo ALIAS   # i or v: something from it is installed
+sudo zypper refresh   # failing repositories show here
+----
+****
+// END GENERATED
+
 === Add repository
 
 // TODO(handbook): when and why to use this, then how it looks in YAiST.
@@ -368,6 +410,7 @@ sudo zypper removerepo ALIAS
 |<<repos.use_opensuse_repos,Use openSUSE-repos>> |after you confirm
 |<<repos.mirrors,Find a fast mirror>> |straight away
 |<<repos.use_mirror,Use this mirror>> |after you confirm (hard to undo)
+|<<repos.clean_up,Clean up repositories>> |straight away
 |<<repos.list,List repositories>> |straight away
 |<<repos.add,Add repository>> |after you confirm (hard to undo)
 |<<repos.add_obs,Add OBS project>> |after you confirm (hard to undo)
