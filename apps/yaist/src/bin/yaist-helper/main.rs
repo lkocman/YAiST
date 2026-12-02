@@ -17,7 +17,7 @@
 //!   yaist-helper migrate-rolling tumbleweed|slowroll [--without-snapshot] [repo-alias-to-disable…]
 //!   yaist-helper migrate-sle <email> <regcode-file> [--without-snapshot] [repo-alias-to-disable…]
 //!   yaist-helper logs <section>[@<boot>]…   (reads only; Troubleshoot)
-//!   yaist-helper selinux-set-mode enforcing|permissive
+//!   yaist-helper selinux-set-mode enforcing|permissive [--next-boot]
 //!   yaist-helper selinux-allow-port <type> <port> tcp|udp
 //!   yaist-helper selinux-label-path <path> <type>
 //!
@@ -96,7 +96,7 @@ fn run(args: &[String]) -> R {
             verdict::judge(migrate_sle(arg(1)?, arg(2)?, without, disable))
         }
         Some("logs") => logs(&args[1..]),
-        Some("selinux-set-mode") => selinux::set_mode(arg(1)?),
+        Some("selinux-set-mode") => selinux::set_mode(arg(1)?, args.get(2).map(String::as_str) == Some("--next-boot")),
         Some("selinux-allow-port") => selinux::allow_port(arg(1)?, arg(2)?, arg(3)?),
         Some("selinux-label-path") => selinux::label_path(arg(1)?, arg(2)?),
         _ => Err("usage: yaist-helper snapper-list|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman|logs|selinux-set-mode|selinux-allow-port|selinux-label-path …".into()),

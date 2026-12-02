@@ -19,7 +19,7 @@ mod printers;
 pub mod release_notes;
 pub mod report;
 mod repos;
-mod selinux;
+pub mod selinux;
 mod snapshots;
 mod system;
 mod systemd;

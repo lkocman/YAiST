@@ -337,7 +337,7 @@ async fn set_option(ctx: &Context, opt: &str, add: bool) -> Result<Output> {
     let snapshot = if ctx.distro.transactional { None } else { snapshot_first(ctx, &format!("before boot option {opt}")).await? };
     change(ctx, &[if add { "--add-option" } else { "--del-option" }, opt, "--config"]).await.map_err(|e| {
         // pbl edits the options before it rewrites the boot menu.
-        anyhow!("{e:#}\nThe boot options may have changed without the boot menu being rewritten; check with /boot overview")
+        anyhow!("{e:#}\nThe boot options may have changed without the boot menu being rewritten; check Boot → Boot overview")
     })?;
     let after = if ctx.distro.transactional { apply_option(&before, opt, add) } else { default_settings(ctx).await.append };
     let snap = match snapshot {
@@ -355,9 +355,26 @@ async fn set_option(ctx: &Context, opt: &str, add: bool) -> Result<Output> {
     )))
 }
 
+/// The kernel options the next boot gets (the default entry's append line).
+pub(crate) async fn next_boot_options(ctx: &Context) -> String {
+    default_settings(ctx).await.append
+}
+
+/// Sets kernel options for the next boot with update-bootloader, without a
+/// snapshot of their own: the caller takes one for its whole change. Each
+/// `key=value` replaces the key's value (security=apparmor becomes
+/// security=selinux).
+pub(crate) async fn set_options(ctx: &Context, opts: &[&str]) -> Result<()> {
+    require_loader(ctx).await?;
+    for opt in opts {
+        change(ctx, &["--add-option", opt, "--config"]).await?;
+    }
+    Ok(())
+}
+
 /// Takes a snapper snapshot through yaist-helper (as snapshots.create
 /// does) when snapper is set up for the root filesystem; its number.
-async fn snapshot_first(ctx: &Context, description: &str) -> Result<Option<String>> {
+pub(crate) async fn snapshot_first(ctx: &Context, description: &str) -> Result<Option<String>> {
     if !Path::new("/etc/snapper/configs/root").exists() {
         return Ok(None);
     }

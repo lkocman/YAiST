@@ -520,10 +520,24 @@ impl App {
                 return;
             }
         }
+        // SELinux leads with its switch too (and Set up SELinux while it
+        // isn't); the state is read from the system, cheaply, each frame.
+        let selinux = m.spec.id == "selinux";
+        if selinux {
+            let state = yaist_ui::selinux_state();
+            self.selinux_switch(ui, &state);
+            ui.add_space(18.0);
+            // Not running: the switch says it all (the overview would only
+            // fail with "not enabled"), and labels, ports and denials have
+            // nothing to work on yet.
+            if !matches!(state, yaist_ui::SelinuxState::Enforcing | yaist_ui::SelinuxState::Permissive { .. }) {
+                return;
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            // The switch above does that.
-            let actions = m.actions.iter().filter(|a| !(snapshots && a.id == SET_UP_ACTION));
+            // The switches above do that.
+            let actions = m.actions.iter().filter(|a| !(snapshots && a.id == SET_UP_ACTION) && !(selinux && a.id == yaist_ui::SELINUX_SET_UP.id));
             for (k, a) in actions.enumerate() {
                 let kind = if k == 0 { Kind::Primary } else { Kind::Secondary };
                 if widgets::button(ui, a.title, kind, 0.0).on_hover_text(a.description).clicked() {
@@ -1261,6 +1275,88 @@ impl App {
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new("Installs snapper and its plugins, then configures it for /. Do this before any upgrade.")
+                        .size(12.5)
+                        .color(t.muted),
+                );
+            }
+        });
+    }
+
+    /// The head of the SELinux panel: a big switch, on when enforcing.
+    /// Turning it off is permissive until the next reboot, not a switch-off
+    /// for good; turning it on is enforcing for good (config and the kernel
+    /// option agree). Not set up: the switch only shows, Set up SELinux does.
+    fn selinux_switch(&mut self, ui: &mut Ui, s: &yaist_ui::SelinuxState) {
+        use yaist_ui::SelinuxState as S;
+        let t = Tokens::get(ui.ctx());
+        let (badge, colour, text): (&str, Color32, String) = match s {
+            S::Enforcing => (
+                "Enforcing",
+                t.good,
+                "SELinux blocks what its policy doesn't allow. Turning it off makes it permissive until the next reboot.".into(),
+            ),
+            S::Permissive { until_reboot: true } => (
+                "Permissive",
+                t.warn,
+                "Only logging what it would block, until the next reboot, which brings enforcing back. Turn it on to enforce now.".into(),
+            ),
+            S::Permissive { until_reboot: false } => (
+                "Permissive",
+                t.warn,
+                "Only logging what it would block, also after reboots. Check Recent denials, then turn it on: enforcing for good.".into(),
+            ),
+            S::AtNextBoot(mode) => (
+                "Next boot",
+                t.warn,
+                format!("Starts {mode} at the next boot, which relabels every file and takes long: don't switch the computer off."),
+            ),
+            S::Off => ("Off", t.bad, "Installed but turned off. Turn it on: enforcing from the next boot, which relabels every file.".into()),
+            S::NotSetUp(why) => ("Not set up", t.faint, why.replace("SELinux → Set up SELinux", "Set up SELinux (below)")),
+        };
+        let stroke = if matches!(s, S::Enforcing) { t.hairline() } else { Stroke::new(1.5, colour) };
+        // What a click on the switch proposes: (mode, persistent).
+        let click = match s {
+            S::Enforcing => Some(("permissive", false)),
+            S::Permissive { .. } | S::Off => Some(("enforcing", true)),
+            S::AtNextBoot(_) | S::NotSetUp(_) => None,
+        };
+        Frame::new().fill(t.bg).stroke(stroke).inner_margin(Margin::same(18)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                let tip = match click {
+                    Some(("permissive", _)) => "Permissive until the next reboot: you confirm it first",
+                    Some(_) => "Enforcing, also after reboots: you confirm it first",
+                    None => "",
+                };
+                let on = matches!(s, S::Enforcing);
+                let clicked = ui.add_enabled_ui(click.is_some(), |ui| widgets::switch(ui, on, t.good, 36.0)).inner.on_hover_text(tip).clicked();
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        ui.label(RichText::new("SELinux").font(FontId::new(22.0, theme::display())).color(t.ink_strong));
+                        widgets::badge(ui, badge, colour);
+                    });
+                    ui.label(RichText::new(&text).size(13.5).color(t.ink));
+                });
+                if let (true, Some((mode, persistent))) = (clicked, click) {
+                    let mut raw = Map::new();
+                    raw.insert("mode".into(), Value::String(mode.into()));
+                    raw.insert("persistent".into(), Value::String(persistent.to_string()));
+                    self.acts.push(Act::Propose("selinux.set_mode", raw));
+                }
+            });
+            if let S::NotSetUp(_) = s {
+                ui.add_space(12.0);
+                if widgets::button(ui, yaist_ui::SELINUX_SET_UP.title, Kind::Primary, 200.0)
+                    .on_hover_text(yaist_ui::SELINUX_SET_UP.description)
+                    .clicked()
+                {
+                    self.acts.push(Act::Propose(yaist_ui::SELINUX_SET_UP.id, Map::new()));
+                }
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Takes a snapshot, installs the SELinux pattern, sets the kernel options and starts permissive at the next boot.")
                         .size(12.5)
                         .color(t.muted),
                 );
