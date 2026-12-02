@@ -331,6 +331,21 @@ pub fn row_args(spec: &ActionSpec, table: &Table, row: &[String]) -> serde_json:
     raw
 }
 
+pub use yaist_modules::selinux::{State as SelinuxState, SET_UP as SELINUX_SET_UP};
+
+/// SELinux's state for its switch: the system's, or the one a demo scene
+/// pretends (`YAIST_DEMO_SCENE`, for screenshots: the kernel can't be
+/// changed from a container).
+pub fn selinux_state() -> SelinuxState {
+    match std::env::var("YAIST_DEMO_SCENE").as_deref() {
+        Ok("selinux-not-set-up") => SelinuxState::NotSetUp(
+            "This system boots with AppArmor. SELinux → Set up SELinux moves it to SELinux (the SELinux pattern and the kernel options security=selinux selinux=1).".into(),
+        ),
+        Ok("selinux-permissive") => SelinuxState::Permissive { until_reboot: true },
+        _ => yaist_modules::selinux::state(),
+    }
+}
+
 /// The row actions that go with this table: those taking at least one
 /// parameter from its columns (a module's tables can differ, like the
 /// updates: patches on Leap, packages on rolling releases).

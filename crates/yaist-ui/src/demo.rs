@@ -19,6 +19,8 @@ pub const SCENES: &[&str] = &[
     "report-disk-full",
     "report-distro",
     "report-yaist",
+    "selinux-not-set-up",
+    "selinux-permissive",
     "snapshots-off",
     "snapshots-unavailable",
     "update-done",
@@ -180,6 +182,10 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                 "Installation of libxshmfence1-1.3.2-160100.2.1.x86_64 failed:\nError: Subprocess failed. Error: RPM failed: Command exited with status 1.\nyaist-helper: the upgrade is incomplete: os-release says version 16.0, not 16.1; 161 packages are still to be upgraded",
             ),
         ],
+        // SELinux's switch in a state the kernel of a container can't show
+        // (crate::selinux_state reads the scene): not set up (AppArmor), and
+        // permissive until the next reboot.
+        "selinux-not-set-up" | "selinux-permissive" => vec![Entry::Command("/selinux status".into())],
         // Snapshots not set up: the Snapshots panel leads with setting them up.
         "snapshots-off" | "snapshots-unavailable" => {
             let fs = if name == "snapshots-off" { "btrfs" } else { "ext4" };

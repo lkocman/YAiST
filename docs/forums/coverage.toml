@@ -145,8 +145,8 @@ gap = "Touchpad, webcam, fingerprint state"
 
 [selinux]
 level = "helps"
-yaist = "SELinux: mode, booleans, denials, labels, ports"
-gap = "A targeted allow for a blocked service; the switch and the SELinux pattern"
+yaist = "SELinux: the switch (permissive until reboot, enforcing for good), set up from AppArmor with the pattern, mode, booleans, denials, labels, ports"
+gap = "A targeted allow for a blocked service"
 
 [immutable]
 level = "helps"

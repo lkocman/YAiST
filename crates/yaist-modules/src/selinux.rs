@@ -10,7 +10,7 @@ use anyhow::{bail, Result};
 use yaist_core::shell_quote as sq;
 use yaist_core::{validate, ActionSpec, Context, ModuleSpec, Output, Param, Registry, Risk, Table};
 
-use crate::helper;
+use crate::{boot, helper, packages};
 
 const SELINUXFS: &str = "/sys/fs/selinux";
 /// openSUSE's selinux-autorelabel relabels everything at boot when this exists.
@@ -63,6 +63,14 @@ const SET_MODE: ActionSpec = ActionSpec {
         Param::choice("mode", &["enforcing", "permissive"], "New mode"),
         Param::boolean("persistent", "Keep the mode after reboot (writes /etc/selinux/config)").default("true"),
     ],
+};
+
+pub const SET_UP: ActionSpec = ActionSpec {
+    id: "selinux.set_up",
+    title: "Set up SELinux",
+    description: "Move this system to SELinux, e.g. from AppArmor: take a snapshot, install the SELinux pattern (patterns-base-selinux, with the targeted policy), set the kernel options security=selinux and selinux=1 (and enforcing=0 where an enforcing option is set), and start permissive at the next boot, which relabels every file and takes long. Afterwards check Recent denials, then turn enforcing on. Not for immutable systems: they come with SELinux.",
+    risk: Risk::Dangerous,
+    params: &[],
 };
 
 const RESTORE_LABELS: ActionSpec = ActionSpec {
@@ -145,8 +153,9 @@ pub fn register(reg: &mut Registry) {
                 bail!("the SELinux policy '{policy}' is not installed: install the SELinux pattern (patterns-base-selinux) first");
             }
             helper::run(&ctx, &["selinux-set-mode", mode]).await?;
+            let aligned = align_kernel_option(&ctx, mode).await?;
             return Ok(Output::Done(format!(
-                "SELinux will be {mode} after the next reboot. That boot relabels every file, which can take many minutes on a big disk: don't switch the computer off while it runs."
+                "SELinux will be {mode} after the next reboot{aligned}. That boot relabels every file, which can take many minutes on a big disk: don't switch the computer off while it runs."
             )));
         }
         if persistent {
@@ -154,13 +163,33 @@ pub fn register(reg: &mut Registry) {
         } else {
             ctx.run_privileged(&["/usr/sbin/setenforce", if mode == "enforcing" { "1" } else { "0" }]).await?;
         }
-        let mut done = format!("SELinux is now {mode}{}", if persistent { ", also after reboots" } else { " (until reboot)" });
-        if let Some(note) = persistent.then(|| boot_override(&cmdline, mode)).flatten() {
-            done = format!("{done}. {note}");
-        }
-        Ok(Output::Done(done))
+        let aligned = if persistent { align_kernel_option(&ctx, mode).await? } else { String::new() };
+        Ok(Output::Done(format!(
+            "SELinux is now {mode}{}{aligned}",
+            if persistent { ", also after reboots" } else { " until the next reboot, which brings back the mode it boots with" }
+        )))
     });
 
+    reg.action(SET_UP, |ctx, _| async move { set_up(&ctx).await });
+    reg.already_done(SET_UP.id, |_, _| async move {
+        match state() {
+            State::Enforcing | State::Permissive { .. } => Some(format!("SELinux is already running ({})", current_mode())),
+            State::AtNextBoot(mode) => Some(format!("SELinux is already set up: it starts {mode} at the next boot")),
+            State::Off => Some("SELinux is already installed, only turned off: use Set mode (enforcing)".to_owned()),
+            State::NotSetUp(_) => None,
+        }
+    });
+    reg.shell(SET_UP.id, |_, _| {
+        vec![
+            "sudo snapper create --description 'before setting up SELinux'".into(),
+            "sudo zypper install patterns-base-selinux".into(),
+            "sudo update-bootloader --add-option security=selinux --config".into(),
+            "sudo update-bootloader --add-option selinux=1 --config".into(),
+            "sudo sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config".into(),
+            "sudo touch /etc/selinux/.autorelabel".into(),
+            "sudo reboot   # the first boot relabels every file".into(),
+        ]
+    });
     reg.action(RESTORE_LABELS, |ctx, args| async move {
         require_enabled()?;
         let path = args.str("path");
@@ -271,6 +300,83 @@ fn current_mode() -> &'static str {
     }
 }
 
+/// A persistent mode also goes into the kernel options when they already
+/// have enforcing=: the kernel option wins over /etc/selinux/config at boot,
+/// so both have to say the same. Without one, the config decides and the
+/// options stay as they are. What to add to the outcome.
+async fn align_kernel_option(ctx: &Context, mode: &str) -> Result<String> {
+    let want = if mode == "enforcing" { "1" } else { "0" };
+    match kernel_param(&boot::next_boot_options(ctx).await, "enforcing") {
+        Some(v) if v != want => {
+            boot::set_options(ctx, &[&format!("enforcing={want}")]).await?;
+            Ok(format!(", and the kernel option enforcing={want} to match"))
+        }
+        _ => Ok(String::new()),
+    }
+}
+
+/// What the SELinux switch shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum State {
+    Enforcing,
+    /// Running permissive; `until_reboot`: the system boots enforcing.
+    Permissive {
+        until_reboot: bool,
+    },
+    /// Not running yet, set to start in this mode at the next boot.
+    AtNextBoot(String),
+    /// Installed and able to start, but turned off.
+    Off,
+    /// Needs setting up first (another security module, no policy,
+    /// selinux=0); why, in plain words.
+    NotSetUp(String),
+}
+
+pub fn state() -> State {
+    let configured_mode = configured("SELINUX");
+    if enabled() {
+        return if current_mode() == "enforcing" { State::Enforcing } else { State::Permissive { until_reboot: configured_mode == "enforcing" } };
+    }
+    let relabel = Path::new(RELABEL_FLAG).exists() || Path::new("/.autorelabel").exists();
+    if relabel && matches!(configured_mode.as_str(), "enforcing" | "permissive") {
+        return State::AtNextBoot(configured_mode);
+    }
+    let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let lsm = std::fs::read_to_string("/sys/kernel/security/lsm").unwrap_or_default();
+    let policy = match configured("SELINUXTYPE") {
+        p if p.is_empty() => "targeted".to_owned(),
+        p => p,
+    };
+    if let Some(why) = cannot_start(&cmdline, &lsm) {
+        return State::NotSetUp(why);
+    }
+    if !Path::new("/etc/selinux").join(&policy).join("policy").is_dir() {
+        return State::NotSetUp("The SELinux policy isn't installed.".into());
+    }
+    State::Off
+}
+
+/// Set up SELinux: snapshot, pattern, kernel options, permissive at the
+/// next boot with a relabel.
+async fn set_up(ctx: &Context) -> Result<Output> {
+    if ctx.distro.transactional {
+        bail!("Immutable systems come with SELinux set up; this one has it turned off by its boot options or configuration: see SELinux → Status");
+    }
+    let snapshot = boot::snapshot_first(ctx, "before setting up SELinux").await?;
+    packages::pkg_op(ctx, "install", &["patterns-base-selinux"]).await?;
+    let mut opts = vec!["security=selinux", "selinux=1"];
+    // An enforcing= option overrides the config at boot: start permissive.
+    if kernel_param(&boot::next_boot_options(ctx).await, "enforcing").is_some() {
+        opts.push("enforcing=0");
+    }
+    boot::set_options(ctx, &opts).await?;
+    helper::run(ctx, &["selinux-set-mode", "permissive", "--next-boot"]).await?;
+    let snap = snapshot.map(|n| format!(" (snapshot {n} taken first)")).unwrap_or_default();
+    Ok(Output::Done(format!(
+        "SELinux is set up{snap}: it starts permissive at the next boot, which relabels every file and takes long (don't switch the computer off). Then check SELinux → Recent denials and turn it on (enforcing)."
+    )))
+}
+
 /// The last value of a kernel parameter (the kernel uses the last one).
 fn kernel_param<'a>(cmdline: &'a str, key: &str) -> Option<&'a str> {
     cmdline.split_whitespace().filter_map(|w| w.strip_prefix(key)?.strip_prefix('=')).next_back()
@@ -281,7 +387,7 @@ fn kernel_param<'a>(cmdline: &'a str, key: &str) -> Option<&'a str> {
 fn cannot_start(cmdline: &str, lsm: &str) -> Option<String> {
     if kernel_param(cmdline, "selinux") == Some("0") {
         return Some(
-            "The kernel command line has selinux=0, which keeps SELinux off whatever its configuration says. Remove it from the kernel boot options first, then try again."
+            "The kernel command line has selinux=0, which keeps SELinux off whatever its configuration says. SELinux → Set up SELinux changes it to selinux=1."
                 .into(),
         );
     }
@@ -289,9 +395,9 @@ fn cannot_start(cmdline: &str, lsm: &str) -> Option<String> {
         return None;
     }
     Some(if lsm.contains("apparmor") {
-        "This system boots with AppArmor. Moving to SELinux needs 'security=selinux selinux=1' in the kernel boot options and the SELinux pattern (patterns-base-selinux) first; then try again.".into()
+        "This system boots with AppArmor. SELinux → Set up SELinux moves it to SELinux (the SELinux pattern and the kernel options security=selinux selinux=1).".into()
     } else {
-        "The kernel doesn't start SELinux. Add 'security=selinux selinux=1' to the kernel boot options first, then try again.".into()
+        "The kernel doesn't start SELinux. SELinux → Set up SELinux adds the kernel options security=selinux selinux=1.".into()
     })
 }
 
@@ -330,8 +436,8 @@ fn status() -> Output {
             facts.push(("Mode at boot".into(), at_boot));
         }
         let lsm = std::fs::read_to_string("/sys/kernel/security/lsm").unwrap_or_default();
-        let how =
-            cannot_start(&cmdline, &lsm).unwrap_or_else(|| "/selinux set-mode enforcing, then reboot (the first boot relabels every file)".into());
+        let how = cannot_start(&cmdline, &lsm)
+            .unwrap_or_else(|| "Turn it on (Set mode: enforcing), then reboot; the first boot relabels every file".into());
         facts.push(("To turn it on".into(), how));
         return Output::Facts(facts);
     }

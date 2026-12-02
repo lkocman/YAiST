@@ -47,7 +47,7 @@ Topics per year run from December to November. A topic can belong to several the
 | [Login screen and session](../knowledge-base/login.md) | 122 | 72 | 50 | 50,472 | 32% | 🟡 helps | Troubleshoot: boot log; Snapshots: roll back | Display manager and session switch, autologin | [Leap 16 update, no graphical login screen - only in rescue m](https://forums.opensuse.org/t/188601) |
 | [Laptop hardware: touchpad, webcam, fingerprint](../knowledge-base/laptop.md) | 117 | 65 | 52 | 42,565 | 27% | 📖 explains it | none | Touchpad, webcam, fingerprint state | [Installing asusctl + supergfxctl for ASUS ROG Laptops](https://forums.opensuse.org/t/187687) |
 | [Server services: mail, web, DNS, directory](../knowledge-base/server.md) | 91 | 47 | 44 | 23,520 | 30% | 📖 explains it | Firewall, SELinux | Web and mail server set-ups | [Digikam cannot connect to external server mysql database](https://forums.opensuse.org/t/185373) |
-| [SELinux / AppArmor](../knowledge-base/selinux.md) | 81 | 36 | 45 | 29,491 | 35% | 🟡 helps | SELinux: mode, booleans, denials, labels, ports | A targeted allow for a blocked service; the switch and the SELinux pattern | [How to remove SELinux and go back to using AppArmor](https://forums.opensuse.org/t/183245) |
+| [SELinux / AppArmor](../knowledge-base/selinux.md) | 81 | 36 | 45 | 29,491 | 35% | 🟡 helps | SELinux: the switch (permissive until reboot, enforcing for good), set up from AppArmor with the pattern, mode, booleans, denials, labels, ports | A targeted allow for a blocked service | [How to remove SELinux and go back to using AppArmor](https://forums.opensuse.org/t/183245) |
 | [Building and development, OBS packaging](../knowledge-base/devel.md) | 79 | 53 | 26 | 28,430 | 26% | ❌ not yet | none | Out of scope | [Compiling drivers from special github for debian](https://forums.opensuse.org/t/184236) |
 | [Firewall](../knowledge-base/firewall.md) | 25 | 16 | 9 | 9,008 | 44% | ✅ fixes it | Firewall: open ports, allow services, zones |  | [Firewall blocks ikev2 traffic but logs no drops or rejects](https://forums.opensuse.org/t/184842) |
 
@@ -67,7 +67,7 @@ From the gaps the sample showed most often:
 1. **Repair after a failed update or boot**: rebuild the initrd, check fstab and the bootloader, detect a half-done `zypper dup`, offer the snapshot to roll back to.
 2. **Graphics health**: NVIDIA module missing for the running kernel, legacy drivers, holding a driver version, hybrid GPUs, Mesa from third-party repositories.
 3. **zypper vendor conflicts**: Packman and third-party packages explained, and switched back to openSUSE's.
-4. **SELinux**: a targeted allow for a blocked service instead of permissive mode; the SELinux switch and pattern.
+4. **SELinux**: a targeted allow for a blocked service instead of permissive mode.
 5. **Small toggles**: autologin, Wayland or X11, lid and idle behaviour, starting a service, remote desktop.
 6. **Set-ups people do by hand**: a Samba share (with firewall and SELinux), virtualization, scanners, audio overview.
 7. **Clean up repositories**: unused and failing ones.

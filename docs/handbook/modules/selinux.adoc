@@ -38,6 +38,29 @@ SELinux's protection off, so switch back afterwards.
 
 There is a third state, *disabled*: SELinux doesn't run at all.
 
+[[selinux-switch]]
+The SELinux page starts with a switch showing which it is. It is on when
+SELinux is enforcing:
+
+* Turning it **off** makes SELinux permissive **until the next reboot**,
+  which brings enforcing back. That is the right way to try whether
+  SELinux is what stops a program: nothing stays weakened by accident.
+  For a lasting change, use *Set mode*.
+* Turning it **on** makes SELinux enforcing **for good**: now, and in
+  `/etc/selinux/config` for the next boots. When the kernel options have
+  an `enforcing=` option, which wins over the configuration at boot, YAiST
+  sets it to match, so both say the same.
+* While SELinux starts at the next boot (after *Set up SELinux*, or
+  turning it on), the switch says so: that boot relabels every file and
+  takes long.
+* On a system that doesn't use SELinux yet, for example one that boots
+  with AppArmor, the switch only shows, and *Set up SELinux* below it moves
+  the system to SELinux.
+
+Both directions show a plan first, marked in red. While SELinux isn't
+running, the page shows only the switch: labels, ports and denials have
+nothing to work on until it does.
+
 === Booleans
 
 A boolean is an on/off switch in the policy for a common need, such as
@@ -279,6 +302,11 @@ red either way, because permissive mode turns off SELinux's protection.
 When SELinux is already in the mode you asked for, now and after a reboot,
 YAiST says *Nothing to do*.
 
+A lasting mode also goes into the kernel options when they have an
+`enforcing=` option: at boot that option wins over `/etc/selinux/config`,
+so YAiST makes both say the same instead of leaving the boot to contradict
+the configuration.
+
 When the kernel command line forces a mode (`enforcing=0`), YAiST still
 changes the configuration but tells you that the system keeps booting in
 the forced mode until you remove the option from the kernel boot options.
@@ -323,6 +351,52 @@ sudo sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
 ****
 // END GENERATED
 
+=== Set up SELinux
+
+New openSUSE installations use SELinux; older ones, and those upgraded
+from them, often boot with AppArmor instead. *Set up SELinux* moves such a
+system to SELinux, the way openSUSE documents it:
+
+. It takes a snapshot to roll back to.
+. It installs the SELinux pattern (`patterns-base-selinux`), with the
+  targeted policy and the tool that relabels the files at boot.
+. It sets the kernel options `security=selinux selinux=1` (replacing
+  `security=apparmor` or `selinux=0`), and `enforcing=0` where the kernel
+  options already have an `enforcing=` option.
+. It sets SELinux to start **permissive** at the next boot and asks for a
+  full relabel.
+
+Then reboot. That boot gives every file its label, which can take many
+minutes on a big disk: don't switch the computer off while it runs.
+SELinux then runs permissive: it only logs what it would block. Check
+*Recent denials* for programs you use, fix what they show, then turn the
+switch on (enforcing).
+
+Immutable systems come with SELinux set up; YAiST doesn't offer this
+there.
+
+// BEGIN GENERATED selinux.set_up -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.set_up]]
+[.operation]
+****
+Move this system to SELinux, e.g. from AppArmor: take a snapshot, install the SELinux pattern (patterns-base-selinux, with the targeted policy), set the kernel options security=selinux and selinux=1 (and enforcing=0 where an enforcing option is set), and start permissive at the next boot, which relabels every file and takes long. Afterwards check Recent denials, then turn enforcing on. Not for immutable systems: they come with SELinux.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+.In the terminal
+[source,shell]
+----
+sudo snapper create --description 'before setting up SELinux'
+sudo zypper install patterns-base-selinux
+sudo update-bootloader --add-option security=selinux --config
+sudo update-bootloader --add-option selinux=1 --config
+sudo sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config
+sudo touch /etc/selinux/.autorelabel
+sudo reboot   # the first boot relabels every file
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED selinux -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux-at-a-glance]]
 === SELinux at a glance
@@ -336,6 +410,7 @@ sudo sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
 |<<selinux.denials,Recent denials>> |straight away
 |<<selinux.set_boolean,Set boolean>> |after you confirm
 |<<selinux.set_mode,Set mode>> |after you confirm (hard to undo)
+|<<selinux.set_up,Set up SELinux>> |after you confirm (hard to undo)
 |<<selinux.restore_labels,Restore labels>> |after you confirm
 |<<selinux.allow_port,Allow port>> |after you confirm
 |<<selinux.label_path,Label directory>> |after you confirm

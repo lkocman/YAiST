@@ -20,16 +20,19 @@ use super::{exec, R};
 const CONFIG: &str = "/etc/selinux/config";
 const SEMANAGE: &str = "/usr/sbin/semanage";
 
-pub fn set_mode(mode: &str) -> R {
+/// The mode now and for good. `next_boot`: SELinux is being set up and the
+/// kernel options that start it were just changed, so it isn't running and
+/// the running kernel can't tell yet: only the config and a relabel.
+pub fn set_mode(mode: &str, next_boot: bool) -> R {
     let enforce = match mode {
         "enforcing" => "1",
         "permissive" => "0",
         _ => return Err(format!("unknown mode {mode}")),
     };
-    let running = Path::new("/sys/fs/selinux/enforce").exists();
+    let running = !next_boot && Path::new("/sys/fs/selinux/enforce").exists();
     if running {
         exec("/usr/sbin/setenforce", &[enforce])?;
-    } else {
+    } else if !next_boot {
         let lsm = std::fs::read_to_string("/sys/kernel/security/lsm").unwrap_or_default();
         if !lsm.split(',').any(|m| m.trim() == "selinux") {
             return Err("the kernel does not start SELinux (see the kernel command line); nothing changed".into());
