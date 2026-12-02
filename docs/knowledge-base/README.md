@@ -1,0 +1,56 @@
+# Knowledge base: what openSUSE users ask, and what solved it
+
+One page per theme, built from the most-viewed threads of the past two
+years on [forums.opensuse.org](https://forums.opensuse.org): the questions
+people ask, what caused them, what fixed them, and where YAiST does it.
+The themes, their counts and how well YAiST covers them are in
+[the forum analysis](../forums/README.md).
+
+The answers come from the community. They are summarised in our own
+words, with links to the threads, and each one says how far to trust it.
+
+## Confidence
+
+Every answer ends with a line like
+
+    Confidence: high (accepted, answered by a moderator, Leap 16.0, 2026); reviewed: no
+
+- **high**: the asker or a moderator accepted the answer, it comes from an
+  experienced member (Discourse trust level 3 or more, or staff) or others
+  liked it, and it still applies to current releases (Tumbleweed,
+  Slowroll, Leap 16).
+- **medium**: accepted but older or from a newer member; or not accepted,
+  but the asker confirmed that it worked, or others liked it.
+- **low**: anything else. Kept as a pointer to the thread ("what people
+  tried"), not as advice.
+
+The level can only be lowered by a reviewer's judgement (an answer that
+doesn't really fit the question, applies only to an old release, or is
+risky), never raised above what the signals give.
+
+## How YAiST's assistant uses it
+
+The knowledge base is a lookaside, not a source of commands:
+
+- **high**: the assistant may explain the fix, and offer the YAiST action
+  that does it.
+- **medium**: "others solved it like this", with the thread link.
+- **low**: only the thread link.
+
+Changes still go through YAiST's actions and a plan you confirm; nothing
+here is run because a page says so.
+
+## Reviewing an entry
+
+Check the fix on a current release (or against current documentation),
+correct what's outdated, and replace `reviewed: no` with
+`reviewed: <date>, <name>`. A reviewed entry may then be raised to the
+level it deserves.
+
+## Adding or updating pages
+
+The threads come from `scripts/forum-report.py` (see
+[the forum analysis](../forums/README.md)). Keep to the page layout: a
+short intro with the theme's topic count, then per question what causes
+it, what fixed it, caveats, "In YAiST", the threads, and the confidence
+line.
