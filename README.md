@@ -32,7 +32,7 @@ We read every question asked on [forums.opensuse.org](https://forums.opensuse.or
 | 6 | Installation (Agama, partitioning, USB), e.g. [Leap 16.0 online installer "not working"](https://forums.opensuse.org/t/190197) | 385 | 📖 explains it: none (YAiST runs on an installed system) |
 | 7 | Network: Wi-Fi, Ethernet, DNS, VPN, e.g. [Anyone else having problems using Mullvad VPN since rec](https://forums.opensuse.org/t/182295) | 317 | 🟡 helps: Network: diagnose, DNS fix, static IP, DHCP, bridges; Firewall |
 | 8 | Release upgrades (15.6 → 16, 16.0 → 16.1), e.g. [How to upgrade 15.6 to 16.0](https://forums.opensuse.org/t/190386) | 301 | ✅ fixes it: Upgrade: newer Leap, Tumbleweed, Slowroll, SLE, with a snapshot first and what's new |
-| 9 | Repositories and mirrors, e.g. [Leap 16 repositories](https://forums.opensuse.org/t/190830) | 292 | ✅ fixes it: Repositories: openSUSE-repos or a fast mirror, add, enable, disable, remove, non-oss, Flathub |
+| 9 | Repositories and mirrors, e.g. [Leap 16 repositories](https://forums.opensuse.org/t/190830) | 292 | ✅ fixes it: Repositories: openSUSE-repos or a fast mirror, clean up unused and failing ones, add, enable, disable, remove, non-oss, Flathub |
 | 10 | Kernel, modules, kmp/DKMS, e.g. [Leap 16.0 - kernel 7.0.0](https://forums.opensuse.org/t/193230) | 268 | 🟡 helps: Boot: kernels and options; Troubleshoot: kernel log |
 | 11 | Suspend, hibernate, power, e.g. [Hibernation no longer works](https://forums.opensuse.org/t/182988) | 244 | 📖 explains it: none |
 | 12 | Sound and Bluetooth, e.g. [Cracking in audio stream (again) --- getting worse more](https://forums.opensuse.org/t/184898) | 211 | 🟡 helps: Troubleshoot: collect sound information |

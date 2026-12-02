@@ -1309,7 +1309,7 @@ impl App {
         let reg = &self.session.registry;
         let Some(m) = reg.get(action).and_then(|s| reg.find_module(s.module())) else { return Vec::new() };
         let all: Vec<yaist_core::ActionSpec> =
-            m.row_actions.iter().filter(|id| yaist_ui::RESULT_ROW_ACTIONS.contains(id)).filter_map(|id| reg.get(id).copied()).collect();
+            m.row_actions.iter().filter(|id| yaist_ui::RESULT_ROW_ACTIONS.contains(&(action, **id))).filter_map(|id| reg.get(id).copied()).collect();
         yaist_ui::row_actions_for(&all, table).into_iter().filter(|a| !a.params.is_empty() && yaist_ui::row_action_is_direct(a, table)).collect()
     }
 

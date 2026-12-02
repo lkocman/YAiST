@@ -198,10 +198,16 @@ pub fn held_by_packagekit(plan: &Plan) -> bool {
     yaist_modules::packagekit::holds_the_lock(error, &tail.join("\n"))
 }
 
-/// Row actions a result table in the conversation offers on its rows (the
-/// mirror list: Use this mirror). Chosen one by one: a package search has
-/// the columns for Update too, which makes no sense for what isn't installed.
-pub const RESULT_ROW_ACTIONS: &[&str] = &[yaist_modules::mirrors::USE_MIRROR.id];
+/// Row actions a result table in the conversation offers on its rows, per
+/// action that produced the table: (producer, row action). Chosen one by
+/// one: a package search has the columns for Update too, which makes no
+/// sense for what isn't installed, and a plain repository list shouldn't
+/// put Remove next to the distribution's repositories.
+pub const RESULT_ROW_ACTIONS: &[(&str, &str)] = &[
+    (yaist_modules::mirrors::FIND.id, yaist_modules::mirrors::USE_MIRROR.id),
+    ("repos.clean_up", "repos.disable"),
+    ("repos.clean_up", "repos.remove"),
+];
 
 /// The ways out when PackageKit holds the zypper lock, as action ids:
 /// stop and mask it (it stays installed), or remove it.
