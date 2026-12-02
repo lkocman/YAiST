@@ -33,12 +33,12 @@ flatpak remotes --user
 [[media.set_up]]
 [.operation]
 ****
-Set up one item of the gaming and media checklist: graphics (Vulkan driver, or NVIDIA drivers), non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec) or flathub.
+Set up one item of the gaming and media checklist: graphics (Vulkan driver, or NVIDIA drivers), non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources).
 
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
-`item`:: What to set up: `graphics`, `non-oss`, `steam`, `controllers`, `selinux`, `gamemode`, `openh264`, `flathub` (required)
+`item`:: What to set up: `graphics`, `non-oss`, `steam`, `controllers`, `selinux`, `gamemode`, `openh264`, `flathub`, `streaming` (required)
 
 .In the terminal, on Tumbleweed
 [source,shell]
@@ -177,6 +177,67 @@ opi codecs
 ****
 // END GENERATED
 
+=== Set up streaming
+
+Streaming and recording in YAiST means *OBS Studio*, the program most
+streamers use: *Set up streaming* installs it and the virtual camera,
+which lets video calls use OBS's picture as a camera. Afterwards, start
+*OBS Studio* from your applications menu (or run
+`flatpak run com.obsproject.Studio` for the Flatpak, `obs` for the RPM).
+For a video call, click *Start Virtual Camera* in OBS and choose *OBS
+Virtual Camera* as the camera in the call.
+OBS Studio comes from one of three places; pick one:
+
+flathub (the default):: The Flatpak from Flathub, installed for you. It
+brings its own codecs and plug-ins and is updated with your other
+Flatpak apps. With the NVIDIA driver, hardware encoding works too.
+packman:: Packman's RPM, with full codecs and NVIDIA's hardware encoder
+(NVENC). Like *Full codecs (Packman)*, it first takes a snapshot, then
+switches the multimedia packages to Packman's builds. Not for immutable
+systems.
+opensuse:: openSUSE's own RPM, official and simple. It lacks some codecs
+and features that aren't fully open, such as H.264 and H.265 encoding and
+NVENC. Tumbleweed has it; Leap doesn't, so there choose Flathub or
+Packman.
+
+Whichever you choose, YAiST installs the virtual camera: the
+`v4l2loopback` kernel module (loaded at every boot from then on), its
+tool and `v4l-utils`, and loads it right away, so *Start Virtual Camera*
+in OBS works without a reboot. On immutable systems it arrives with the
+next snapshot, after the reboot. The checklist's *streaming* row shows
+what is set up; its *Set up* button takes the Flathub OBS Studio.
+
+// BEGIN GENERATED media.set_up_streaming -- written by `yaist docs` from the module's code; edit the code, not this block
+[[media.set_up_streaming]]
+[.operation]
+****
+Set up streaming and recording: OBS Studio and the virtual camera (v4l2loopback, so video calls can use OBS's output). OBS from: flathub (the Flatpak, for the user; brings its own codecs, hardware encoding works with the NVIDIA driver), packman (Packman's RPM: full codecs and NVIDIA's NVENC; switches multimedia packages to Packman after a snapshot, not for immutable systems) or opensuse (openSUSE's own RPM, on Tumbleweed only; without some codecs and features that aren't fully open, such as H.264/H.265 encoding and NVENC).
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`source`:: Where OBS Studio comes from: `flathub`, `packman`, `opensuse` (default: `flathub`)
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub com.obsproject.Studio
+sudo zypper install v4l2loopback-kmp-default v4l2loopback-autoload v4l2loopback-utils v4l-utils
+sudo modprobe v4l2loopback
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub com.obsproject.Studio
+sudo transactional-update --continue pkg install v4l2loopback-kmp-default v4l2loopback-autoload v4l2loopback-utils v4l-utils
+sudo reboot
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED media -- written by `yaist docs` from the module's code; edit the code, not this block
 [[media-at-a-glance]]
 === Gaming & media at a glance
@@ -189,6 +250,7 @@ opi codecs
 |<<media.set_up,Set up>> |after you confirm
 |<<media.set_up_gaming,Set up gaming>> |after you confirm
 |<<media.openh264,Install openh264>> |after you confirm
+|<<media.set_up_streaming,Set up streaming>> |after you confirm
 |<<media.packman_codecs,Full codecs (Packman)>> |after you confirm (hard to undo)
 |===
 // END GENERATED

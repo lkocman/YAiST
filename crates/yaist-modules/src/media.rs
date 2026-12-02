@@ -12,7 +12,11 @@ use yaist_core::{ActionSpec, Context, Distro, ModuleSpec, Output, Param, Registr
 use crate::{flatpak, helper, packages, zypper};
 
 const STEAM_FLATPAK: &str = "com.valvesoftware.Steam";
-const ITEMS: &[&str] = &["graphics", "non-oss", "steam", "controllers", "selinux", "gamemode", "openh264", "flathub"];
+const OBS_FLATPAK: &str = "com.obsproject.Studio";
+/// The virtual camera: the v4l2loopback kernel module (loaded at boot by
+/// -autoload), its control tool, and v4l-utils.
+const VIRTUAL_CAMERA: &[&str] = &["v4l2loopback-kmp-default", "v4l2loopback-autoload", "v4l2loopback-utils", "v4l-utils"];
+const ITEMS: &[&str] = &["graphics", "non-oss", "steam", "controllers", "selinux", "gamemode", "openh264", "flathub", "streaming"];
 
 const STATUS: ActionSpec = ActionSpec {
     id: "media.status",
@@ -25,7 +29,7 @@ const STATUS: ActionSpec = ActionSpec {
 const SET_UP: ActionSpec = ActionSpec {
     id: "media.set_up",
     title: "Set up",
-    description: "Set up one item of the gaming and media checklist: graphics (Vulkan driver, or NVIDIA drivers), non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec) or flathub.",
+    description: "Set up one item of the gaming and media checklist: graphics (Vulkan driver, or NVIDIA drivers), non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources).",
     risk: Risk::Change,
     params: &[Param::choice("item", ITEMS, "What to set up")],
 };
@@ -47,6 +51,14 @@ const OPENH264: ActionSpec = ActionSpec {
     params: &[],
 };
 
+const STREAMING: ActionSpec = ActionSpec {
+    id: "media.set_up_streaming",
+    title: "Set up streaming",
+    description: "Set up streaming and recording: OBS Studio and the virtual camera (v4l2loopback, so video calls can use OBS's output). OBS from: flathub (the Flatpak, for the user; brings its own codecs, hardware encoding works with the NVIDIA driver), packman (Packman's RPM: full codecs and NVIDIA's NVENC; switches multimedia packages to Packman after a snapshot, not for immutable systems) or opensuse (openSUSE's own RPM, on Tumbleweed only; without some codecs and features that aren't fully open, such as H.264/H.265 encoding and NVENC).",
+    risk: Risk::Change,
+    params: &[Param::choice("source", &["flathub", "packman", "opensuse"], "Where OBS Studio comes from").default("flathub")],
+};
+
 const PACKMAN: ActionSpec = ActionSpec {
     id: "media.packman_codecs",
     title: "Full codecs (Packman)",
@@ -59,7 +71,7 @@ pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "media",
         title: "Gaming & media",
-        tagline: "Steam, graphics drivers, codecs",
+        tagline: "Steam, graphics drivers, codecs, streaming (OBS Studio)",
         overview: STATUS.id,
         row_actions: &[SET_UP.id],
         overview_needs_admin: false,
@@ -68,6 +80,16 @@ pub fn register(reg: &mut Registry) {
     reg.action(SET_UP, |ctx, args| async move { set_up(&ctx, &[args.str("item")]).await });
     reg.action(GAMING, |ctx, _| async move { set_up(&ctx, &["graphics", "steam", "controllers", "selinux"]).await });
     reg.action(OPENH264, |ctx, _| async move { set_up(&ctx, &["openh264"]).await });
+    reg.action(STREAMING, |ctx, args| async move { set_up_streaming(&ctx, args.str("source")).await });
+    reg.already_done(STREAMING.id, |ctx, args| async move {
+        let camera = packages::rpm_installed(&ctx, VIRTUAL_CAMERA).await?.iter().all(|&i| i);
+        let obs = match args.str("source") {
+            "flathub" => flatpak::app_installed(&ctx, OBS_FLATPAK).await,
+            _ => packages::rpm_installed(&ctx, &["obs-studio"]).await?.iter().all(|&i| i),
+        };
+        (camera && obs).then(|| "OBS Studio and the virtual camera are already set up".to_owned())
+    });
+    reg.shell(STREAMING.id, |a, d| streaming_shell(a.str("source"), d));
     reg.action(PACKMAN, |ctx, _| async move {
         let out = helper::run(&ctx, &["codecs-packman"]).await?;
         Ok(Output::Done(packman_done(&out)))
@@ -259,10 +281,94 @@ async fn status(ctx: &Context) -> Result<Output> {
     row(&mut t, "packman", if packman { "enabled" } else { "optional" }, packman_detail.into());
     let flathub = flatpak::has_user_remote(ctx, flatpak::FLATHUB).await;
     row(&mut t, "flathub", if flathub { "enabled" } else { "missing" }, "Flathub for your user (flatpak --user)".into());
+    let obs = if flatpak::app_installed(ctx, OBS_FLATPAK).await {
+        Some("Flathub")
+    } else if packages::rpm_installed(ctx, &["obs-studio"]).await.unwrap_or_default().iter().all(|&i| i) {
+        Some("RPM")
+    } else {
+        None
+    };
+    let camera = packages::rpm_installed(ctx, &["v4l2loopback-kmp-default"]).await.unwrap_or_default().iter().all(|&i| i);
+    let (status, detail) = match (obs, camera) {
+        (Some(from), true) => ("installed", format!("OBS Studio ({from}) and the virtual camera")),
+        (Some(from), false) => ("missing", format!("OBS Studio ({from}); the virtual camera is missing: Set up streaming")),
+        (None, _) => ("optional", "OBS Studio and the virtual camera for streaming and recording: Set up streaming".to_owned()),
+    };
+    row(&mut t, "streaming", status, detail);
     Ok(Output::Table(t))
 }
 
+/// OBS Studio from the chosen source, and the virtual camera.
+async fn set_up_streaming(ctx: &Context, source: &str) -> Result<Output> {
+    let d = &ctx.distro;
+    let (from, run) = match source {
+        "flathub" => {
+            flatpak::ensure_installed(ctx).await?;
+            flatpak::ensure_flathub(ctx).await?;
+            flatpak::install(ctx, flatpak::FLATHUB, OBS_FLATPAK).await?;
+            ("the Flathub Flatpak, for you", format!("flatpak run {OBS_FLATPAK}"))
+        }
+        "packman" => {
+            if d.transactional {
+                bail!("Packman isn't for immutable systems: choose the Flathub OBS Studio, it brings its own codecs");
+            }
+            // As Full codecs (Packman) does it: a snapshot, then opi adds
+            // Packman and switches the multimedia packages to it.
+            helper::run(ctx, &["codecs-packman"]).await?;
+            packages::pkg_op(ctx, "install", &["obs-studio"]).await?;
+            ("Packman, with full codecs (a snapshot was taken first)", "obs".to_owned())
+        }
+        _ => {
+            let found = zypper::query(ctx, &["search", "--match-exact", "obs-studio"]).await.unwrap_or_default();
+            if !found.contains("name=\"obs-studio\"") {
+                bail!("openSUSE's repositories have no OBS Studio on {}: choose Flathub (or Packman)", d.pretty);
+            }
+            packages::pkg_op(ctx, "install", &["obs-studio"]).await?;
+            ("openSUSE's repositories (without some codecs and NVENC)", "obs".to_owned())
+        }
+    };
+    packages::pkg_op(ctx, "install", VIRTUAL_CAMERA).await?;
+    // Loaded at boot from now on; now too, so Start Virtual Camera works
+    // without a reboot (on immutable systems the module is in the next
+    // snapshot, so after the reboot).
+    let camera = if d.transactional {
+        "the virtual camera works after the reboot"
+    } else if ctx.run_privileged(&["/usr/sbin/modprobe", "v4l2loopback"]).await.is_ok() {
+        "the virtual camera is ready (OBS: Start Virtual Camera)"
+    } else {
+        "the virtual camera works after a reboot"
+    };
+    Ok(Output::Done(format!(
+        "Set up streaming: OBS Studio from {from}; {camera}. Start OBS Studio from your applications menu (or run `{run}`); for a video call, start its virtual camera and pick \"OBS Virtual Camera\" as the camera in the call."
+    )))
+}
+
+fn streaming_shell(source: &str, d: &Distro) -> Vec<String> {
+    let mut cmds = match source {
+        "flathub" => vec![
+            format!("flatpak remote-add --user --if-not-exists {} {}", flatpak::FLATHUB, flatpak::FLATHUB_URL),
+            format!("flatpak install --user {} {OBS_FLATPAK}", flatpak::FLATHUB),
+        ],
+        "packman" => vec![
+            "sudo snapper create --description 'before Packman codecs' --userdata important=yes".into(),
+            "sudo zypper install opi".into(),
+            "opi codecs".into(),
+            "sudo zypper install obs-studio".into(),
+        ],
+        _ => packages::pkg_cmd("install", "obs-studio", d),
+    };
+    cmds.extend(packages::pkg_cmd("install", &VIRTUAL_CAMERA.join(" "), d));
+    if !d.transactional {
+        cmds.push("sudo modprobe v4l2loopback".into());
+    }
+    cmds
+}
+
 async fn set_up(ctx: &Context, items: &[&str]) -> Result<Output> {
+    // The checklist's streaming row: OBS from Flathub, the usual choice.
+    if items == ["streaming"] {
+        return set_up_streaming(ctx, "flathub").await;
+    }
     let d = &ctx.distro;
     let gpus = gpus();
     let mut rpms: Vec<&str> = Vec::new();
@@ -335,6 +441,9 @@ async fn set_up(ctx: &Context, items: &[&str]) -> Result<Output> {
 
 /// Terminal equivalent of setting up `items` on distribution `d`.
 fn shell(items: &[&str], d: &Distro) -> Vec<String> {
+    if items == ["streaming"] {
+        return streaming_shell("flathub", d);
+    }
     let mut rpms: Vec<&str> = Vec::new();
     let mut cmds = Vec::new();
     for item in items {
