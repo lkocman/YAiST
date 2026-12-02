@@ -1,4 +1,4 @@
-= openSUSE Handbook: Looking after your system
+= openSUSE Handbook
 The openSUSE community
 :doctype: book
 :toc: left
