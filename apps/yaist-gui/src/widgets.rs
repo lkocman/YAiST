@@ -92,9 +92,17 @@ pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
     resp
 }
 
+/// The header's right side (text size, theme, window buttons) keeps its
+/// size on screen at any text size: multiply its widths and fonts by this.
+/// Zoomed with the rest, it grew from the right edge and slid under a
+/// pointer clicking A+, onto the theme switch and then Minimize.
+pub fn unzoomed(ui: &Ui) -> f32 {
+    1.0 / ui.ctx().zoom_factor()
+}
+
 pub fn rule(ui: &mut Ui, height: f32) {
     let t = Tokens::get(ui.ctx());
-    let (rect, _) = ui.allocate_exact_size(vec2(1.0, height), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(unzoomed(ui), height), Sense::hover());
     ui.painter().vline(rect.center().x, rect.y_range(), t.hairline());
 }
 
@@ -193,25 +201,26 @@ pub fn chip_entering(ui: &mut Ui, text: &str, rise: f32, opacity: f32) -> Respon
 /// light mode. Drawn, so it needs no symbol font.
 pub fn theme_toggle(ui: &mut Ui, dark: bool, height: f32) -> Response {
     let t = Tokens::get(ui.ctx());
-    let (rect, resp) = ui.allocate_exact_size(vec2(height, height), Sense::click());
+    let k = unzoomed(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(height * k, height), Sense::click());
     let hovered = resp.hovered();
     let p = ui.painter();
     if hovered {
         p.rect_filled(rect, CornerRadius::ZERO, t.invert_bg);
     }
-    p.vline(rect.left() + 0.5, rect.y_range(), t.hairline());
+    p.vline(rect.left() + 0.5 * k, rect.y_range(), t.hairline());
     let (ink, fill) = if hovered { (t.invert_fg, t.invert_bg) } else { (t.muted, t.bg) };
     let c = rect.center();
     if dark {
-        p.circle_stroke(c, 4.5, Stroke::new(1.3, ink));
+        p.circle_stroke(c, 4.5 * k, Stroke::new(1.3 * k, ink));
         for i in 0..8 {
             let a = i as f32 * std::f32::consts::TAU / 8.0;
             let d = vec2(a.cos(), a.sin());
-            p.line_segment([c + d * 7.0, c + d * 9.5], Stroke::new(1.3, ink));
+            p.line_segment([c + d * 7.0 * k, c + d * 9.5 * k], Stroke::new(1.3 * k, ink));
         }
     } else {
-        p.circle_filled(c, 7.0, ink);
-        p.circle_filled(c + vec2(3.5, -2.5), 6.0, fill);
+        p.circle_filled(c, 7.0 * k, ink);
+        p.circle_filled(c + vec2(3.5, -2.5) * k, 6.0 * k, fill);
     }
     resp.on_hover_text("Light / dark").on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -221,8 +230,10 @@ pub fn theme_toggle(ui: &mut Ui, dark: bool, height: f32) -> Response {
 pub fn text_size_controls(ui: &mut Ui, size: f32, height: f32) -> Option<yaist_ui::text_size::Change> {
     use yaist_ui::text_size::{percent, Change};
     let t = Tokens::get(ui.ctx());
+    let k = unzoomed(ui);
     let mut change = None;
     let mut cell = |ui: &mut Ui, label: &str, font: f32, width: f32, tip: &str, c: Change| {
+        let (font, width) = (font * k, width * k);
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         let hovered = resp.hovered();
         if hovered {
@@ -263,7 +274,8 @@ pub fn window_buttons(ui: &mut Ui, height: f32) {
     let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
     for (i, label) in ["Close", if maximized { "Restore" } else { "Maximize" }, "Minimize"].into_iter().enumerate() {
         let t = Tokens::get(&ctx);
-        let (rect, _) = ui.allocate_exact_size(vec2(46.0, height), Sense::hover());
+        let k = unzoomed(ui);
+        let (rect, _) = ui.allocate_exact_size(vec2(46.0 * k, height), Sense::hover());
         let hit = Rect::from_min_max(rect.min + vec2(0.0, RESIZE_EDGE), rect.max);
         let resp = ui.interact(hit, ui.scope_id().with(("window-button", i)), Sense::click());
         let (fill, ink) = match (i, resp.hovered()) {
@@ -274,8 +286,8 @@ pub fn window_buttons(ui: &mut Ui, height: f32) {
         let p = ui.painter();
         p.rect_filled(rect, CornerRadius::ZERO, fill);
         let c = rect.center();
-        let stroke = Stroke::new(1.0, ink);
-        let s = 5.0;
+        let stroke = Stroke::new(k, ink);
+        let s = 5.0 * k;
         match i {
             0 => {
                 p.line_segment([c + vec2(-s, -s), c + vec2(s, s)], stroke);

@@ -76,7 +76,9 @@ chat and the events calendar, are in the Community module.
 
 To make the text bigger, for screen sharing or reading comfort, use the
 *A-* and *A+* buttons in the header, kbd:[Ctrl+Plus] and kbd:[Ctrl+Minus],
-or kbd:[Ctrl+0] to go back to normal. YAiST remembers the size.
+or kbd:[Ctrl+0] to go back to normal. YAiST remembers the size. The
+buttons in the top right (text size, light and dark, the window buttons)
+keep their size, so they stay under the pointer while you click A+ or A-.
 
 [[welcome-plans]]
 === Plans: nothing changes until you confirm
