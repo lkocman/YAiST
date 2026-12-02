@@ -1,5 +1,6 @@
 # How well YAiST covers each theme of the forum analysis (docs/forums/README.md).
-# Read by scripts/forum-report.py; update it with the PR that changes coverage.
+# Kept by hand: update it with the PR that changes coverage. `forum-report.py
+# themes` shows it next to the counts when this file is given.
 #
 # level: fixes    - YAiST actions do what people need, end to end, for most topics
 #        helps    - actions diagnose it or do a real part of it
@@ -149,7 +150,7 @@ gap = "A targeted allow for a blocked service; the switch and the SELinux patter
 
 [immutable]
 level = "helps"
-yaist = "Every change goes through transactional-update on immutable systems"
+yaist = "Package changes go through transactional-update on immutable systems (live settings such as the firewall change at once)"
 gap = "Knowledge base: immutable Leap, Aeon, MicroOS"
 
 [gpu]

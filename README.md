@@ -25,24 +25,24 @@ We read every question asked on [forums.opensuse.org](https://forums.opensuse.or
 | # | What people ask | Topics | YAiST |
 |---:|---|---:|---|
 | 1 | Desktop: Plasma, GNOME, Wayland/X11, e.g. [Plasma Login Manager - Missing Package?](https://forums.opensuse.org/t/191875) | 1102 | 📖 explains it: none for the desktop itself; Troubleshoot collects logs |
-| 2 | Boot: GRUB, BLS, EFI, Secure Boot, e.g. ['grub_is_cli_need_auth' not found, how to resolve?](https://forums.opensuse.org/t/185887) | 636 | 🟡 helps: Boot: kernels, default entry, kernel options, remove kernels, kdump; Snapshots: roll back |
+| 2 | Boot: GRUB, BLS, EFI, Secure Boot, e.g. ['grub_is_cli_need_auth' not found, how to resolve?](https://forums.opensuse.org/t/185887) | 623 | 🟡 helps: Boot: kernels, default entry, kernel options, remove kernels, kdump; Snapshots: roll back |
 | 3 | NVIDIA drivers, e.g. [Best way to install NVIDIA driver](https://forums.opensuse.org/t/185157) | 434 | 🟡 helps: Gaming & media: graphics driver set-up; Assistant: NVIDIA driver for the local model |
 | 4 | zypper update/dup failures, e.g. [DUP Issue TW - nothing provides 'this-is-only-for-build](https://forums.opensuse.org/t/192672) | 412 | 🟡 helps: Packages: update system, conflicts as questions; PackageKit out of the way |
-| 5 | Disks, filesystems, encryption, mounting, e.g. [Cannot use TPM 2.0 to decrypt LUKS encrypted root files](https://forums.opensuse.org/t/184868) | 407 | 📖 explains it: none |
-| 6 | Network: Wi-Fi, Ethernet, DNS, VPN, e.g. [Anyone else having problems using Mullvad VPN since rec](https://forums.opensuse.org/t/182295) | 392 | 🟡 helps: Network: diagnose, DNS fix, static IP, DHCP, bridges; Firewall |
-| 7 | Installation (Agama, partitioning, USB), e.g. [Leap 16.0 online installer "not working"](https://forums.opensuse.org/t/190197) | 385 | 📖 explains it: none (YAiST runs on an installed system) |
-| 8 | Suspend, hibernate, power, e.g. [Hibernation no longer works](https://forums.opensuse.org/t/182988) | 338 | 📖 explains it: none |
-| 9 | Repositories and mirrors, e.g. [Leap 16 repositories](https://forums.opensuse.org/t/190830) | 320 | ✅ fixes it: Repositories: openSUSE-repos or a fast mirror, add, enable, disable, remove, non-oss, Flathub |
-| 10 | Release upgrades (15.6 → 16, 16.0 → 16.1), e.g. [How to upgrade 15.6 to 16.0](https://forums.opensuse.org/t/190386) | 301 | ✅ fixes it: Upgrade: newer Leap, Tumbleweed, Slowroll, SLE, with a snapshot first and what's new |
-| 11 | Kernel, modules, kmp/DKMS, e.g. [Leap 16.0 - kernel 7.0.0](https://forums.opensuse.org/t/193230) | 268 | 🟡 helps: Boot: kernels and options; Troubleshoot: kernel log |
-| 12 | Sound and Bluetooth, e.g. [Cracking in audio stream (again) --- getting worse more](https://forums.opensuse.org/t/184898) | 233 | 🟡 helps: Troubleshoot: collect sound information |
-| 13 | Other applications (office, mail, IDEs, …), e.g. [Libreoffice 26.2](https://forums.opensuse.org/t/191970) | 210 | ❌ not yet: Packages; Troubleshoot reports |
+| 5 | Disks, filesystems, encryption, mounting, e.g. [Cannot use TPM 2.0 to decrypt LUKS encrypted root files](https://forums.opensuse.org/t/184868) | 403 | 📖 explains it: none |
+| 6 | Installation (Agama, partitioning, USB), e.g. [Leap 16.0 online installer "not working"](https://forums.opensuse.org/t/190197) | 385 | 📖 explains it: none (YAiST runs on an installed system) |
+| 7 | Network: Wi-Fi, Ethernet, DNS, VPN, e.g. [Anyone else having problems using Mullvad VPN since rec](https://forums.opensuse.org/t/182295) | 317 | 🟡 helps: Network: diagnose, DNS fix, static IP, DHCP, bridges; Firewall |
+| 8 | Release upgrades (15.6 → 16, 16.0 → 16.1), e.g. [How to upgrade 15.6 to 16.0](https://forums.opensuse.org/t/190386) | 301 | ✅ fixes it: Upgrade: newer Leap, Tumbleweed, Slowroll, SLE, with a snapshot first and what's new |
+| 9 | Repositories and mirrors, e.g. [Leap 16 repositories](https://forums.opensuse.org/t/190830) | 292 | ✅ fixes it: Repositories: openSUSE-repos or a fast mirror, add, enable, disable, remove, non-oss, Flathub |
+| 10 | Kernel, modules, kmp/DKMS, e.g. [Leap 16.0 - kernel 7.0.0](https://forums.opensuse.org/t/193230) | 268 | 🟡 helps: Boot: kernels and options; Troubleshoot: kernel log |
+| 11 | Suspend, hibernate, power, e.g. [Hibernation no longer works](https://forums.opensuse.org/t/182988) | 244 | 📖 explains it: none |
+| 12 | Sound and Bluetooth, e.g. [Cracking in audio stream (again) --- getting worse more](https://forums.opensuse.org/t/184898) | 211 | 🟡 helps: Troubleshoot: collect sound information |
+| 13 | Other applications (office, mail, IDEs, …), e.g. [Libreoffice 26.2](https://forums.opensuse.org/t/191970) | 204 | ❌ not yet: Packages; Troubleshoot reports |
 | 14 | Browsers: Firefox, Chrome, e.g. [Latest Update Has Borked the XDG Portals Used by Firefo](https://forums.opensuse.org/t/185010) | 193 | 🟡 helps: Gaming & media: openh264 and codecs; Packages |
-| 15 | YaST gone, Cockpit, Myrlyn, e.g. [Leap 16.0 online installer "not working"](https://forums.opensuse.org/t/190197) | 189 | ✅ fixes it: YAiST itself |
-| 16 | Virtualization and containers, e.g. [Anyone else having problems using Mullvad VPN since rec](https://forums.opensuse.org/t/182295) | 187 | 🟡 helps: Containers: distrobox; Network: bridges |
-| 17 | Updates in general, PackageKit, offline updates, e.g. [Best way to install NVIDIA driver](https://forums.opensuse.org/t/185157) | 183 | 🟡 helps: Packages: updates banner, update system; Snapshots: roll back |
+| 15 | YaST gone, Cockpit, Myrlyn, e.g. [Aus Usersicht, soll oder sollte YaST wirklich abgelöst ](https://forums.opensuse.org/t/186447) | 189 | ✅ fixes it: YAiST itself |
+| 16 | Virtualization and containers, e.g. [Virtualbox not launching](https://forums.opensuse.org/t/184172) | 187 | 🟡 helps: Containers: distrobox; Network: bridges |
+| 17 | Updates in general, PackageKit, offline updates, e.g. [Security Update: Updating kmozillahelper keeps failing](https://forums.opensuse.org/t/187087) | 183 | 🟡 helps: Packages: updates banner, update system; Snapshots: roll back |
 | 18 | Displays: monitors, resolution, scaling, e.g. [openSUSE Leap 15.6: zu geringe Bildschirmauflösung 1024](https://forums.opensuse.org/t/181997) | 176 | 🟡 helps: Boot: kernel options (nomodeset, brightness); Troubleshoot: kernel log |
-| 19 | Immutable: Aeon, Kalpa, MicroOS, transactional-update, e.g. [Will Leap 16 be (also) immutable?](https://forums.opensuse.org/t/181440) | 168 | 🟡 helps: Every change goes through transactional-update on immutable systems |
+| 19 | Immutable: Aeon, Kalpa, MicroOS, transactional-update, e.g. [Will Leap 16 be (also) immutable?](https://forums.opensuse.org/t/181440) | 168 | 🟡 helps: Package changes go through transactional-update on immutable systems (live settings such as the firewall change at once) |
 | 20 | Sharing and remote: Samba, NFS, SSH, RDP/VNC, e.g. [SSH with Public Key in openSUSE 15.6](https://forums.opensuse.org/t/181062) | 154 | 🟡 helps: Firewall: services and ports; SELinux: booleans and labels |
 
 ✅ YAiST actions do it · 🟡 they diagnose it or do part of it · 📖 the knowledge base explains it · ❌ not yet. All 35 themes, the trends, how we counted and what's next: **[the forum analysis](docs/forums/README.md)**.

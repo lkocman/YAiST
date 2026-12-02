@@ -46,25 +46,6 @@ Threads: [Mounting md raid fails after snapshot 20260217](https://forums.opensus
 
 Confidence: medium (accepted, answerer a newer member, Tumbleweed 2026; rollback worked there after other steps); reviewed: no
 
-## After a rollback, how do I keep a bad NVIDIA driver from coming back?
-
-A user hit freezes and crashes with NVIDIA 580.76 when starting Steam games. What worked: roll back to a snapshot with the 570 drivers, reboot, lock the NVIDIA packages at the old version, and then update the rest.
-
-```sh
-sudo snapper rollback <number>
-sudo reboot
-sudo zypper addlock <the nvidia packages>
-zypper ll
-```
-
-Remove the locks later with `zypper removelock` so you get driver and security updates again; locked packages can also block `zypper dup`.
-
-In YAiST: Snapshots → Roll back; locking packages is not yet.
-
-Threads: [Nvidia 580.76 drivers cause system freeze or app crash when launching steam games](https://forums.opensuse.org/t/187543)
-
-Confidence: medium (accepted, answered by a newer member, Tumbleweed 2025; version-specific example); reviewed: no
-
 ## I cannot mount my btrfs root partition from a live system to back it up
 
 A user wanted to mount the btrfs root (with snapshots and a separate /home) from a Knoppix live system and copied the disk with `dd` instead, which is slow and large. The thread did not find a working way to mount it; the poster decided to reinstall on ext4 or XFS. Treat it as open.

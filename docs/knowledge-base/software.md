@@ -49,3 +49,13 @@ In YAiST: not yet: nothing to fix on the machine; "Network → Diagnose" rules o
 Threads: [Discover "Unable to load applications"](https://forums.opensuse.org/t/187152)
 
 Confidence: low (accepted but one-line answer from a newer member, no likes; the cause is not given); reviewed: no
+
+## Discover shows "Unable to load applications, please verify internet connectivity"
+
+On several Tumbleweed machines Discover's Home tab failed while updates and Flatpaks worked. A later reply says it was solved without any system update, so it was a server-side problem. Try again later, and use YAiST or zypper for updates.
+
+In YAiST: Packages → Update system; Packages → Stop PackageKit if you want Discover out of the way.
+
+Threads: [Discover "Unable to load applications" on multiple Tumbleweed PCs](https://forums.opensuse.org/t/187152)
+
+Confidence: low (accepted but no cause given, answerer a newer member, 2025); reviewed: no

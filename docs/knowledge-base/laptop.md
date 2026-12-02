@@ -1,6 +1,6 @@
 # Laptop hardware: touchpad, webcam, fingerprint
 
-Laptop questions came up 154 times over the past two years: fingerprint readers, Wi-Fi after a kernel update, hybrid graphics and boot problems.
+Laptop questions came up 117 times over the past two years: fingerprint readers, Wi-Fi after a kernel update, hybrid graphics and boot problems.
 
 ## Can I unlock KeePassXC with my fingerprint?
 

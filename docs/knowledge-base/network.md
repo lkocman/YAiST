@@ -1,6 +1,6 @@
 # Network: Wi-Fi, Ethernet, DNS, VPN
 
-Network questions (Wi-Fi, VMs without internet, VPN clients, firewall) came up in 392 topics over the past two years.
+Network questions (Wi-Fi, VMs without internet, VPN clients, firewall) came up in 317 topics over the past two years.
 
 ## A KVM/QEMU virtual machine has no internet (NAT network) on Tumbleweed
 
@@ -16,6 +16,7 @@ If it still fails, allow forwarding in the zone that holds `virbr0`:
 ```sh
 sudo firewall-cmd --get-active-zones
 sudo firewall-cmd --add-forward --zone=<zone> --permanent
+sudo firewall-cmd --reload        # --permanent alone doesn't change the running firewall
 ```
 
 A Windows 11 guest that found no network was fixed by the other way round: set the backend in `/etc/libvirt/network.conf` to `iptables` and run `sudo systemctl restart libvirtd`. Tumbleweed, early 2025; these are workarounds and newer libvirt/firewalld versions may behave differently. Install the virtio network driver in Windows guests as well.
@@ -55,3 +56,15 @@ In YAiST: not yet: no action provides a compatibility library.
 Threads: [nordvpnd: libxml2.so.2 missing](https://forums.opensuse.org/t/189353)
 
 Confidence: low (accepted, answer only points to a search; no fix stated); reviewed: no
+
+## Proton VPN opens but cannot connect on Tumbleweed
+
+The app starts but shows "something went wrong" when connecting; the terminal shows warnings such as "Split tunneling backend not found". The only answer points to openSUSE bug 1253255, so it is a packaging problem tracked there.
+
+What people tried: running the app from a terminal to read its log, then filing and following the bug.
+
+In YAiST: "Community → Report a problem" prepares a bug report; not yet: an action to fix it.
+
+Threads: [Proton VPN issue when trying to connect](https://forums.opensuse.org/t/189678)
+
+Confidence: low (accepted, trust level 2, but the answer is only a bug link; Tumbleweed 2025); reviewed: no

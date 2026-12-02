@@ -1,6 +1,6 @@
 # Printers and scanners
 
-Printers and scanners came up in 150 topics over the past two years. Most are HP and Epson devices, and the move to Leap 16 (no YaST printer module).
+Printers and scanners came up in 136 topics over the past two years. Most are HP and Epson devices, and the move to Leap 16 (no YaST printer module).
 
 ## Can I install Epson's Linux RPM drivers for my printer (Epson L3210)?
 
@@ -20,13 +20,13 @@ After a Tumbleweed update the HP plugin for the scanner could not be downloaded,
 hp-plugin -i -p .
 ```
 
-in it. It complains about the `.asc` file; skip that, enter the root password and the plugin installs. HP's plugin is not signed by openSUSE, so only do this with a file from HP. Tumbleweed, May 2026.
+in it, with HP's matching `.asc` signature file next to it, so hp-plugin can check that the installer really comes from HP. The thread's poster got a complaint about the `.asc` file and skipped the check; don't: the plugin runs as root, and the signature is what tells you the file wasn't tampered with. If the check fails, download both files again from HP. Tumbleweed, May 2026.
 
 In YAiST: helps: "Printers → Install HP drivers" (hplip and hplip-sane). The plugin step is not yet.
 
 Threads: [Cannot download HP scanner plugin](https://forums.opensuse.org/t/194132)
 
-Confidence: high (accepted, answered by a moderator, asker confirmed, Tumbleweed 2026); reviewed: no
+Confidence: medium (accepted, answered by a moderator, asker confirmed, Tumbleweed 2026; lowered because the thread skipped the signature check, which this page doesn't repeat); reviewed: no
 
 ## Printing stops with "Filter failed" (HP DeskJet) after an update
 

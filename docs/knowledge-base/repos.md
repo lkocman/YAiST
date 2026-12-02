@@ -1,6 +1,6 @@
 # Repositories and mirrors
 
-Repository problems came up 320 times over the past two years: Packman and codecs on new releases, mirrors and DNS that break downloads, and third-party repositories that do not fit a snapshot.
+Repository problems came up 292 times over the past two years: Packman and codecs on new releases, mirrors and DNS that break downloads, and third-party repositories that do not fit a snapshot.
 
 ## "File ... not found on medium 'https://download.nvidia.com/opensuse/tumbleweed'" when updating
 
@@ -26,7 +26,7 @@ sudo zypper ar -cfp 90 https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_
 sudo zypper dup --from packman-essentials --allow-vendor-change
 ```
 
-The second command changes the vendor of the codec packages to Packman; read the list zypper shows before agreeing. Without Packman, installing `mozilla-openh264` and running `opi codecs` also got Firefox video working on a Leap 16 beta (a user's report, less certain).
+The second command changes the vendor of the codec packages to Packman; read the list zypper shows before agreeing. On a Leap 16 beta a user got Firefox video working with `mozilla-openh264` plus `opi codecs`; note that `opi codecs` is itself the Packman route (it adds Packman and switches the codecs to it). Without Packman, the official route is openh264 only (`mozilla-openh264`, `libopenh264`), which covers H.264 for video calls and browsers but not every format.
 
 In YAiST: Gaming & media → Install openh264 is the safe default; Gaming & media → Full codecs (Packman) uses opi and takes a snapshot first.
 

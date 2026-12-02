@@ -22,7 +22,7 @@ Confidence: medium (accepted, asker confirmed, trust level 1, Leap 15.6 2025; th
 
 ## My NFS share is read-only on Leap 16 although fstab says `rw`
 
-On a Leap 16 client the share mounted read-only with `vers=4` and `vers=4.2`, but was writable with NFS version 3; Leap 15.6 clients wrote with all versions. Put the version in the options with commas between each option, e.g. `vers=3,soft,noauto,rw,users,timeo=100,retrans=200`. That is a workaround; the thread does not explain why version 4 is read-only (possibly the server's export or user mapping, not tested).
+On a Leap 16 client the share mounted read-only with `vers=4` and `vers=4.2`, but was writable with NFS version 3; Leap 15.6 clients wrote with all versions. Put the version in the options with commas between each option, e.g. `vers=3,noauto,rw,users,timeo=100,retrans=200`. That is a workaround; the thread does not explain why version 4 is read-only (possibly the server's export or user mapping, not tested). Leave out `soft` (the thread's line had it): it makes timed-out writes fail instead of retrying, which can corrupt files on a writable share; NFS mounts are `hard` by default.
 
 Leap 16 uses firewalld: use `firewall-cmd` or the Cockpit firewall page; the poster found no YaST firewall module there.
 

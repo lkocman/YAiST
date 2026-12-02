@@ -13,6 +13,7 @@ sudo systemctl restart libvirtd
 sudo systemctl restart firewalld
 sudo firewall-cmd --get-active-zones
 sudo firewall-cmd --add-forward --zone=<zone> --permanent
+sudo firewall-cmd --reload        # --permanent alone doesn't change the running firewall
 ```
 
 Caveat: both fixes are from early 2025; libvirt and firewalld change here, so first check the zone of `virbr0`.

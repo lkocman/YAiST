@@ -14,7 +14,7 @@ Confidence: medium (accepted, asker confirmed, December 2024; the fix was a spec
 
 ## GNOME hangs at the splash and never reaches the login after a Tumbleweed update
 
-A forum reply linked the Tumbleweed announcement for GNOME 49: systems upgraded from Leap 15.x can have a `/etc/nsswitch.conf` without `systemd` in the `passwd`, `group` and `shadow` lines, so GDM's dynamic user cannot be created (bsc#1250513). The reply calls this a guess; the asker confirmed it. The Cockpit threads (YaST page) fixed the same cause by deleting a leftover `/etc/nsswitch.conf` so that the packaged `/usr/etc/nsswitch.conf` is used.
+A forum reply linked the Tumbleweed announcement for GNOME 49: systems upgraded from Leap 15.x can have a `/etc/nsswitch.conf` without `systemd` in the `passwd`, `group` and `shadow` lines, so GDM's dynamic user cannot be created (bsc#1250513). The reply calls this a guess; the asker confirmed it. The Cockpit threads (YaST page) fixed the same cause by deleting a leftover `/etc/nsswitch.conf` so that the packaged `/usr/etc/nsswitch.conf` is used. Only delete it if it's an untouched leftover (`diff /etc/nsswitch.conf /usr/etc/nsswitch.conf`); with LDAP, SSSD or other local changes, add `systemd` to those three lines instead, keeping the existing sources.
 
 In YAiST: not yet: editing system configuration files. "Troubleshoot → Boot log" shows the GDM errors.
 

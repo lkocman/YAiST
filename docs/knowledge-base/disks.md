@@ -1,6 +1,6 @@
 # Disks, filesystems, encryption, mounting
 
-Storage questions came up 407 times over the past two years: systems that stop in emergency mode, shares and RAID that do not mount, and boot menus that miss another system.
+Storage questions came up 403 times over the past two years: systems that stop in emergency mode, shares and RAID that do not mount, and boot menus that miss another system.
 
 ## The system stops in emergency mode: "Failed to mount /sysroot"
 
@@ -25,7 +25,7 @@ snapper rollback <number>
 
 `setenforce 0` weakens security until the next boot, so do not leave it that way. The cause was not found and no bug report was filed in the thread.
 
-In YAiST: Snapshots → List snapshots and Roll back; SELinux → Set mode.
+In YAiST: Snapshots → List snapshots and Roll back; SELinux → Set mode with *permissive* and *persistent* off, so enforcing comes back with the next boot (the action keeps the mode across reboots unless told not to).
 
 Threads: [Mounting md raid fails after snapshot 20260217](https://forums.opensuse.org/t/191909)
 
@@ -64,3 +64,19 @@ In YAiST: Community → Report a problem prepares the Bugzilla report; Boot → 
 Threads: [Add cachy os to grub on 100Mb Efi-partition](https://forums.opensuse.org/t/188433)
 
 Confidence: low (accepted, answerer a regular member, no fix, only a diagnosis); reviewed: no
+
+## I reinstalled Leap 16 on a new NVMe drive and want to remove the old one. Will it still boot?
+
+Device names (nvme0, nvme1) can swap between installer and runtime, so do not rely on them. A moderator advises running `blkid` as root to see the UUIDs, then comparing them with the entries in `/etc/fstab` and the boot setup before pulling the old disk.
+
+```sh
+sudo blkid
+```
+
+The thread does not say where the boot loader was installed; check the EFI partition is on the drive you keep.
+
+In YAiST: "Boot → Boot overview" shows the boot loader and kernels.
+
+Threads: [Installed on nvme0, renamed nvme1](https://forums.opensuse.org/t/196082)
+
+Confidence: medium (accepted, answered by a moderator, asker confirmed, Leap 16 2026; lowered because the answer is brief and leaves the boot question open); reviewed: no

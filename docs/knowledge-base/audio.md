@@ -1,16 +1,6 @@
 # Sound and Bluetooth
 
-Missing or broken sound, and games or VPN clients that fail on Tumbleweed, came up in 233 topics over the past two years.
-
-## Steam games under Proton do not start on Tumbleweed ("pid != , skipping destruction (fork without exec)")
-
-The terminal shows lines such as `ERROR: ld.so: object '.../gameoverlayrenderer.so' from LD_PRELOAD cannot be preloaded (wrong ELF class: ELFCLASS32)` and the game never opens. The accepted answer points to the openSUSE wiki page for SELinux common issues, the section "Steam Proton, Bottles, WINE, Lutris, not working": on openSUSE SELinux can block these programs. Read that section and apply the gaming policy it describes. Look for denials to confirm.
-
-In YAiST: "Gaming & media → Set up" with item selinux (the gaming policy), or "Set up gaming" for everything; "SELinux → Recent denials" to confirm.
-
-Threads: [Proton error, fork without exec](https://forums.opensuse.org/t/183437)
-
-Confidence: medium (accepted, 1 like, asker confirmed, Tumbleweed 2025; the answer is a link, not steps); reviewed: no
+Missing or broken sound, and games or VPN clients that fail on Tumbleweed, came up in 211 topics over the past two years.
 
 ## There is no sound from the laptop speakers, only over HDMI (cs35l41-hda "Failed waiting for CS35L41_PUP_DONE_MASK")
 
@@ -51,15 +41,3 @@ In YAiST: not yet: no action for audio routing. "Troubleshoot → Collect logs l
 Threads: [Screeching audio when using loopback](https://forums.opensuse.org/t/187119)
 
 Confidence: medium (accepted, 2 likes, Tumbleweed 2025; lowered because the reply says it "seems to work" and the asker did not confirm); reviewed: no
-
-## Proton VPN opens but cannot connect on Tumbleweed
-
-The app starts but shows "something went wrong" when connecting; the terminal shows warnings such as "Split tunneling backend not found". The only answer points to openSUSE bug 1253255, so it is a packaging problem tracked there.
-
-What people tried: running the app from a terminal to read its log, then filing and following the bug.
-
-In YAiST: "Community → Report a problem" prepares a bug report; not yet: an action to fix it.
-
-Threads: [Proton VPN issue when trying to connect](https://forums.opensuse.org/t/189678)
-
-Confidence: low (accepted, trust level 2, but the answer is only a bug link; Tumbleweed 2025); reviewed: no

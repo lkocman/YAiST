@@ -14,11 +14,12 @@ Confidence: medium (accepted, asker confirmed, January 2025; the answer is a lin
 
 ## Port forwarding from the host to a libvirt VM does not work
 
-On Leap 15.6 with a libvirt network named `virbr0`, forwarding failed with the default NAT network. What worked: define the libvirt network as type `route` instead of `nat` (in the network XML), then add masquerading in firewalld (repeat the first rule per forwarded service):
+On Leap 15.6 with a libvirt network named `virbr0`, forwarding failed with the default NAT network. What the poster reported as working: define the libvirt network as type `route` instead of `nat` (in the network XML), then add masquerading in firewalld. The thread stops there, and masquerading alone doesn't forward a port: the rule that sends a host port to the VM is missing. Our completion, with the VM's address and ports filled in, follows the masquerading rules below.
 
 ```sh
 sudo firewall-cmd --permanent --zone=public --add-rich-rule='rule family=ipv4 masquerade'
 sudo firewall-cmd --permanent --zone=public --add-masquerade
+sudo firewall-cmd --permanent --zone=public --add-forward-port=port=HOSTPORT:proto=tcp:toport=VMPORT:toaddr=VM_ADDRESS   # ours, not from the thread
 sudo firewall-cmd --reload
 ```
 
@@ -26,7 +27,7 @@ In YAiST: not yet: port forwarding and masquerading. "Firewall → Rules" shows 
 
 Threads: [Port forwarding firewalld + libvirt](https://forums.opensuse.org/t/185882)
 
-Confidence: medium (accepted, asker confirmed, but Leap 15.6 and a newer member; the per-port forwarding rule is not shown); reviewed: no
+Confidence: low (accepted, asker confirmed, but Leap 15.6, a newer member, and the thread leaves out the forwarding rule itself); reviewed: no
 
 ## The firewall blocks VPN (IKEv2) traffic but logs no drops
 

@@ -1,6 +1,6 @@
 # Gaming: Steam, Wine, Proton
 
-Gaming questions came up 130 times over the past two years: Steam that does not start, Proton games that fail, and NVIDIA updates that break games.
+Gaming questions came up 129 times over the past two years: Steam that does not start, Proton games that fail, and NVIDIA updates that break games.
 
 ## Steam games will not start under any Proton version on Tumbleweed
 
@@ -64,3 +64,13 @@ In YAiST: not yet: game-specific Proton settings are out of scope.
 Threads: [Proton Issue with Kingdom Come: Deliverance 2](https://forums.opensuse.org/t/188003)
 
 Confidence: low (accepted but only a link to ProtonDB, newer member, 2025); reviewed: no
+
+## Steam games under Proton do not start on Tumbleweed ("pid != , skipping destruction (fork without exec)")
+
+The terminal shows lines such as `ERROR: ld.so: object '.../gameoverlayrenderer.so' from LD_PRELOAD cannot be preloaded (wrong ELF class: ELFCLASS32)` and the game never opens. The accepted answer points to the openSUSE wiki page for SELinux common issues, the section "Steam Proton, Bottles, WINE, Lutris, not working": on openSUSE SELinux can block these programs. Read that section and apply the gaming policy it describes. Look for denials to confirm.
+
+In YAiST: "Gaming & media → Set up" with item selinux (the gaming policy), or "Set up gaming" for everything; "SELinux → Recent denials" to confirm.
+
+Threads: [Proton error, fork without exec](https://forums.opensuse.org/t/183437)
+
+Confidence: medium (accepted, 1 like, asker confirmed, Tumbleweed 2025; the answer is a link, not steps); reviewed: no

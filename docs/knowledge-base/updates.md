@@ -47,27 +47,3 @@ In YAiST: Packages → Remove then Packages → Update system.
 Threads: [Stuck in a Problem Loop when Trying to Update to Tumbleweed Snapshot 20251013](https://forums.opensuse.org/t/188952)
 
 Confidence: high (accepted, asker confirmed, answer has 5 likes, Tumbleweed October 2025); reviewed: no
-
-## An rsync copy of the root filesystem misses files changed by zypper dup
-
-Some updated files keep the same size and modification time, so `rsync` skips them. Compare with `--checksum` to find the differences. A fix upstream is being worked on (reproducible-builds macros in rpm-config-SUSE). Until then use `--checksum` for such copies, or for a btrfs system snapshots.
-
-```sh
-rsync -ax -HAX --checksum --delete --devices --sparse / /mnt/altroot/
-```
-
-In YAiST: Snapshots → Create snapshot for a rollback point; copying the system is not yet.
-
-Threads: [Can't trust normal rsync of root because zypper dup may not change file dates](https://forums.opensuse.org/t/184408)
-
-Confidence: medium (accepted, asker confirmed, answer has 1 like, Tumbleweed April 2025; the upstream change was still a pull request); reviewed: no
-
-## Discover shows "Unable to load applications, please verify internet connectivity"
-
-On several Tumbleweed machines Discover's Home tab failed while updates and Flatpaks worked. A later reply says it was solved without any system update, so it was a server-side problem. Try again later, and use YAiST or zypper for updates.
-
-In YAiST: Packages → Update system; Packages → Stop PackageKit if you want Discover out of the way.
-
-Threads: [Discover "Unable to load applications" on multiple Tumbleweed PCs](https://forums.opensuse.org/t/187152)
-
-Confidence: low (accepted but no cause given, answerer a newer member, 2025); reviewed: no

@@ -1,6 +1,6 @@
 # Desktop: Plasma, GNOME, Wayland/X11
 
-Desktop questions are the biggest group on the forum: 1102 topics over the past two years, mostly black screens after updates, NVIDIA trouble and login problems on Tumbleweed.
+Desktop questions are the biggest group on the forum: 1,102 topics over the past two years, mostly black screens after updates, NVIDIA trouble and login problems on Tumbleweed.
 
 ## The screen stays black after an update with an NVIDIA card (X11 and Wayland)
 

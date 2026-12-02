@@ -62,3 +62,17 @@ In YAiST: "Snapshots → List snapshots" and "Snapshots → Roll back" (after a 
 Threads: [After zypper dup TW not booting](https://forums.opensuse.org/t/188378)
 
 Confidence: medium (accepted, asker confirmed, trust level 2, Tumbleweed 2025; the fix is "wait for the bug"); reviewed: no
+
+## An rsync copy of the root filesystem misses files changed by zypper dup
+
+Some updated files keep the same size and modification time, so `rsync` skips them. Compare with `--checksum` to find the differences. A fix upstream is being worked on (reproducible-builds macros in rpm-config-SUSE). Until then use `--checksum` for such copies, or for a btrfs system snapshots.
+
+```sh
+rsync -ax -HAX --checksum --delete --devices --sparse / /mnt/altroot/
+```
+
+In YAiST: Snapshots → Create snapshot for a rollback point; copying the system is not yet.
+
+Threads: [Can't trust normal rsync of root because zypper dup may not change file dates](https://forums.opensuse.org/t/184408)
+
+Confidence: medium (accepted, asker confirmed, answer has 1 like, Tumbleweed April 2025; the upstream change was still a pull request); reviewed: no

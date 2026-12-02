@@ -31,16 +31,6 @@ Threads: [Add CachyOS to GRUB on a 100 MB EFI partition](https://forums.opensuse
 
 Confidence: low (accepted but the answer is "file a bug"); reviewed: no
 
-## Two cloned disks: only one of them boots
-
-Clonezilla copies the disk GUID and the file system UUIDs, so UEFI cannot tell two cloned disks apart and always boots one. Two approaches worked (Leap 15.5): wipe the partition table of the copy and reinstall (the disk GUID changes), or randomise the GUIDs in `gdisk` (expert mode, `f`) and then change the new root file system UUID in `/etc/fstab`, the two `grub.cfg` files and the grub environment block (a shell script is in the thread). Caveat: both are risky, because a mistake leaves the disk unbootable, and the wipe destroys data. Never attach two identical clones at once.
-
-In YAiST: not yet: changing disk and file system UUIDs.
-
-Threads: [Understanding UEFI boot drives](https://forums.opensuse.org/t/182168), [How to change GUIDs on a cloned drive](https://forums.opensuse.org/t/182225)
-
-Confidence: low (Leap 15.5 end of life, risky procedure, newer members, no likes); reviewed: no
-
 ## Agama proposes one btrfs and a swap partition; with encryption the password is asked twice
 
 Leap 16 (Agama) proposes one large btrfs partition plus a 2 GB swap, not the separate XFS /home of Leap 15. After choosing Encrypt, one user was asked for the password twice at boot. The answer's guess: the first prompt is GRUB, the second the kernel or initrd, and the key file `/etc/swappwd` contains a trailing newline that a typed password does not have. Trim the newline (`dd` the file to the password length) and rebuild the initrd with `dracut --force`, making sure the file is included. This is a hypothesis; the asker confirmed it helped.

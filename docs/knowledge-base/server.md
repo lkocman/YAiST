@@ -1,6 +1,6 @@
 # Server services: mail, web, DNS, directory
 
-Cron, databases, directory and mail services came up in 98 topics over the past two years, many about Leap 16 changes.
+Cron, databases, directory and mail services came up in 91 topics over the past two years, many about Leap 16 changes.
 
 ## Weekly cron scripts in `/etc/cron.weekly` are not executed on Leap 16
 
@@ -54,22 +54,6 @@ In YAiST: "Troubleshoot → Collect logs logs (Won't boot)" and "Troubleshoot �
 Threads: [MariaDB startet nicht nach Neuinstallation](https://forums.opensuse.org/t/191264)
 
 Confidence: low (accepted by the asker, trust level 1, answer is a reinstall; German thread, Tumbleweed 2026); reviewed: no
-
-## I reinstalled Leap 16 on a new NVMe drive and want to remove the old one. Will it still boot?
-
-Device names (nvme0, nvme1) can swap between installer and runtime, so do not rely on them. A moderator advises running `blkid` as root to see the UUIDs, then comparing them with the entries in `/etc/fstab` and the boot setup before pulling the old disk.
-
-```sh
-sudo blkid
-```
-
-The thread does not say where the boot loader was installed; check the EFI partition is on the drive you keep.
-
-In YAiST: "Boot → Boot overview" shows the boot loader and kernels.
-
-Threads: [Installed on nvme0, renamed nvme1](https://forums.opensuse.org/t/196082)
-
-Confidence: medium (accepted, answered by a moderator, asker confirmed, Leap 16 2026; lowered because the answer is brief and leaves the boot question open); reviewed: no
 
 ## Why does my cron job write no log, or how do I power off on a schedule?
 

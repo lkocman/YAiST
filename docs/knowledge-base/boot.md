@@ -1,6 +1,6 @@
 # Boot: GRUB, BLS, EFI, Secure Boot
 
-Boot problems (GRUB, UEFI, Secure Boot, emergency mode, dual boot) came up in 636 topics over the past two years, more than any other theme.
+Boot problems (GRUB, UEFI, Secure Boot, emergency mode, dual boot) came up in 623 topics over the past two years, more than any other theme.
 
 ## Windows disappeared from the boot menu (or from UEFI) after installing openSUSE next to it
 
@@ -51,3 +51,23 @@ In YAiST: not yet: it would need a check for duplicate disk IDs.
 Threads: [UEFI chooses which drive to boot from](https://forums.opensuse.org/t/182168)
 
 Confidence: low (asker's own answer, Leap 15.5 end of life, destructive step); reviewed: no
+
+## Tumbleweed does not boot after an update: "Could not create MokListTrustedRT: Out of Resources"
+
+After enrolling a MOK for a kernel module update, the machine (Secure Boot on) shut down with "Something has gone seriously wrong: import_mok_state() failed". The list of enrolled keys (MokList, about 100 KB) had grown: the NVIDIA driver as packaged by SUSE creates a certificate at install time and, apparently, does not always delete it on removal or update. The only fix found was deleting the MokList variable from the EFI shell; you must enroll the certificates again afterwards, for NVIDIA and any other Linux you dual boot. This is risky: do it only if you are comfortable with the EFI shell.
+
+In YAiST: not yet: nothing manages Secure Boot keys.
+
+Threads: [Unable to boot TW - Could not create MokListTrustedRT](https://forums.opensuse.org/t/181933)
+
+Confidence: medium (accepted, asker confirmed, answer has 1 like, Tumbleweed January 2025; risky fix); reviewed: no
+
+## Two cloned disks: only one of them boots
+
+Clonezilla copies the disk GUID and the file system UUIDs, so UEFI cannot tell two cloned disks apart and always boots one. Two approaches worked (Leap 15.5): wipe the partition table of the copy and reinstall (the disk GUID changes), or randomise the GUIDs in `gdisk` (expert mode, `f`) and then change the new root file system UUID in `/etc/fstab`, the two `grub.cfg` files and the grub environment block (a shell script is in the thread). Caveat: both are risky, because a mistake leaves the disk unbootable, and the wipe destroys data. Never attach two identical clones at once.
+
+In YAiST: not yet: changing disk and file system UUIDs.
+
+Threads: [Understanding UEFI boot drives](https://forums.opensuse.org/t/182168), [How to change GUIDs on a cloned drive](https://forums.opensuse.org/t/182225)
+
+Confidence: low (Leap 15.5 end of life, risky procedure, newer members, no likes); reviewed: no

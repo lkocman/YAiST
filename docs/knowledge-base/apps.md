@@ -1,13 +1,13 @@
 # Other applications (office, mail, IDEs, ...)
 
-Questions about single applications came up 210 times over the past two years; most are one-off, a few repeat: codecs, third-party repositories and Flatpak versus RPM.
+Questions about single applications came up 204 times over the past two years; most are one-off, a few repeat: codecs, third-party repositories and Flatpak versus RPM.
 
 ## Signal Desktop says it is too old and blocks sending (RPM from network:im:signal)
 
 Signal's servers refuse old clients, and the community RPM (8.5.0) was behind the required version. Besides waiting for the repository, a user switched to the AppImage Signal provides, and kept the old data by copying the profile directory (the command below is ours; the thread only describes the copy) over (back up first):
 
 ```sh
-cp -a ~/.config/Signal/. "~/.config/Signal AppImage/"
+cp -a "$HOME/.config/Signal/." "$HOME/.config/Signal AppImage/"
 ```
 
 A Flatpak is another way, the asker noted.

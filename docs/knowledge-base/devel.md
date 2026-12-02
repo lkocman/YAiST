@@ -1,16 +1,6 @@
 # Building and development, OBS packaging
 
-This group came up 87 times over the past two years. The most useful threads here are really about drivers and boot problems that developers hit on Tumbleweed.
-
-## Tumbleweed does not boot after an update: "Could not create MokListTrustedRT: Out of Resources"
-
-After enrolling a MOK for a kernel module update, the machine (Secure Boot on) shut down with "Something has gone seriously wrong: import_mok_state() failed". The list of enrolled keys (MokList, about 100 KB) had grown: the NVIDIA driver as packaged by SUSE creates a certificate at install time and, apparently, does not always delete it on removal or update. The only fix found was deleting the MokList variable from the EFI shell; you must enroll the certificates again afterwards, for NVIDIA and any other Linux you dual boot. This is risky: do it only if you are comfortable with the EFI shell.
-
-In YAiST: not yet: nothing manages Secure Boot keys.
-
-Threads: [Unable to boot TW - Could not create MokListTrustedRT](https://forums.opensuse.org/t/181933)
-
-Confidence: medium (accepted, asker confirmed, answer has 1 like, Tumbleweed January 2025; risky fix); reviewed: no
+This group came up 79 times over the past two years. The most useful threads here are really about drivers and boot problems that developers hit on Tumbleweed.
 
 ## The NVIDIA G05 driver fails to build after zypper dup and X11 does not start
 

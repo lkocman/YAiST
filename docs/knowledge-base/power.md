@@ -1,6 +1,6 @@
 # Suspend, hibernate, power
 
-Suspend, hibernate and boot-hang problems tied to power management and updates came up in 338 topics over the past two years.
+Suspend, hibernate and boot-hang problems tied to power management and updates came up in 244 topics over the past two years.
 
 ## Boot hangs after an update and the journal says "system is tainted: unmerged bin". How do I find out what is wrong?
 

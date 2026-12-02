@@ -14,7 +14,7 @@ Confidence: medium (accepted, 2 likes, asker confirmed, Leap 16; the answer is o
 
 ## Cockpit will not start: "cockpit.socket: Failed with result 'trigger-limit-hit'" or I cannot open localhost:9090
 
-Cockpit's web server runs as a systemd dynamic user, which needs `systemd` in the `passwd`, `group` and `shadow` lines of the name service switch. Upgraded systems can keep an old `/etc/nsswitch.conf` without it (bsc#1230546, bsc#1242179). The packaged file now lives in `/usr/etc/nsswitch.conf`, so the best fix (Tumbleweed) is to delete the leftover `/etc/nsswitch.conf`. The workaround from Leap 15.6 and earlier was to set these lines in the file:
+Cockpit's web server runs as a systemd dynamic user, which needs `systemd` in the `passwd`, `group` and `shadow` lines of the name service switch. Upgraded systems can keep an old `/etc/nsswitch.conf` without it (bsc#1230546, bsc#1242179). The packaged default now lives in `/usr/etc/nsswitch.conf`. The threads fixed it by deleting the leftover `/etc/nsswitch.conf`; do that only if the file is an untouched leftover: compare it with `diff /etc/nsswitch.conf /usr/etc/nsswitch.conf`. If it has local changes (LDAP, SSSD, winbind, `sss` or `ldap` entries), deleting it breaks account lookups and logins: instead add `systemd` to the `passwd`, `group` and `shadow` lines and keep every source already there. On a system with local accounts only, the lines look like this (Leap 15.6 and earlier):
 
 ```sh
 passwd:         compat systemd
@@ -22,7 +22,7 @@ group:          compat [SUCCESS=merge] systemd
 shadow:         compat systemd
 ```
 
-Keep a backup copy first; the same missing entry also kept the GNOME login from starting (see the login page).
+Keep a backup copy first, and keep a root shell open while you test a login; the same missing entry also kept the GNOME login from starting (see the login page).
 
 In YAiST: not yet: editing system configuration files.
 
