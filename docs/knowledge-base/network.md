@@ -1,0 +1,57 @@
+# Network: Wi-Fi, Ethernet, DNS, VPN
+
+Network questions (Wi-Fi, VMs without internet, VPN clients, firewall) came up in 392 topics over the past two years.
+
+## A KVM/QEMU virtual machine has no internet (NAT network) on Tumbleweed
+
+The VM's packets reach the host's `virbr0` but are not forwarded. firewalld uses nftables by default while libvirt's NAT rules still went through iptables. Two people fixed it by switching the backend:
+
+```sh
+sudo nano /etc/firewalld/firewalld.conf     # FirewallBackend=iptables
+sudo systemctl restart firewalld
+```
+
+If it still fails, allow forwarding in the zone that holds `virbr0`:
+
+```sh
+sudo firewall-cmd --get-active-zones
+sudo firewall-cmd --add-forward --zone=<zone> --permanent
+```
+
+A Windows 11 guest that found no network was fixed by the other way round: set the backend in `/etc/libvirt/network.conf` to `iptables` and run `sudo systemctl restart libvirtd`. Tumbleweed, early 2025; these are workarounds and newer libvirt/firewalld versions may behave differently. Install the virtio network driver in Windows guests as well.
+
+In YAiST: helps: "Firewall → Rules" shows the zones; "Firewall → Allow service". Changing the firewalld backend is not yet: it would need an action for firewalld.conf.
+
+Threads: [No internet inside VM, KVM NAT](https://forums.opensuse.org/t/181563), [Windows 11 on QEMU/KVM: network inaccessible](https://forums.opensuse.org/t/181467)
+
+Confidence: medium (accepted, asker confirmed, 4 likes, but Tumbleweed early 2025 and a workaround); reviewed: no
+
+## A game-streaming host (Sunshine) is not found on the network
+
+Sunshine's web interface opened on the host, but streaming clients could not find it. The asker had tried several install methods (AppImage, Flatpak, an OBS repository) and firewall exceptions. The answer only points at `firewall-cmd` and starting `firewalld.service`; it does not give the ports. Check the firewall zone of the active connection and that the ports Sunshine documents are open.
+
+In YAiST: helps: "Firewall → Open port" and "Firewall → Rules".
+
+Threads: [Sunshine: can't find my host PC](https://forums.opensuse.org/t/181438)
+
+Confidence: low (accepted, but the answer gives no ports or steps); reviewed: no
+
+## Wi-Fi won't connect on Leap 16 KDE and the password is not saved
+
+Connecting hung for 10 to 20 seconds and then failed. The asker found two causes together: the wallet/password manager, and a router plus repeater that share one SSID on 2.4 and 5 GHz. What helped: connecting from the command line near the router with `nmcli --ask dev wifi connect <SSID>`. The thread is short on exact steps, so treat it as open.
+
+In YAiST: helps: "Network → Diagnose" says which step fails (link, address, router, DNS).
+
+Threads: [No Wi-Fi on Leap 16 KDE](https://forums.opensuse.org/t/191013)
+
+Confidence: low (accepted but the answer is vague and mixes two problems); reviewed: no
+
+## NordVPN fails: "/usr/sbin/nordvpnd: error while loading shared libraries: libxml2.so.2"
+
+Tumbleweed moved to `libxml2-16`, but the NordVPN client wants the old `libxml2.so.2`. The `libxml2-2` package is gone from the repositories. What people tried: ask the vendor for a rebuilt client; an earlier thread about another app (Viber) with the same library need has workarounds. No tested fix in this thread, so it is open.
+
+In YAiST: not yet: no action provides a compatibility library.
+
+Threads: [nordvpnd: libxml2.so.2 missing](https://forums.opensuse.org/t/189353)
+
+Confidence: low (accepted, answer only points to a search; no fix stated); reviewed: no

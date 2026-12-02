@@ -1,0 +1,183 @@
+# How well YAiST covers each theme of the forum analysis (docs/forums/README.md).
+# Read by scripts/forum-report.py; update it with the PR that changes coverage.
+#
+# level: fixes    - YAiST actions do what people need, end to end, for most topics
+#        helps    - actions diagnose it or do a real part of it
+#        explains - no action yet; the knowledge base answers it
+#        none     - not yet covered
+# kb: the knowledge-base page (docs/knowledge-base/<kb>.md)
+
+[nvidia]
+level = "helps"
+yaist = "Gaming & media: graphics driver set-up; Assistant: NVIDIA driver for the local model"
+gap = "Health check: module missing for the running kernel, kmp/user-space mismatch, legacy G05, hold a driver version, MOK enrolment"
+
+[desktop]
+level = "explains"
+yaist = "none for the desktop itself; Troubleshoot collects logs"
+gap = "Session choice (Wayland/X11), autologin, resetting a broken Plasma configuration"
+
+[login]
+level = "helps"
+yaist = "Troubleshoot: boot log; Snapshots: roll back"
+gap = "Display manager and session switch, autologin"
+
+[display]
+level = "helps"
+yaist = "Boot: kernel options (nomodeset, brightness); Troubleshoot: kernel log"
+gap = "Monitor and scaling overview"
+
+[zypper]
+level = "helps"
+yaist = "Packages: update system, conflicts as questions; PackageKit out of the way"
+gap = "Vendor conflicts (Packman, third-party) explained and resolved; pre-update check"
+
+[repos]
+level = "fixes"
+yaist = "Repositories: openSUSE-repos or a fast mirror, add, enable, disable, remove, non-oss, Flathub"
+gap = "Clean up unused and failing repositories"
+
+[codecs]
+level = "fixes"
+yaist = "Gaming & media: openh264, full codecs from Packman with a snapshot first"
+gap = "Switch codecs back to openSUSE's builds"
+
+[boot]
+level = "helps"
+yaist = "Boot: kernels, default entry, kernel options, remove kernels, kdump; Snapshots: roll back"
+gap = "ESP space and bootloader type check, Secure Boot/MOK state, repair after a failed update"
+
+[install]
+level = "explains"
+yaist = "none (YAiST runs on an installed system)"
+gap = "Knowledge base: installer problems, nomodeset, partitioning, ESP size"
+
+[upgrade]
+level = "fixes"
+yaist = "Upgrade: newer Leap, Tumbleweed, Slowroll, SLE, with a snapshot first and what's new"
+gap = "Post-upgrade checks (SELinux relabel, session packages)"
+
+[network]
+level = "helps"
+yaist = "Network: diagnose, DNS fix, static IP, DHCP, bridges; Firewall"
+gap = "Wi-Fi firmware and drivers (Broadcom), MAC address, VPN"
+
+[sharing]
+level = "helps"
+yaist = "Firewall: services and ports; SELinux: booleans and labels"
+gap = "Samba and NFS share set-up, remote desktop"
+
+[firewall]
+level = "fixes"
+yaist = "Firewall: open ports, allow services, zones"
+gap = ""
+
+[printing]
+level = "fixes"
+yaist = "Printers: find, add (HP with HPLIP), test page, jobs, share"
+gap = "Scanners (SANE, HP plugin, Brother brscan)"
+
+[audio]
+level = "helps"
+yaist = "Troubleshoot: collect sound information"
+gap = "Audio overview: output devices, HDMI, missing firmware (sof-firmware), Bluetooth"
+
+[yast]
+level = "fixes"
+yaist = "YAiST itself"
+gap = ""
+
+[browser]
+level = "helps"
+yaist = "Gaming & media: openh264 and codecs; Packages"
+gap = "Knowledge base: hardware video acceleration"
+
+[btrfs]
+level = "helps"
+yaist = "Snapshots: list, compare, delete, roll back, set up"
+gap = "Snapshot space: usage, clean-up, limits"
+
+[disks]
+level = "explains"
+yaist = "none"
+gap = "Disks overview: mounts, free space, fstab problems, encryption"
+
+[gaming]
+level = "fixes"
+yaist = "Gaming & media: Steam, controllers, gamemode, SELinux gaming policy, graphics"
+gap = "Wine and Proton"
+
+[power]
+level = "explains"
+yaist = "none"
+gap = "Suspend and hibernate, lid and idle behaviour, power profiles"
+
+[virt]
+level = "helps"
+yaist = "Containers: distrobox; Network: bridges"
+gap = "Virtualization set-up (libvirt, virt-manager), VirtualBox kernel modules"
+
+[kernel]
+level = "helps"
+yaist = "Boot: kernels and options; Troubleshoot: kernel log"
+gap = "Kernel modules and firmware state"
+
+[software]
+level = "fixes"
+yaist = "Packages: search, install, remove; Flatpak apps"
+gap = "Install a downloaded rpm, autoremove"
+
+[users]
+level = "fixes"
+yaist = "Users: accounts, groups, sudo"
+gap = "polkit rules"
+
+[locale]
+level = "helps"
+yaist = "System: time zone, network time"
+gap = "Language and keyboard layout, fonts, input methods"
+
+[laptop]
+level = "explains"
+yaist = "none"
+gap = "Touchpad, webcam, fingerprint state"
+
+[selinux]
+level = "helps"
+yaist = "SELinux: mode, booleans, denials, labels, ports"
+gap = "A targeted allow for a blocked service; the switch and the SELinux pattern"
+
+[immutable]
+level = "helps"
+yaist = "Every change goes through transactional-update on immutable systems"
+gap = "Knowledge base: immutable Leap, Aeon, MicroOS"
+
+[gpu]
+level = "helps"
+yaist = "Gaming & media: Vulkan for AMD and Intel; Troubleshoot: kernel log"
+gap = "Mesa from openSUSE vs third-party, GPU hangs"
+
+[updates]
+level = "helps"
+yaist = "Packages: updates banner, update system; Snapshots: roll back"
+gap = "What changed in the last update, and rolling it back"
+
+[choice]
+level = "explains"
+yaist = "Upgrade: targets; Welcome"
+gap = "Knowledge base: which openSUSE, release cycles"
+
+[server]
+level = "explains"
+yaist = "Firewall, SELinux"
+gap = "Web and mail server set-ups"
+
+[devel]
+level = "none"
+yaist = "none"
+gap = "Out of scope"
+
+[apps]
+level = "none"
+yaist = "Packages; Troubleshoot reports"
+gap = "Mostly application bugs: report upstream"

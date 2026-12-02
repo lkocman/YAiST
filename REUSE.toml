@@ -75,6 +75,15 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 The YAiST contributors"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
+# The forum analysis and the knowledge base: written like the handbook and
+# under the same terms. The knowledge base summarises community answers from
+# forums.opensuse.org in our own words, linking each thread.
+[[annotations]]
+path = ["docs/forums/**", "docs/knowledge-base/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 The YAiST contributors"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
 # openSUSE logos in the handbook: the distribution logos (from
 # all_distro_with_leapmicro.svg) and the openSUSE logo, from the openSUSE
 # artwork repository (CC-BY-SA-3.0), arranged and flattened for the cover
