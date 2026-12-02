@@ -586,15 +586,17 @@ impl App {
                 if !table.rows.is_empty() {
                     // Patches on Leap; rolling releases have none, there the
                     // packages show what the update brings.
-                    let (title, detail) = if table.columns.iter().any(|c| c.key == "patch") {
+                    // Every update, RPM and Flatpak: on Leap patches to pick
+                    // from, on rolling releases what the update brings.
+                    let (title, detail) = if !v.distro_info.rolling {
                         (
-                            "Or install patches one at a time",
-                            "Each patch fixes one issue, with just the package updates it needs; security fixes first.",
+                            "Or update one at a time",
+                            "Each patch fixes one issue, with just the package updates it needs; security fixes first. Packages from other repositories and Flatpak apps follow.",
                         )
                     } else {
                         (
                             "What the update brings",
-                            "A rolling release updates as a whole, to the next snapshot: install all updates rather than single packages.",
+                            "A rolling release updates as a whole, to the next snapshot: install all updates rather than single packages. Flatpak apps are listed too.",
                         )
                     };
                     ui.label(RichText::new(title).family(theme::semibold()).size(15.0).color(t.ink_strong));
@@ -727,9 +729,13 @@ impl App {
                     let area = egui::Rect::from_min_max(egui::pos2(rect.right() - actions_w, rect.top()), rect.max - vec2(8.0, 0.0));
                     let mut au = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::right_to_left(egui::Align::Center)));
                     au.spacing_mut().item_spacing.x = 6.0;
-                    if menu {
+                    // Only the actions this row has the values for (an update
+                    // list mixes patches, packages and Flatpak apps).
+                    let fit: Vec<&yaist_core::ActionSpec> = row_actions.iter().filter(|a| yaist_ui::row_action_fits(a, table, row)).collect();
+                    let shown = visible_actions.min(fit.len());
+                    if fit.len() > shown {
                         au.menu_button(RichText::new("···").color(t.muted), |ui| {
-                            for a in &row_actions[visible_actions..] {
+                            for a in &fit[shown..] {
                                 if ui.button(a.title).clicked() {
                                     self.row_action(a, table, row);
                                     ui.close();
@@ -737,7 +743,7 @@ impl App {
                             }
                         });
                     }
-                    for a in row_actions[..visible_actions].iter().rev() {
+                    for a in fit[..shown].iter().rev() {
                         if widgets::button_sized(&mut au, a.title, Kind::Secondary, 84.0, 26.0).on_hover_text(a.description).clicked() {
                             self.row_action(a, table, row);
                         }

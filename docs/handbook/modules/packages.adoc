@@ -5,13 +5,38 @@
 
 === Available updates
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+Updates are everything you have that can be updated: the RPM packages
+from every enabled repository, and, when Flatpak is installed, the
+Flatpak apps and runtimes, both system-wide and your own (`--user`). The updates banner counts both and
+says which, for example _1 package and 2 Flatpak apps_. The list below it
+has a *Type* for each:
+
+RPM security patch, RPM patch:: On Leap, the distribution's updates come
+as patches, one per fixed issue, security fixes first. *Install* installs
+one.
+RPM package:: On Leap, packages from other repositories (Google Chrome,
+NVIDIA, Packman) have no patches and are listed as packages; on
+Tumbleweed and Slowroll every update is. *Update* and *Details* work on
+these.
+Flatpak app, Flatpak runtime:: With a newer version on their remote;
+_(user)_ or _(system)_ says which installation.
+
+When Flatpak is installed, it's checked too: with no Flatpak app to
+update, the list says so, and without any Flatpak remote it offers
+*Repositories → Add Flathub*. Without Flatpak, the list is about RPM
+packages only.
+
+*Install all updates* updates the system the way it expects (zypper
+update, or dup on Tumbleweed and Slowroll; a new snapshot on immutable
+systems), then the Flatpak apps that have updates: yours without the
+administrator password. A Flatpak failure doesn't undo the system update;
+the result says what happened.
 
 // BEGIN GENERATED packages.list_updates -- written by `yaist docs` from the module's code; edit the code, not this block
 [[packages.list_updates]]
 [.operation]
 ****
-List available updates from the cached repository metadata: on Leap the needed patches (security fixes first), on rolling releases the packages with a newer version.
+List every update waiting, RPM and Flatpak, from cached metadata: on Leap the needed patches (security fixes first) plus package updates from other repositories (Chrome, NVIDIA, Packman: they have no patches), on rolling releases the packages with a newer version; and Flatpak apps and runtimes with updates, system-wide and per user. The Type column says which. When answering, give RPM and Flatpak updates separately, and mention that Flatpak apps are checked too, also when they are up to date.
 
 *Runs:* straight away; it only reads the system.
 
@@ -19,12 +44,17 @@ List available updates from the cached repository metadata: on Leap the needed p
 [source,shell]
 ----
 zypper list-updates
+flatpak remote-ls --updates --user
+flatpak remote-ls --updates --system
 ----
 
 .In the terminal, on Leap 16.0 and Leap 16.1 Immutable
 [source,shell]
 ----
 zypper list-patches
+zypper list-updates   # packages from other repositories
+flatpak remote-ls --updates --user
+flatpak remote-ls --updates --system
 ----
 ****
 // END GENERATED
@@ -290,12 +320,16 @@ Install all available updates: update the whole system the way this distribution
 [source,shell]
 ----
 sudo zypper dup --download-in-advance
+flatpak update --user -y   # Flatpak apps too
+sudo flatpak update --system -y
 ----
 
 .In the terminal, on Leap 16.0
 [source,shell]
 ----
 sudo zypper update --download-in-advance
+flatpak update --user -y   # Flatpak apps too
+sudo flatpak update --system -y
 ----
 
 .In the terminal, on Leap 16.1 Immutable
@@ -303,6 +337,8 @@ sudo zypper update --download-in-advance
 ----
 sudo transactional-update --continue up
 sudo reboot
+flatpak update --user -y   # Flatpak apps too
+sudo flatpak update --system -y
 ----
 ****
 // END GENERATED

@@ -115,28 +115,31 @@ pub fn update_summary(u: &UpdateStatus, transactional: bool) -> (UpdateLevel, St
     match u {
         UpdateStatus::Checking => (UpdateLevel::Unknown, "checking updates".into(), "Checking for updates…".into(), String::new()),
         UpdateStatus::Failed(e) => (UpdateLevel::Unknown, "updates unknown".into(), "Could not check for updates".into(), e.clone()),
-        UpdateStatus::Known { packages: 0, security: 0, checked, .. } => (
+        UpdateStatus::Known { packages: 0, security: 0, flatpaks: 0, flatpak_tracked, checked, .. } => (
             UpdateLevel::UpToDate,
             "up to date".into(),
             "Your system is up to date".into(),
-            format!("{}, from the last repository refresh", ago(checked)),
+            format!("{}{}, from the last repository refresh", if *flatpak_tracked { "Packages and Flatpak apps. " } else { "" }, ago(checked)),
         ),
-        UpdateStatus::Known { packages, security, checked, .. } => {
+        UpdateStatus::Known { packages, security, flatpaks, checked, .. } => {
             let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+            // RPM and Flatpak apart: what the updates are, in plain words.
+            let what = match (*packages, *flatpaks) {
+                (p, 0) => plural(p, "package", "packages"),
+                (0, f) => plural(f, "Flatpak app", "Flatpak apps"),
+                (p, f) => format!("{} and {}", plural(p, "package", "packages"), plural(f, "Flatpak app", "Flatpak apps")),
+            };
+            let total = packages + flatpaks;
             if *security > 0 {
                 // Leap counts security fixes as patches, which can cover
                 // several packages each, so both numbers are given as such.
                 let headline = plural(*security, "security patch pending", "security patches pending");
-                let badge = format!("{packages} updates · {security} security");
-                let detail = format!(
-                    "{}, some of them security fixes: install them soon.{how} {}.",
-                    plural(*packages, "package can be updated", "packages can be updated"),
-                    ago(checked)
-                );
+                let badge = format!("{total} updates · {security} security");
+                let detail = format!("{what} can be updated, some of them security fixes: install them soon.{how} {}.", ago(checked));
                 (UpdateLevel::Security, badge, headline, detail)
             } else {
-                let headline = plural(*packages, "update available", "updates available");
-                (UpdateLevel::Available, format!("{packages} updates"), headline, format!("Bug fixes and improvements.{how} {}.", ago(checked)))
+                let headline = plural(total, "update available", "updates available");
+                (UpdateLevel::Available, format!("{total} updates"), headline, format!("{what}: bug fixes and improvements.{how} {}.", ago(checked)))
             }
         }
     }
@@ -327,6 +330,13 @@ pub fn report_args(plan: &Plan, target: &str) -> Option<serde_json::Map<String, 
 }
 
 /// Raw arguments for a row action, taken from the row's matching columns.
+/// Whether a row action fits this row: every required parameter that comes
+/// from a column has a value there. A table can mix kinds of rows (the
+/// updates: patches, packages, Flatpak apps), each with its own actions.
+pub fn row_action_fits(spec: &ActionSpec, table: &Table, row: &[String]) -> bool {
+    spec.params.iter().filter(|p| p.required).all(|p| table.cell(row, p.name).is_none_or(|v| !v.is_empty()))
+}
+
 pub fn row_args(spec: &ActionSpec, table: &Table, row: &[String]) -> serde_json::Map<String, serde_json::Value> {
     let mut raw = serde_json::Map::new();
     for p in spec.params {
