@@ -146,6 +146,9 @@ While a change runs, its output appears live below the plan. If the
 change asks something on the way, such as which solution to pick when
 packages conflict (<<fig-package-conflict>>), YAiST asks you in the window.
 
+When a finished plan names something to copy, such as a password or a
+command, it has a *Copy* button next to it.
+
 [[welcome-logs]]
 === What happened
 

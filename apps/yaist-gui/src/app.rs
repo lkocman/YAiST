@@ -1872,9 +1872,11 @@ impl App {
             Entry::Error(s) => {
                 ui.label(RichText::new(format!("✗ {s}")).color(t.bad));
             }
+            Entry::Notice(s) if s.contains('\n') => {
+                ui.label(RichText::new(s).family(theme::mono()).size(12.0).color(t.muted));
+            }
             Entry::Notice(s) => {
-                let text = if s.contains('\n') { RichText::new(s).family(theme::mono()).size(12.0) } else { RichText::new(s).size(13.0) };
-                ui.label(text.color(t.muted));
+                ui.horizontal_wrapped(|ui| copyable_text(ui, s, 13.0, t.muted));
             }
         }
     }
@@ -2510,9 +2512,39 @@ fn status_line(ui: &mut Ui, label: &str, color: Color32, msg: &str, msg_color: C
     ui.horizontal_wrapped(|ui| {
         widgets::badge(ui, label, color);
         if !msg.is_empty() {
-            ui.label(RichText::new(msg).size(13.0).color(msg_color));
+            ui.add_space(8.0);
+            copyable_text(ui, msg, 13.0, msg_color);
         }
     });
+}
+
+/// A one-line message, in a wrapping row: its `code` (a password, a
+/// command) gets a Copy button, links open, **bold** shows.
+fn copyable_text(ui: &mut Ui, msg: &str, size: f32, color: Color32) {
+    use yaist_ui::markdown::Inline;
+    let t = Tokens::get(ui.ctx());
+    ui.spacing_mut().item_spacing.x = 0.0;
+    for piece in yaist_ui::markdown::inline(msg) {
+        match piece {
+            Inline::Text(s) => {
+                ui.label(RichText::new(s).size(size).color(color));
+            }
+            Inline::Bold(s) => {
+                ui.label(RichText::new(s).size(size).family(theme::semibold()).color(t.ink_strong));
+            }
+            Inline::Link(label, url) => {
+                ui.hyperlink_to(RichText::new(label).size(size), url);
+            }
+            Inline::Code(code) => {
+                ui.label(RichText::new(&code).size(size * 0.95).family(theme::mono()).background_color(t.sunken).color(t.ink_strong));
+                ui.add_space(4.0);
+                if widgets::badge_button(ui, "Copy", None).on_hover_text("Copy to the clipboard").clicked() {
+                    ui.ctx().copy_text(code.clone());
+                }
+                ui.add_space(4.0);
+            }
+        }
+    }
 }
 
 /// A result table in the conversation: the first rows, in mono.
