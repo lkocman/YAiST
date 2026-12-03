@@ -76,6 +76,15 @@ short intro with the theme's topic count, then per question what causes
 it, what fixed it, caveats, "In YAiST", the threads, and the confidence
 line.
 
+Pages built from a project's documentation (agama.md, rancher.md) are
+our own summaries, never copies, each pointing to the documentation for
+more. `sources.toml` lists the upstream pages each one summarises, with a
+fingerprint of their text. Once a week, CI (`.github/workflows/kb-sources.yml`)
+runs `scripts/kb-sources.py check` and opens or updates an issue,
+"Knowledge base: upstream documentation changed", naming the pages to
+refresh. After refreshing one, run `scripts/kb-sources.py update` and commit
+`sources.toml`. A new documentation-based page gets its sources there too.
+
 YAiST compiles the pages in: after adding or changing one, rebuild, and run
 `cargo test -p yaist-modules knowledge` to check the layout. A new page
 is picked up on its own (any `*.md` here but this README).

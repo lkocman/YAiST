@@ -26,6 +26,12 @@ problem, what fixed it, and what to watch out for. Each answer also names
 the part of YAiST that does the fix, under _In YAiST_, and links to the
 forum threads, where you can read the whole story.
 
+A few themes come from a project's own documentation instead: the
+installer Agama, and Rancher Desktop once it's installed. Those answers
+are short summaries that link to the documentation for anything more.
+YAiST checks every week whether that documentation changed, so the
+summaries can be kept up to date.
+
 Every answer says how far to trust it:
 
 [horizontal]

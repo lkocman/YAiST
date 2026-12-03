@@ -1,0 +1,18 @@
+# The upstream documentation that knowledge-base pages summarise, and a
+# SHA-256 of each page's article text when the summary was last checked.
+# scripts/kb-sources.py check (weekly in CI) reports the pages whose sources
+# changed; after updating the summary, run scripts/kb-sources.py update.
+# Keys: the knowledge-base page (docs/knowledge-base/<page>.md).
+
+[agama]
+"https://agama-project.github.io/docs/overview" = "3f716adf2135d50308a8f8ce3d9ed50fc5de05caee1d74264092e1cf9593fec9"
+"https://agama-project.github.io/docs/overview/remote" = "8bbc8f9b55212a9f1662fd2c6357241e33121b92165a41f9700ab8ccaa8b8bf9"
+"https://agama-project.github.io/docs/overview/unattended" = "25e1d5af8d9455c260e672da35c3793f6de38473f0ae12a2163804ba8ec489fc"
+"https://agama-project.github.io/docs/overview/cli" = "b81984a3464b16f49ebebb9b64516fb6381fc5b68cdecfc5da668088daaf85af"
+"https://agama-project.github.io/docs/user/reference/boot_options" = "47226dae5fb71c36180f3dadc6b7da2bbe87e90f56c8053d4ba87834416eda12"
+"https://agama-project.github.io/docs/user/reference/cli" = "6b050529cf720a8a530f7272cec7e1f7670fe3fdcd798e7a31239595fb875e6a"
+"https://agama-project.github.io/docs/user/reference/autoyast" = "fc35363a506968bc07b0c1cb0e114707d71e0e7f33ca28a13356e9204add4573"
+
+[rancher]
+"https://docs.rancherdesktop.io/faq" = "7566c99235260b282c9df6308f0a7a3b7638c266adaad4f114ba8dcbdc8d1492"
+"https://docs.rancherdesktop.io/getting-started/installation/" = "4f25363e534eb17d06ef8e5066f33da38f046117a95fa56d52fc06c679a7cc61"
