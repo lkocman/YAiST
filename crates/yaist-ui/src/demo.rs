@@ -164,8 +164,9 @@ the right Bugzilla component, the log, the system. You only press send.",
         module: "",
     },
     Stop {
-        title: "Your turn",
-        pitch: "Type what you want in your own words, or /help for the commands. /demo starts the demo again; Exit demo ends it.",
+        title: "Enjoy using YAiST",
+        pitch: "The demo is over: from here on, YAiST works on this computer for real. Ask in your own words, or type /help for the commands. \
+/demo plays the demo again. Enjoy using YAiST!",
         scene: "",
         module: "welcome",
     },
@@ -193,6 +194,101 @@ pub const ENTRY_GAP: std::time::Duration = std::time::Duration::from_millis(1500
 pub fn hold(stop: &Stop) -> std::time::Duration {
     let words = stop.title.split_whitespace().count() + stop.pitch.split_whitespace().count();
     std::time::Duration::from_millis((3000 + 250 * words as u64).clamp(6000, 16000))
+}
+
+/// How long the report stops show the prefilled report in a browser.
+pub const BROWSER_SECS: std::time::Duration = std::time::Duration::from_secs(6);
+
+/// The stops whose failed change ends in a report suggestion: the demo
+/// shows the report it would send, briefly, in a browser window.
+pub fn opens_report(stop: &Stop) -> bool {
+    matches!(stop.scene, "report-distro" | "report-yaist")
+}
+
+/// How many cards each scene has, counted once on the real registry.
+fn cards_in(name: &str) -> usize {
+    static CARDS: std::sync::OnceLock<std::collections::HashMap<&'static str, usize>> = std::sync::OnceLock::new();
+    let cards = CARDS.get_or_init(|| {
+        let reg = yaist_modules::registry();
+        let d = Distro::default();
+        SCENES.iter().map(|n| (*n, scene(n, &reg, &d, 1).map_or(0, |e| e.len()))).collect()
+    });
+    cards.get(name).copied().unwrap_or(0)
+}
+
+/// How long stop `stop` takes while playing: its cards one by one, the time
+/// to read it, and the browser window on the report stops.
+pub fn stop_time(stop: &Stop) -> std::time::Duration {
+    let cards = cards_in(stop.scene);
+    let browser = if opens_report(stop) { BROWSER_SECS } else { std::time::Duration::ZERO };
+    hold(stop) + ENTRY_GAP * cards as u32 + browser
+}
+
+/// Shows `url` in a browser window of its own for `secs`, then closes it:
+/// a separate instance with a throwaway profile, so the user's own windows
+/// stay as they are. Firefox and the Chromium family (Chromium, Chrome,
+/// Brave, Edge), as the desktop's default browser; others are skipped
+/// rather than risk closing the user's browser. Whether it showed.
+pub async fn preview_in_browser(url: &str, secs: std::time::Duration) -> bool {
+    let default = tokio::process::Command::new("xdg-settings").args(["get", "default-web-browser"]).output().await;
+    let default = default.map(|o| String::from_utf8_lossy(&o.stdout).to_lowercase()).unwrap_or_default();
+    let profile = std::env::temp_dir().join(format!("yaist-demo-browser-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&profile);
+    let dir = profile.to_string_lossy().into_owned();
+    let found = |names: &[&'static str]| names.iter().copied().find(|n| which(n));
+    let mut cmd = if default.contains("firefox") {
+        let Some(bin) = found(&["firefox"]) else { return false };
+        // No first-run pages in the fresh profile.
+        let _ = std::fs::write(
+            profile.join("user.js"),
+            "user_pref(\"browser.shell.checkDefaultBrowser\", false);\nuser_pref(\"browser.aboutwelcome.enabled\", false);\n\
+user_pref(\"datareporting.policy.dataSubmissionPolicyBypassNotification\", true);\nuser_pref(\"browser.startup.homepage_override.mstone\", \"ignore\");\n\
+user_pref(\"toolkit.telemetry.reportingpolicy.firstRun\", false);\n",
+        );
+        let mut c = tokio::process::Command::new(bin);
+        c.args(["--new-instance", "--no-remote", "--profile", &dir, "--new-window", url]);
+        c
+    } else if ["chrom", "brave", "edge"].iter().any(|b| default.contains(b)) {
+        let Some(bin) = found(&["chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave-browser", "microsoft-edge"]) else {
+            return false;
+        };
+        let mut c = tokio::process::Command::new(bin);
+        c.args([&format!("--user-data-dir={dir}"), "--no-first-run", "--no-default-browser-check", "--new-window", url]);
+        c
+    } else {
+        return false;
+    };
+    let shown = match cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+    {
+        Ok(mut child) => {
+            tokio::time::sleep(secs).await;
+            let _ = child.kill().await;
+            true
+        }
+        Err(_) => false,
+    };
+    let _ = std::fs::remove_dir_all(&profile);
+    shown
+}
+
+/// The demo bar's estimate: "about 3:40 left", "under a minute left".
+pub fn time_left(ends_at: std::time::Instant) -> String {
+    let secs = ends_at.saturating_duration_since(std::time::Instant::now()).as_secs();
+    if secs < 60 {
+        "under a minute left".to_owned()
+    } else {
+        format!("about {}:{:02} left", secs / 60, secs % 60)
+    }
+}
+
+/// Whether `name` is a program on PATH.
+fn which(name: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
 }
 
 static PRETEND: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -684,6 +780,15 @@ mod tests {
             assert!(scene(s, &reg, &d, 1).is_some_and(|e| !e.is_empty()), "{s}");
         }
         assert!(scene("nope", &reg, &d, 1).is_none());
+    }
+
+    /// The whole demo, as the bar estimates it: long enough to follow,
+    /// short enough for a booth visitor or a talk.
+    #[test]
+    fn the_demo_takes_a_few_minutes() {
+        let total: std::time::Duration = TOUR.iter().map(stop_time).sum();
+        assert!((120..=900).contains(&total.as_secs()), "the demo takes {} s", total.as_secs());
+        assert!(time_left(std::time::Instant::now() + std::time::Duration::from_secs(222)).starts_with("about 3:4"));
     }
 
     #[test]

@@ -109,6 +109,17 @@ Pause or Play, Next and Exit demo; `/demo back|pause|play|next|exit` do
 the same (without a line in the conversation), and `/clear` ends the demo
 too.
 
+In the GUI the conversation takes the widest width the module page
+leaves (a panel of its own, so the usual width comes back), and each stop
+scrolls from its top: 2 s, then to the bottom over 10 s (`DEMO_SCROLL_*`
+in app.rs); scrolling by hand stops it. The bar estimates the time left
+from `demo::stop_time` (cards, reading time, browser window). The report
+stops (`demo::opens_report`) show the prefilled report with
+`demo::preview_in_browser`: the default browser if it is Firefox or of the
+Chromium family, as a separate instance with a throwaway profile, killed
+after `BROWSER_SECS`; other browsers are skipped. The last stop ends the
+demo, unless it loops (kiosk).
+
 While the demo is on, **confirming a change doesn't run it**: the card
 says what would have happened. The session checks this in the one place
 that runs changes, so panel buttons, Retry and the assistant's plans are

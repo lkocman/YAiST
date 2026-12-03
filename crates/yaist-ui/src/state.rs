@@ -192,6 +192,9 @@ pub struct DemoBar {
     pub playing: bool,
     /// Changes really run: only in a throwaway container (`YAIST_DEMO_LIVE`).
     pub live: bool,
+    /// When the demo will be over, about, while it plays to the end (not
+    /// paused, not looping): the bar counts down to it.
+    pub ends_at: Option<std::time::Instant>,
 }
 
 impl State {
