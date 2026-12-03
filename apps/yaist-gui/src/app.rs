@@ -8,8 +8,8 @@ use yaist_ui::complete::Completer;
 use yaist_ui::release_notes;
 use yaist_ui::welcome::{self, Start};
 use yaist_ui::{
-    reboot_notice, row_action_is_direct, row_actions_for, row_args, tone_of, update_summary, Asked, Cmd, DemoBar, Entry, Form, LlmStatus, ModuleView,
-    Panel, Plan, PlanStatus, Preview, Session, UpdateLevel, UpdateStatus, CPU_MODE_BADGE, CPU_MODE_TIP, UPDATE_ACTION,
+    reboot_notice, row_action_is_direct, row_actions_for, row_args, tone_of, update_summary, Asked, Cmd, DemoBar, Entry, FinishedBanner, Form,
+    LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, Session, UpdateLevel, UpdateStatus, CPU_MODE_BADGE, CPU_MODE_TIP, UPDATE_ACTION,
 };
 
 use crate::theme::{self, Tokens};
@@ -64,6 +64,7 @@ struct View {
     question: Option<Asked>,
     text_size: Option<f32>,
     demo: Option<DemoBar>,
+    finished: Option<FinishedBanner>,
 }
 
 pub struct App {
@@ -261,6 +262,7 @@ impl App {
             question: s.question.clone(),
             text_size: s.text_size,
             demo: s.demo.clone(),
+            finished: s.finished.clone(),
         }
     }
 
@@ -1632,6 +1634,31 @@ impl App {
                 });
             });
         });
+
+        // A long change finished (an upgrade): say so where nobody misses
+        // it, with Reboot when it needs one.
+        if let Some(f) = &v.finished {
+            let fill = if f.ok { t.good } else { t.bad };
+            egui::Panel::top("finished").frame(Frame::new().fill(fill).inner_margin(Margin { left: 20, right: 16, top: 12, bottom: 12 })).show(
+                ui,
+                |ui| {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&f.title).size(15.0).family(theme::semibold()).color(t.invert_fg));
+                            ui.label(RichText::new(&f.detail).size(13.0).color(t.invert_fg));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if widgets::badge_button(ui, "✕", None).on_hover_text("Dismiss").clicked() {
+                                self.session.send(Cmd::DismissFinished);
+                            }
+                            if f.reboot && widgets::badge_button(ui, "Reboot now", None).clicked() {
+                                self.acts.push(Act::Propose(yaist_ui::REBOOT_ACTION, Map::new()));
+                            }
+                        });
+                    });
+                },
+            );
+        }
 
         egui::Panel::bottom("conv-input").frame(Frame::new().inner_margin(Margin { left: 20, right: 16, top: 10, bottom: 16 })).show(ui, |ui| {
             if let Some(what) = &v.busy {

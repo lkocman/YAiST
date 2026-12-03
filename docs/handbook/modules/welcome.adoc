@@ -57,8 +57,8 @@ just doesn't appear; YAiST asks again every few minutes, and whenever you
 check for updates, so once you are online (say, after turning on Wi-Fi)
 it shows up without restarting YAiST. It doesn't appear on machines that
 can't run the new release (Leap 16 needs an x86-64-v2 processor). After the
-upgrade, the banner stays until you reboot; its button then only reminds
-you to reboot.
+upgrade, the page shows the release you upgraded to, and a green banner
+in the conversation suggests rebooting (<<upgrade>>).
 
 Below the banners, *Get started* has the jobs people usually want first:
 *Play all videos* (the full multimedia codecs, see

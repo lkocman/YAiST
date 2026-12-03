@@ -19,7 +19,7 @@ pub mod text_size;
 pub mod welcome;
 
 pub use session::{Cmd, Session};
-pub use state::{Asked, DemoBar, Entry, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus};
+pub use state::{Asked, DemoBar, Entry, FinishedBanner, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus};
 /// What's new in a release, for [`Cmd::WhatsNew`] and its card.
 pub use yaist_modules::release_notes;
 pub use yaist_modules::{LatestRelease, PendingUpdate, UpdatePreview};

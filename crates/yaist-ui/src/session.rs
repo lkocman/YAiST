@@ -13,7 +13,7 @@ use yaist_core::log;
 use yaist_core::snapshot::Readiness;
 use yaist_core::{command, ActionSpec, Context, Registry, Risk};
 
-use crate::state::{Asked, DemoBar, Entry, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus, LOG_LINES};
+use crate::state::{Asked, DemoBar, Entry, FinishedBanner, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus, LOG_LINES};
 use crate::text_size::{self, Change};
 
 /// Where the output of changes is kept, under $XDG_STATE_HOME (or
@@ -80,6 +80,8 @@ pub enum Cmd {
     Demo(String),
     /// Change the GUI's text size (header buttons, Ctrl+Plus/Minus/0).
     TextSize(Change),
+    /// Take the finished banner away.
+    DismissFinished,
 }
 
 #[derive(Clone)]
@@ -428,6 +430,7 @@ impl Session {
             question: None,
             text_size: zoom.then(text_size::load),
             demo: None,
+            finished: None,
         }));
 
         let sh = Shared {
@@ -698,6 +701,7 @@ impl Jobs {
                     self.sh.text_size(change);
                 }
                 Cmd::WhatsNew(target) => self.whats_new(target).await,
+                Cmd::DismissFinished => self.sh.update(|s| s.finished = None),
                 Cmd::Demo(name) => {
                     self.cancel_all();
                     // For screenshots: the scene without the demo bar, still
@@ -1249,6 +1253,8 @@ impl Jobs {
             return;
         };
         self.pending.retain(|&p| p != id);
+        // A new change: the last one's banner has had its time.
+        self.sh.update(|s| s.finished = None);
         // The model's tool call is answered now, so the conversation can go
         // on; the outcome reaches it as a note (see finish).
         if let Some(call) = self.call_ids.remove(&id) {
@@ -1312,9 +1318,52 @@ You will get a note with the outcome.",
             self.agent.note(&format!("the change you proposed, {} ({}), finished. {note}", spec.title, spec.id));
         }
         self.sh.focus_module(spec.module());
+        // An upgrade replaced /etc/os-release: show the new release, and
+        // ask again whether an even newer one is out.
+        let worked = matches!(self.sh.update(|s| s.plan_mut(id).map(|p| p.status.clone())), Some(PlanStatus::Done(_)));
+        if worked && spec.module() == "upgrade" {
+            let distro = yaist_core::Distro::detect();
+            self.sh.update(|s| {
+                s.distro = distro;
+                s.release = None;
+            });
+        }
+        if let Some(banner) = self.finished_banner(&spec, id) {
+            self.sh.update(|s| s.finished = Some(banner));
+        }
         if matches!(spec.module(), "packages" | "repos" | "upgrade" | "snapshots") {
             self.sh.check_updates();
         }
+    }
+
+    /// The banner for a long change that finished, which may have scrolled
+    /// out of sight while it ran.
+    fn finished_banner(&self, spec: &ActionSpec, id: u64) -> Option<FinishedBanner> {
+        if !matches!(spec.id, "upgrade.migrate" | "upgrade.to_sle" | "packages.update_system" | "packages.switch_to_opensuse") {
+            return None;
+        }
+        let status = self.sh.update(|s| s.plan_mut(id).map(|p| p.status.clone()))?;
+        Some(match status {
+            PlanStatus::Done(line) => {
+                let (title, reboot) = if spec.module() == "upgrade" {
+                    let now = self.sh.update(|s| if s.distro.pretty.is_empty() { s.distro.id.clone() } else { s.distro.pretty.clone() });
+                    (format!("Upgrade finished: {now}"), true)
+                } else {
+                    // A new snapshot waits, or zypp-boot-plugin says so.
+                    let reboot = self.sh.ctx.distro.transactional || std::path::Path::new("/run/reboot-needed").exists();
+                    (format!("{} finished", spec.title), reboot)
+                };
+                let detail = if reboot { format!("{line}. We suggest rebooting now, to start using it.") } else { line };
+                FinishedBanner { title, detail, ok: true, reboot }
+            }
+            PlanStatus::Failed(_) => FinishedBanner {
+                title: format!("{} failed", spec.title),
+                detail: "See its card in the conversation for what went wrong and what to do.".into(),
+                ok: false,
+                reboot: false,
+            },
+            _ => return None,
+        })
     }
 
     fn cancel(&mut self, id: u64) {
@@ -1357,6 +1406,9 @@ mod tests {
 
     const SLOW: ActionSpec = ActionSpec { id: "test.slow", title: "Slow change", description: "", risk: Risk::Change, params: &[] };
     const READ: ActionSpec = ActionSpec { id: "test.read", title: "Quick read", description: "", risk: Risk::Read, params: &[] };
+    /// A long change in name, quick here: its end gets the finished banner.
+    const UPDATE_ALL: ActionSpec =
+        ActionSpec { id: "packages.update_system", title: "Update system", description: "", risk: Risk::Change, params: &[] };
 
     /// Jobs over a registry with a change that runs until `release` fires.
     fn jobs() -> (mpsc::UnboundedSender<Cmd>, Arc<Mutex<State>>, Arc<tokio::sync::Notify>) {
@@ -1371,6 +1423,7 @@ mod tests {
             }
         });
         reg.action(READ, |_, _| async { Ok(Output::Text("read result".into())) });
+        reg.action(UPDATE_ALL, |_, _| async { Ok(Output::Done("3 packages updated".into())) });
         let ctx = Context::new();
         let state = Arc::new(Mutex::new(State {
             distro: ctx.distro.clone(),
@@ -1386,6 +1439,7 @@ mod tests {
             question: None,
             text_size: None,
             demo: None,
+            finished: None,
         }));
         let reg = Arc::new(reg);
         let sh = Shared {
@@ -1553,6 +1607,7 @@ mod tests {
             question: None,
             text_size: None,
             demo: None,
+            finished: None,
         }));
         let sh = Shared {
             reg: Arc::new(reg),
@@ -1572,5 +1627,20 @@ mod tests {
         until(&state, "the open panel", |s| matches!(s.modules[0].panel, Panel::Ready(_))).await;
         assert_eq!(READS.load(std::sync::atomic::Ordering::SeqCst), 1, "the password panel must not load");
         assert!(matches!(state.lock().unwrap().modules[1].panel, Panel::Locked));
+    }
+
+    #[tokio::test]
+    async fn a_long_change_ends_with_a_banner() {
+        let (tx, state, _release) = jobs();
+        tx.send(Cmd::Propose { action: UPDATE_ALL.id, raw: Map::new() }).unwrap();
+        tx.send(Cmd::Confirm(1)).unwrap();
+        until(&state, "the banner", |s| s.finished.is_some()).await;
+        let f = state.lock().unwrap().finished.clone().unwrap();
+        assert!(f.ok && f.title == "Update system finished" && f.detail.starts_with("3 packages updated"), "{f:?}");
+        tx.send(Cmd::DismissFinished).unwrap();
+        until(&state, "the banner to go", |s| s.finished.is_none()).await;
+        // A quick change gets none.
+        tx.send(Cmd::Propose { action: SLOW.id, raw: Map::new() }).unwrap();
+        assert_eq!(state.lock().unwrap().finished, None);
     }
 }

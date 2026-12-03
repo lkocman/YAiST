@@ -28,6 +28,14 @@ zypper repos --uri
 
 // TODO(handbook): when and why to use this, then how it looks in YAiST.
 
+When the upgrade finishes, a green banner at the top of the
+conversation says so, *Upgrade finished: openSUSE Leap 16.1*, and
+suggests rebooting, with a *Reboot now* button; you don't have to scroll
+back to the upgrade's card to find out. If it failed, the banner is red
+and points you to the card. *✕* puts the banner away. The Welcome page
+shows the new release straight away. The same banner follows a system
+update and switching packages back to openSUSE's builds.
+
 After an upgrade to a newer Leap has finished, the new release starts with
 the next reboot. Until then, asking for the same upgrade again, for example
 with the button on the Welcome page's new-release banner, gives *Nothing to

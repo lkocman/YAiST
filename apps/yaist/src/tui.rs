@@ -608,6 +608,7 @@ impl App {
                     self.update_badge(s),
                 ],
                 self.demo_badge(s),
+                self.finished_badge(s),
             ]
             .concat(),
         );
@@ -1210,6 +1211,19 @@ impl App {
             spans.push(Span::styled(format!(" {w} "), style));
         }
         Line::from(spans)
+    }
+
+    /// A long change finished: what, and to reboot when it needs one.
+    fn finished_badge(&self, s: &State) -> Vec<Span<'static>> {
+        let Some(f) = &s.finished else { return Vec::new() };
+        let t = &self.t;
+        let hint = if f.reboot { " · /system reboot" } else { "" };
+        vec![
+            Span::raw("  "),
+            self.badge(if f.ok { "done" } else { "failed" }, if f.ok { t.good } else { t.bad }),
+            Span::raw(" "),
+            self.hud(&format!("{}{hint}", f.title), t.ink),
+        ]
     }
 
     /// While `/demo` is on: that nothing changes, where the demo is, and
