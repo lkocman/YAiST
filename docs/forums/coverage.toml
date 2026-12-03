@@ -30,8 +30,8 @@ gap = "Monitor and scaling overview"
 
 [zypper]
 level = "helps"
-yaist = "Packages: update system, conflicts as questions; PackageKit out of the way"
-gap = "Vendor conflicts (Packman, third-party) explained and resolved; pre-update check"
+yaist = "Packages: update system, conflicts as questions; PackageKit out of the way; packages from other vendors listed and explained, switch back to openSUSE's builds (dup --from each openSUSE repository --allow-vendor-change, snapshot first, Packman disabled)"
+gap = "Pre-update check (dry run before Install all updates)"
 
 [repos]
 level = "fixes"
@@ -40,8 +40,8 @@ gap = ""
 
 [codecs]
 level = "fixes"
-yaist = "Gaming & media: openh264, full codecs from Packman with a snapshot first"
-gap = "Switch codecs back to openSUSE's builds"
+yaist = "Gaming & media: openh264, full codecs from Packman with a snapshot first, and back to openSUSE's builds (Codecs back to openSUSE)"
+gap = ""
 
 [boot]
 level = "helps"

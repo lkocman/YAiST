@@ -217,11 +217,12 @@ pub const RESULT_ROW_ACTIONS: &[(&str, &str)] = &[
 /// stop and mask it (it stays installed), or remove it.
 pub const PACKAGEKIT_WAYS_OUT: [&str; 2] = [yaist_modules::packagekit::STOP.id, yaist_modules::packagekit::REMOVE.id];
 
-/// The snapshot the helper took before an upgrade or switching to Packman's
-/// codecs, as it said in the log (`==> snapshot N taken before the change`):
-/// where a rollback goes back to.
+/// The snapshot taken before an upgrade, switching to Packman's codecs or
+/// back to openSUSE's packages, as the log says (`==> snapshot N taken
+/// before the change`): where a rollback goes back to.
 pub fn snapshot_before(plan: &Plan) -> Option<u32> {
-    if plan.spec.module() != "upgrade" && plan.spec.id != "media.packman_codecs" {
+    const WITH_SNAPSHOT: &[&str] = &["media.packman_codecs", "media.opensuse_codecs", "packages.switch_to_opensuse"];
+    if plan.spec.module() != "upgrade" && !WITH_SNAPSHOT.contains(&plan.spec.id) {
         return None;
     }
     plan.log.iter().find_map(|l| l.strip_prefix("==> snapshot ")?.strip_suffix(" taken before the change")?.parse().ok())
@@ -497,6 +498,7 @@ mod tests {
         assert_eq!(snapshot_before(&plan("upgrade.migrate", &log)), Some(412));
         assert_eq!(snapshot_before(&plan("upgrade.migrate", &["==> /usr/bin/zypper …"])), None);
         assert_eq!(snapshot_before(&plan("media.packman_codecs", &log)), Some(412));
+        assert_eq!(snapshot_before(&plan("packages.switch_to_opensuse", &log)), Some(412));
         // Only those offer it; another action's output can't fake one.
         assert_eq!(snapshot_before(&plan("packages.install", &log)), None);
     }

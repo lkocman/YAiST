@@ -26,6 +26,7 @@ mod systemd;
 mod troubleshoot;
 mod upgrade;
 mod users;
+mod vendors;
 mod zypper;
 
 pub use assistant::below_minimum;
@@ -51,6 +52,7 @@ pub fn registry() -> Registry {
     troubleshoot::register(&mut reg);
     packages::register(&mut reg);
     packagekit::register(&mut reg);
+    vendors::register(&mut reg);
     repos::register(&mut reg);
     upgrade::register(&mut reg);
     release_notes::register(&mut reg);

@@ -276,6 +276,13 @@ pub(crate) struct RpmRepo {
     kind: String,
 }
 
+#[cfg(test)]
+impl RpmRepo {
+    pub(crate) fn new(alias: &str, name: &str, url: &str, enabled: bool) -> Self {
+        Self { alias: alias.into(), name: name.into(), url: url.into(), priority: "99".into(), enabled, kind: "rpm-md".into() }
+    }
+}
+
 pub(crate) async fn rpm_repos(ctx: &Context) -> Result<Vec<RpmRepo>> {
     let xml = zypper::query(ctx, &["repos"]).await?;
     let doc = zypper::parse(&xml)?;

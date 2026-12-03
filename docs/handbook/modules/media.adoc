@@ -154,7 +154,9 @@ are not happy with the third-party packages afterwards, say *undo
 Packman* in the conversation: the assistant finds that snapshot and
 proposes rolling back to it. *Roll back to snapshot N* on the finished
 plan does the same, and the Snapshots module lists the snapshot too. The
-rollback takes effect after a reboot. The *Play all videos* card on the Welcome page starts
+rollback takes effect after a reboot. Much later, when a rollback would undo
+too much, *Codecs back to openSUSE* (below) switches just the packages
+back. The *Play all videos* card on the Welcome page starts
 the same thing.
 
 // TODO(handbook): how it looks in YAiST.
@@ -238,6 +240,65 @@ sudo reboot
 ****
 // END GENERATED
 
+=== Codecs back to openSUSE
+
+Packman's codecs can get in the way later: when Packman's builds and
+openSUSE's drift apart, updates ask about _vendor changes_ or stop with a
+conflict. *Codecs back to openSUSE* switches ffmpeg, GStreamer, VLC and
+everything else openSUSE builds back to openSUSE's own packages, without
+rolling the whole system back to before *Full codecs*: anything you changed
+since stays. It takes a snapshot first, shows zypper's list of downgrades
+and vendor switches before anything changes, and then disables the Packman
+repository (or removes or keeps it, as you choose), so the next update
+doesn't switch back. It is the same change as
+<<packages-switch-to-opensuse,Packages → Switch to openSUSE's packages>>,
+which explains each step.
+
+Afterwards some formats (H.265 video, AAC encoding) may not play in
+programs installed as RPM packages; Flatpak apps such as VLC from Flathub
+bring their own codecs. When the Packman repository is enabled, the
+*packman* row of the status list points to this action.
+
+// BEGIN GENERATED media.opensuse_codecs -- written by `yaist docs` from the module's code; edit the code, not this block
+[[media.opensuse_codecs]]
+[.operation]
+****
+Switch the codecs (ffmpeg, GStreamer, VLC and everything else openSUSE builds) back from Packman to openSUSE's own builds, the way back from Full codecs without a rollback: the same as <<packages.switch_to_opensuse,Switch to openSUSE's packages>>. Takes a snapshot first, runs zypper dup --from each enabled openSUSE repository --allow-vendor-change, then disables (default), removes or keeps Packman. Some formats (H.265, AAC encoding) may then not play in RPM apps; Flatpak apps bring their own codecs. Fixes update conflicts caused by Packman.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`packman`:: What to do with the Packman repository afterwards, so the next update doesn't bring its packages back: disable it (it stays configured), remove it, or keep it enabled: `disable`, `remove`, `keep` (default: `disable`)
+
+.In the terminal, on Tumbleweed
+[source,shell]
+----
+sudo snapper create --description 'before switching to openSUSE'\''s packages' --userdata important=yes
+zypper repos --uri   # the enabled openSUSE repositories: one --from for each
+sudo zypper dup --from repo-oss --from repo-non-oss --from repo-update --from repo-openh264 --allow-vendor-change
+sudo zypper modifyrepo --disable packman
+----
+
+.In the terminal, on Leap 16.0
+[source,shell]
+----
+sudo snapper create --description 'before switching to openSUSE'\''s packages' --userdata important=yes
+zypper repos --uri   # the enabled openSUSE repositories: one --from for each
+sudo zypper dup --from openSUSE:repo-oss --from openSUSE:repo-non-oss --from openSUSE:repo-openh264 --allow-vendor-change
+sudo zypper modifyrepo --disable packman
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+zypper repos --uri   # the enabled openSUSE repositories: one --from for each
+sudo transactional-update --continue run zypper dup --from openSUSE:repo-oss --from openSUSE:repo-non-oss --from openSUSE:repo-openh264 --allow-vendor-change
+sudo zypper modifyrepo --disable packman
+sudo reboot
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED media -- written by `yaist docs` from the module's code; edit the code, not this block
 [[media-at-a-glance]]
 === Gaming & media at a glance
@@ -252,5 +313,6 @@ sudo reboot
 |<<media.openh264,Install openh264>> |after you confirm
 |<<media.set_up_streaming,Set up streaming>> |after you confirm
 |<<media.packman_codecs,Full codecs (Packman)>> |after you confirm (hard to undo)
+|<<media.opensuse_codecs,Codecs back to openSUSE>> |after you confirm (hard to undo)
 |===
 // END GENERATED
