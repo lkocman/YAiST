@@ -190,6 +190,23 @@ answer lacks its `In YAiST:`, `Threads:` or `Confidence:` line, or has an
 unknown confidence level. The layout and the confidence rules are in
 [docs/knowledge-base/README.md](knowledge-base/README.md).
 
+## Packages on src.opensuse.org
+
+`scripts/obs-package-update.sh` refreshes a package on src.opensuse.org to
+a snapshot of its upstream (the url in its `_service`) and opens a pull
+request there as yaist-bot, or updates the open one; a maintainer merges,
+and OBS builds through scmsync. `DRY_RUN=1` shows the commit without
+pushing.
+
+| Workflow | Package | When |
+|---|---|---|
+| `obs-package.yml` | `lkocman/YAiST` (yaist) | every merge to main |
+| `release-notes-package.yml` | `lkocman/release-notes-openSUSE`, which YAiST reads for what's new in an upgrade | every Monday |
+
+Both use the secret `OBS_BOT_TOKEN` in the `src.opensuse.org` environment.
+The script makes yaist-bot's fork when it has none, and writes a
+`.changes` entry when the package's services don't (release-notes).
+
 ## The openSUSE Handbook
 
 `docs/handbook` is a book (AsciiDoc, CC-BY-SA-4.0) with one chapter per
