@@ -90,11 +90,16 @@ To see what YAiST can do without changing anything, type `/demo`. It
 plays by itself, one stop at a time: checking an update before it
 runs, upgrading with the release notes that concern your system, telling
 whose bug a failure is and preparing the report, gaming and codecs in one
-plan, snapshots and SELinux. Each stop builds up step by step and
-stays long enough to read. A bar under the header shows where you are,
-with *‹ Back*, *Pause* (then *Play*), *Next ›* and *Exit demo* (in the
-terminal: `/demo back`, `/demo pause`, `/demo play`, `/demo next`,
-`/demo exit`). The demo never asks for the administrator password:
+plan, snapshots and SELinux. The conversation is as wide as the
+window allows, and each stop starts at its top, builds up step by step
+and scrolls down slowly, so you can read it in order; scrolling yourself
+stops that for the stop. At the stops about bug reports, the report
+YAiST would prepare opens in a separate browser window for a few
+seconds and closes again; nothing is sent. A bar under the header shows
+where you are, about how long the demo still takes, and *‹ Back*,
+*Pause* (then *Play*), *Next ›* and *Exit demo* (in the terminal:
+`/demo back`, `/demo pause`, `/demo play`, `/demo next`, `/demo exit`).
+At the end it says goodbye and YAiST is itself again. The demo never asks for the administrator password:
 parts of YAiST that need it, such as Troubleshoot or Snapshots, show
 their *Show* button instead of loading. While the demo is on, nothing
 changes on your computer: you can press *Run* on any plan, and the card only says

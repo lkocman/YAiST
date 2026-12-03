@@ -51,6 +51,22 @@ pub fn register(reg: &mut Registry) {
     });
 }
 
+/// The prefilled report page for `raw` (community.report_problem's
+/// arguments), without opening it: for the demo, which shows it briefly.
+pub async fn prefilled_link(ctx: &Context, raw: &serde_json::Map<String, serde_json::Value>) -> anyhow::Result<String> {
+    let args = REPORT.validate(raw)?;
+    let report = Report {
+        target: if args.str("target") == "opensuse" { Target::OpenSuse } else { Target::Yaist },
+        title: args.str("title").to_owned(),
+        observation: args.str("observation").to_owned(),
+        expected: args.opt_str("expected").unwrap_or("").to_owned(),
+        reproducible: args.str("reproducible").to_owned(),
+        environment: environment(ctx).await,
+        component: None,
+    };
+    Ok(report.url(&ctx.distro).to_string())
+}
+
 /// Opens the prefilled report in the browser.
 pub(crate) async fn open(ctx: &Context, report: &Report) -> anyhow::Result<String> {
     let form = report.url(&ctx.distro);

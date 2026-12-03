@@ -93,7 +93,23 @@ pub struct App {
     /// The greeting's requests on screen (module, round) and since when:
     /// a new set rises into place.
     greeting_since: Option<((&'static str, u64), std::time::Instant)>,
+    /// The demo's conversation, scrolling down by itself: which stop, since
+    /// when, how far it can scroll (from the last frame), and whether
+    /// someone scrolled by hand (then it stops).
+    demo_scroll: Option<DemoScroll>,
 }
+
+struct DemoScroll {
+    stop: usize,
+    since: std::time::Instant,
+    max: f32,
+    by_hand: bool,
+}
+
+/// The demo's conversation: a stop starts at its top, waits this long,
+/// then scrolls to the bottom over DEMO_SCROLL_SECS.
+const DEMO_SCROLL_WAIT: f32 = 2.0;
+const DEMO_SCROLL_SECS: f32 = 10.0;
 
 /// One table row with every column, and the actions for it.
 struct Detail {
@@ -170,6 +186,7 @@ impl App {
             no_notes: Default::default(),
             opened: std::time::Instant::now(),
             greeting_since: None,
+            demo_scroll: None,
         }
     }
 
@@ -306,12 +323,22 @@ impl eframe::App for App {
         // The module page keeps room to work in, also with big text: the
         // conversation gets narrower first.
         let widest = (ctx.content_rect().width() - SIDEBAR_W - MIN_PAGE_W).clamp(300.0, 760.0);
-        egui::Panel::right("conversation")
-            .frame(Frame::new().fill(t.bg))
-            .default_size(470.0_f32.min(widest))
-            .size_range(300.0_f32.min(widest)..=widest)
-            .resizable(true)
-            .show(ui, |ui| self.conversation(ui, &v));
+        // The demo shows the conversation as wide as it goes, for an
+        // audience; a panel of its own, so the usual width comes back after.
+        if v.demo.as_ref().is_some_and(|d| d.step.is_some()) {
+            egui::Panel::right("conversation-demo")
+                .frame(Frame::new().fill(t.bg))
+                .exact_size(widest)
+                .resizable(false)
+                .show(ui, |ui| self.conversation(ui, &v));
+        } else {
+            egui::Panel::right("conversation")
+                .frame(Frame::new().fill(t.bg))
+                .default_size(470.0_f32.min(widest))
+                .size_range(300.0_f32.min(widest)..=widest)
+                .resizable(true)
+                .show(ui, |ui| self.conversation(ui, &v));
+        }
         egui::CentralPanel::default()
             .frame(Frame::new().fill(t.bg).inner_margin(Margin { left: 28, right: 28, top: 22, bottom: 0 }))
             .show(ui, |ui| self.module_page(ui, &v));
@@ -417,6 +444,16 @@ impl App {
                 None => demo.title.clone(),
             };
             ui.label(RichText::new(title).size(14.0).strong().color(t.invert_fg));
+            match (demo.ends_at, demo.step) {
+                (Some(at), _) => {
+                    widgets::hud(ui, &yaist_ui::demo::time_left(at), t.invert_fg);
+                    ui.ctx().request_repaint_after(Duration::from_secs(1));
+                }
+                (None, Some(_)) if !demo.playing => {
+                    widgets::hud(ui, "paused", t.invert_fg);
+                }
+                _ => {}
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if widgets::badge_button(ui, "Exit demo", None).clicked() {
                     self.acts.push(Act::Submit("/demo exit".into()));
@@ -1523,7 +1560,8 @@ impl App {
         let t = Tokens::get(ui.ctx());
         let full = ui.max_rect();
         // Nothing asked yet: only the start notice (and maybe warnings).
-        let fresh = v.conversation.iter().all(|e| matches!(e, Entry::Notice(_) | Entry::Error(_))) && self.input.is_empty();
+        // The demo's stops are notices too, but no greeting above them.
+        let fresh = v.conversation.iter().all(|e| matches!(e, Entry::Notice(_) | Entry::Error(_))) && self.input.is_empty() && v.demo.is_none();
         ui.painter().vline(full.left() + 0.5, full.y_range(), t.hairline());
 
         egui::Panel::top("conv-head").frame(Frame::new().inner_margin(Margin { left: 20, right: 16, top: 18, bottom: 12 })).show(ui, |ui| {
@@ -1620,16 +1658,47 @@ impl App {
         });
 
         egui::CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 20, right: 12, top: 0, bottom: 0 })).show(ui, |ui| {
-            egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink(false).show(ui, |ui| {
+            let body = |app: &mut Self, ui: &mut Ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 if fresh {
-                    self.greeting(ui, v);
+                    app.greeting(ui, v);
                 }
                 for e in &v.conversation {
-                    self.entry(ui, e);
+                    app.entry(ui, e);
                     ui.add_space(10.0);
                 }
-            });
+            };
+            // The demo: each stop from its top, then slowly down, so people
+            // read it in order. Otherwise the newest at the bottom.
+            match v.demo.as_ref().and_then(|d| d.step).map(|(i, _)| i) {
+                Some(stop) => {
+                    if self.demo_scroll.as_ref().is_none_or(|d| d.stop != stop) {
+                        self.demo_scroll = Some(DemoScroll { stop, since: std::time::Instant::now(), max: 0.0, by_hand: false });
+                    }
+                    let Some(d) = self.demo_scroll.as_mut() else { return };
+                    let hovered = ui.rect_contains_pointer(ui.max_rect());
+                    if hovered && ui.input(|i| i.smooth_scroll_delta.y != 0.0) {
+                        d.by_hand = true;
+                    }
+                    let mut area = egui::ScrollArea::vertical().id_salt(("demo-conversation", stop)).auto_shrink(false);
+                    if !d.by_hand {
+                        let t = ((d.since.elapsed().as_secs_f32() - DEMO_SCROLL_WAIT) / DEMO_SCROLL_SECS).clamp(0.0, 1.0);
+                        let eased = t * t * (3.0 - 2.0 * t);
+                        area = area.vertical_scroll_offset(eased * d.max);
+                        if t < 1.0 {
+                            ui.ctx().request_repaint_after(Duration::from_millis(33));
+                        }
+                    }
+                    let out = area.show(ui, |ui| body(self, ui));
+                    if let Some(d) = self.demo_scroll.as_mut() {
+                        d.max = (out.content_size.y - out.inner_rect.height()).max(0.0);
+                    }
+                }
+                None => {
+                    self.demo_scroll = None;
+                    egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink(false).show(ui, |ui| body(self, ui));
+                }
+            }
         });
     }
 

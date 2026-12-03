@@ -787,7 +787,7 @@ impl Jobs {
         self.demo.stop = None;
         self.demo.playing = false;
         self.demo.next_at = None;
-        self.sh.update(|s| s.demo = Some(DemoBar { title: name.to_owned(), step: None, playing: false, live: crate::demo::live() }));
+        self.sh.update(|s| s.demo = Some(DemoBar { title: name.to_owned(), step: None, playing: false, live: crate::demo::live(), ends_at: None }));
         self.show_scene(name, None);
         self.flush_stop();
     }
@@ -800,8 +800,29 @@ impl Jobs {
             step: Some((i, crate::demo::TOUR.len())),
             playing: self.demo.playing,
             live: crate::demo::live(),
+            ends_at: self.demo_ends_at(i),
         };
         self.sh.update(|s| s.demo = Some(bar));
+    }
+
+    /// When the demo will be over, about: what is left of stop `i` (its
+    /// cards to come, its reading time), then every stop after it. None
+    /// while paused or looping.
+    fn demo_ends_at(&self, i: usize) -> Option<std::time::Instant> {
+        let next = self.demo.next_at?;
+        if !self.demo.playing || self.demo.looping {
+            return None;
+        }
+        let stop = &crate::demo::TOUR[i];
+        let mut left = next.saturating_duration_since(tokio::time::Instant::now());
+        if !self.demo.queue.is_empty() {
+            left += crate::demo::ENTRY_GAP * (self.demo.queue.len() as u32 - 1) + crate::demo::hold(stop);
+            if crate::demo::opens_report(stop) {
+                left += crate::demo::BROWSER_SECS;
+            }
+        }
+        left += crate::demo::TOUR[i + 1..].iter().map(crate::demo::stop_time).sum::<Duration>();
+        Some(std::time::Instant::now() + left)
     }
 
     /// Shows stop `i` of the demo on a clean conversation: while playing,
@@ -831,6 +852,7 @@ impl Jobs {
             // Words only: the time to read them; else the first card soon.
             let wait = if self.demo.queue.is_empty() { crate::demo::hold(stop) } else { crate::demo::ENTRY_GAP };
             self.demo.next_at = Some(tokio::time::Instant::now() + wait);
+            self.update_bar();
         } else {
             self.flush_stop();
         }
@@ -883,8 +905,16 @@ impl Jobs {
         if let Some(e) = self.demo.queue.pop_front() {
             self.sh.push(e);
             let i = self.demo.stop.unwrap_or(0);
-            let wait = if self.demo.queue.is_empty() { crate::demo::hold(&crate::demo::TOUR[i]) } else { crate::demo::ENTRY_GAP };
+            let stop = &crate::demo::TOUR[i];
+            let mut wait = if self.demo.queue.is_empty() { crate::demo::hold(stop) } else { crate::demo::ENTRY_GAP };
+            // The report stops: the report YAiST would send, for a moment,
+            // in a browser window of its own.
+            if self.demo.queue.is_empty() && crate::demo::opens_report(stop) {
+                self.preview_report();
+                wait += crate::demo::BROWSER_SECS;
+            }
             self.demo.next_at = Some(now + wait);
+            self.update_bar();
             return;
         }
         // A change running (in a live demo): let it finish first.
@@ -896,13 +926,33 @@ impl Jobs {
         match self.demo.stop {
             Some(i) if i < last => self.tour(i + 1),
             _ if self.demo.looping => self.tour(0),
-            // The end: "Your turn" stays up.
-            _ => {
-                self.demo.playing = false;
-                self.demo.next_at = None;
-                self.update_bar();
-            }
+            // The end: the last stop's words stay, and YAiST is itself again.
+            _ => self.end_demo(),
         }
+    }
+
+    /// Opens the report the shown failed card suggests, prefilled, in a
+    /// browser window for a few seconds (see demo::preview_in_browser).
+    fn preview_report(&mut self) {
+        let plan = self.sh.update(|s| {
+            s.conversation.iter().rev().find_map(|e| match e {
+                Entry::Plan(p) if matches!(p.status, PlanStatus::Failed(_)) => Some(p.clone()),
+                _ => None,
+            })
+        });
+        let Some(plan) = plan else { return };
+        let target = if crate::report_suggestion(&plan).0 == "yaist" { "yaist" } else { "opensuse" };
+        let Some(raw) = crate::report_args(&plan, target) else { return };
+        let place = if target == "yaist" { "a YAiST issue on GitHub" } else { "an openSUSE Bugzilla report" };
+        self.sh.push(Entry::Notice(format!(
+            "This is the report YAiST prepares: {place}, filled in with what was asked, what ran and the error. It opens in a browser window for a few seconds, and nothing is sent."
+        )));
+        let ctx = self.sh.ctx.clone();
+        tokio::spawn(async move {
+            if let Ok(url) = yaist_modules::report::prefilled_link(&ctx, &raw).await {
+                crate::demo::preview_in_browser(&url, crate::demo::BROWSER_SECS).await;
+            }
+        });
     }
 
     /// Someone uses the window while the demo plays: the next stop waits.
@@ -912,6 +962,7 @@ impl Jobs {
         }
         if let Some(i) = self.demo.stop {
             self.demo.next_at = Some(tokio::time::Instant::now() + crate::demo::hold(&crate::demo::TOUR[i]));
+            self.update_bar();
         }
     }
 
@@ -924,7 +975,7 @@ impl Jobs {
         self.unpin_snapshots();
         self.sh.update(|s| s.demo = None);
         if was_on {
-            self.sh.push(Entry::Notice("The demo is over: from now on, confirmed changes run on this computer.".into()));
+            self.sh.push(Entry::Notice("The demo is over. Enjoy using YAiST! From now on, confirmed changes run on this computer.".into()));
         }
     }
 
