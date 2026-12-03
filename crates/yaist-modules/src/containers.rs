@@ -35,6 +35,32 @@ fn rd_cli() -> Option<String> {
     ["docker", "nerdctl"].iter().map(|c| bin.join(c)).find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// What Rancher Desktop's docker and nerdctl need besides YAiST's bare
+/// environment: HOME (~/.docker/config.json, rdctl), ~/.rd/bin first on
+/// PATH (its credential helper, docker-credential-secretservice), its
+/// socket, and the session bus the credential helper asks the keyring on.
+fn rd_env() -> Vec<(String, String)> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut env = vec![
+        ("HOME".to_owned(), home.clone()),
+        ("PATH".to_owned(), format!("{home}/.rd/bin:/usr/sbin:/usr/bin:/sbin:/bin")),
+        ("DOCKER_HOST".to_owned(), format!("unix://{home}/.rd/docker.sock")),
+    ];
+    for var in ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
+        if let Ok(v) = std::env::var(var) {
+            env.push((var.to_owned(), v));
+        }
+    }
+    env
+}
+
+/// Runs Rancher Desktop's `cli` with `args` in its environment.
+async fn rd(ctx: &Context, cli: &str, args: &[&str], show: bool) -> Result<String> {
+    let mut argv = vec![cli];
+    argv.extend_from_slice(args);
+    ctx.run_env(&argv, &rd_env(), show).await
+}
+
 /// The bootstrap password in Rancher's log ("Bootstrap Password: …").
 fn bootstrap_password(log: &str) -> Option<String> {
     log.lines().rev().find_map(|l| l.split("Bootstrap Password:").nth(1)).map(|p| p.trim().to_owned()).filter(|p| !p.is_empty())
@@ -230,24 +256,28 @@ pub fn register(reg: &mut Registry) {
         let Some(cli) = rd_cli() else {
             bail!("Rancher runs on Rancher Desktop: install it first (Containers → Install Rancher Desktop), start it once, then try again");
         };
-        if ctx.run(&[&cli, "info"]).await.is_err() {
+        if rd(&ctx, &cli, &["info"], false).await.is_err() {
             bail!("Rancher Desktop isn't running: start it from your applications menu, wait until it says it's ready, then try again");
         }
         // Always the latest Rancher, then the container as the guide runs it.
-        ctx.run(&[&cli, "pull", RANCHER_IMAGE]).await?;
-        let exists = ctx.read_ok(&[&cli, "ps", "-a", "--filter", &format!("name=^{RANCHER_CONTAINER}$"), "--format", "{{.Names}}"], &[0]).await?;
+        rd(&ctx, &cli, &["pull", RANCHER_IMAGE], true).await?;
+        let filter = format!("name=^{RANCHER_CONTAINER}$");
+        let exists = rd(&ctx, &cli, &["ps", "-a", "--filter", &filter, "--format", "{{.Names}}"], false).await?;
         if exists.trim().is_empty() {
-            ctx.run(&[
-                &cli, "run", "--privileged", "-d", "--restart=always", "--name", RANCHER_CONTAINER, "-p", "8080:80", "-p", "8443:443", RANCHER_IMAGE,
-            ])
+            rd(
+                &ctx,
+                &cli,
+                &["run", "--privileged", "-d", "--restart=always", "--name", RANCHER_CONTAINER, "-p", "8080:80", "-p", "8443:443", RANCHER_IMAGE],
+                true,
+            )
             .await?;
         } else {
-            ctx.run(&[&cli, "start", RANCHER_CONTAINER]).await?;
+            rd(&ctx, &cli, &["start", RANCHER_CONTAINER], true).await?;
         }
         // Rancher prints the password once it is up: a minute or two.
         let mut password = None;
         for _ in 0..60 {
-            let log = ctx.read_ok(&[&cli, "logs", RANCHER_CONTAINER], &[0]).await.unwrap_or_default();
+            let log = rd(&ctx, &cli, &["logs", RANCHER_CONTAINER], false).await.unwrap_or_default();
             password = bootstrap_password(&log);
             if password.is_some() {
                 break;
@@ -264,16 +294,18 @@ pub fn register(reg: &mut Registry) {
     });
     reg.already_done(RUN_RANCHER.id, |ctx, _| async move {
         let cli = rd_cli()?;
-        let running = ctx.read_ok(&[&cli, "ps", "--filter", &format!("name=^{RANCHER_CONTAINER}$"), "--format", "{{.Names}}"], &[0]).await.ok()?;
+        let filter = format!("name=^{RANCHER_CONTAINER}$");
+        let running = rd(&ctx, &cli, &["ps", "--filter", &filter, "--format", "{{.Names}}"], false).await.ok()?;
         if running.trim().is_empty() {
             return None;
         }
-        let log = ctx.read_ok(&[&cli, "logs", RANCHER_CONTAINER], &[0]).await.unwrap_or_default();
+        let log = rd(&ctx, &cli, &["logs", RANCHER_CONTAINER], false).await.unwrap_or_default();
         let login = bootstrap_password(&log).map(|p| format!("; bootstrap password {p}")).unwrap_or_default();
         Some(format!("Rancher is already running: {RANCHER_URL}{login}"))
     });
     reg.shell(RUN_RANCHER.id, |_, _| {
         vec![
+            "export PATH=\"$HOME/.rd/bin:$PATH\" DOCKER_HOST=\"unix://$HOME/.rd/docker.sock\"   # Rancher Desktop's tools".into(),
             format!("docker pull {RANCHER_IMAGE}   # nerdctl with the containerd engine"),
             format!("docker run --privileged -d --restart=always --name {RANCHER_CONTAINER} -p 8080:80 -p 8443:443 {RANCHER_IMAGE}"),
             format!("docker logs {RANCHER_CONTAINER} 2>&1 | grep 'Bootstrap Password:'"),

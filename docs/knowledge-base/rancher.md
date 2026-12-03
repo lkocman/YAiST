@@ -29,6 +29,23 @@ Threads: [Rancher on Rancher Desktop](https://docs.rancherdesktop.io/how-to-guid
 
 Confidence: high (official Rancher Desktop documentation, 2026); reviewed: no
 
+## docker says "error getting credentials … docker-credential-secretservice: executable file not found"
+
+Rancher Desktop sets `"credsStore": "secretservice"` in `~/.docker/config.json`, and its helper, like its `docker`, `nerdctl` and `kubectl`, is in `~/.rd/bin`, which isn't on `PATH` by default (Rancher Desktop's Preferences, Application, Environment can add it). In a shell:
+
+```sh
+export PATH="$HOME/.rd/bin:$PATH"
+export DOCKER_HOST="unix://$HOME/.rd/docker.sock"
+```
+
+More: https://docs.rancherdesktop.io/
+
+In YAiST: "Containers → Run Rancher (single node)" runs Rancher Desktop's tools with these settings.
+
+Threads: [Rancher Desktop FAQ](https://docs.rancherdesktop.io/faq), [Rancher on Rancher Desktop](https://docs.rancherdesktop.io/how-to-guides/rancher-on-rancher-desktop/)
+
+Confidence: high (seen with Rancher Desktop on openSUSE, December 2026; ~/.rd/bin and the socket are from the documentation); reviewed: no
+
 ## Is Rancher Desktop a desktop version of Rancher?
 
 No. Rancher manages many Kubernetes clusters across an organisation's infrastructure; Rancher Desktop gives one developer containers and a local Kubernetes cluster on their own computer. More: https://docs.rancherdesktop.io/
