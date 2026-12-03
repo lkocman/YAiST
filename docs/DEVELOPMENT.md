@@ -92,6 +92,7 @@ In the planned design all of this moves into a privileged `yaistd` daemon.
 | `YAIST_MODEL_FILE` (llm-server.sh) | unset; a local GGUF to serve instead of `YAIST_MODEL` (yaist-offline's `yaist-llm.service` uses it) |
 | `YAIST_LLM_ALIAS` (llm-server.sh) | `YAIST_MODEL`, or the file name: the model name the server reports |
 | `YAIST_LLM_PORT` (llm-server.sh) | `8080` |
+| `YAIST_LLM_CTX` (llm-server.sh, and the client) | `32768`: the context in tokens, with an 8-bit KV cache (`-fa on -ctk q8_0 -ctv q8_0`). The tools alone take about 12,000 (`yaist tools` prints them; a test keeps them under `TOOLS_TOKEN_BUDGET`); the client trims the conversation to fit |
 | `YAIST_LLM_IMAGE` (llm-server.sh) | `ghcr.io/ggml-org/llama.cpp:server-vulkan` |
 | `YAIST_LLM_DEVICE` (llm-server.sh) | `auto`: the discrete GPU if usable (NVIDIA with its driver, AMD with own memory), else CPU mode, marked `@cpu` in the model alias; `gpu` or `cpu` forces one |
 

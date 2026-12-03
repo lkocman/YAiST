@@ -31,11 +31,8 @@ fn main() -> Result<()> {
             Ok(())
         }
         Some("tools") => {
-            let reg = yaist_modules::registry();
-            let tools: Vec<_> = reg
-                .specs()
-                .map(|s| serde_json::json!({ "name": yaist_agent::tool_name(s.id), "risk": s.risk.label(), "description": s.description, "parameters": s.json_schema() }))
-                .collect();
+            // Exactly what the model gets.
+            let tools = yaist_agent::tools(&yaist_modules::registry());
             println!("{}", serde_json::to_string_pretty(&tools)?);
             Ok(())
         }
