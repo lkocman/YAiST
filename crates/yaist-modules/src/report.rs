@@ -70,7 +70,7 @@ pub(crate) async fn open(ctx: &Context, report: &Report) -> anyhow::Result<Strin
 pub(crate) fn bugzilla_page(d: &Distro, component: Option<&str>) -> String {
     let (product, _, own) = bugzilla_product(d);
     let mut params = vec![("product", product.as_str())];
-    if let Some(c) = own.as_deref().or(component) {
+    if let Some(c) = own.as_deref().or(component).filter(|c| has_component(&product, c)) {
         params.push(("component", c));
     }
     link(&format!("{BUGZILLA}/enter_bug.cgi"), &params).to_string()
@@ -160,13 +160,14 @@ impl Report {
             Target::OpenSuse => {
                 let body = self.body(observation);
                 let (product, version, component) = bugzilla_product(d);
+                let component = component.or_else(|| self.component.clone()).filter(|c| has_component(&product, c));
                 // The prefix tells triage where the report comes from.
                 let title = format!("[YAiST] {}", self.title);
                 let mut params = vec![("product", product), ("short_desc", title), ("comment", body), ("cf_foundby", "Community User".into())];
                 if let Some(v) = version {
                     params.push(("version", v));
                 }
-                if let Some(c) = component.or_else(|| self.component.clone()) {
+                if let Some(c) = component {
                     params.push(("component", c));
                 }
                 let params: Vec<(&str, &str)> = params.iter().map(|(k, v)| (*k, v.as_str())).collect();
@@ -211,6 +212,14 @@ fn bugzilla_product(d: &Distro) -> (String, Option<String>, Option<String>) {
     } else {
         ("openSUSE Tumbleweed".into(), Some("Current".into()), None)
     }
+}
+
+/// Whether a product has a component Troubleshoot presets. Aeon has only
+/// its own few (Bugzilla REST API, 2026-12-03); there the reporter picks
+/// one. The other products have all of Troubleshoot's.
+fn has_component(product: &str, component: &str) -> bool {
+    const AEON: [&str; 7] = ["Base", "Desktop Environment", "Distrobox", "Flatpak", "Installation", "Patterns", "Transactional Update"];
+    product != "openSUSE Aeon" || AEON.contains(&component)
 }
 
 /// Facts for the Environment section, gathered by our code.
@@ -393,6 +402,11 @@ mod tests {
         // The system's own component wins.
         assert_eq!(param(&r.url(&distro("opensuse-microos", "", "")), "component").as_deref(), Some("MicroOS"));
         assert!(bugzilla_page(&distro("opensuse-tumbleweed", "", ""), Some("Kernel")).ends_with("product=openSUSE%20Tumbleweed&component=Kernel"));
+        // SELinux is a component in Leap's, Tumbleweed's and Kalpa's products, not Aeon's.
+        r.component = Some("SELinux".into());
+        assert_eq!(param(&r.url(&distro("opensuse-kalpa", "", "")), "component").as_deref(), Some("SELinux"));
+        assert_eq!(param(&r.url(&distro("opensuse-aeon", "", "")), "component"), None);
+        assert!(bugzilla_page(&distro("opensuse-aeon", "", ""), Some("SELinux")).ends_with("product=openSUSE%20Aeon"));
     }
 
     #[test]

@@ -235,7 +235,7 @@ pub fn pid(s: &str) -> R {
 /// sections with the boot (`kernel@-1`).
 pub fn log_section(s: &str) -> R {
     const JOURNAL: [&str; 4] = ["kernel", "errors", "end", "suspend"];
-    const OTHER: [&str; 4] = ["boots", "zypp-history", "zypper-errors", "kdump"];
+    const OTHER: [&str; 5] = ["boots", "zypp-history", "zypper-errors", "kdump", "avc"];
     match s.split_once('@') {
         Some((name, boot)) if JOURNAL.contains(&name) => boot_offset(boot),
         None if OTHER.contains(&s) => Ok(()),

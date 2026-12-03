@@ -685,11 +685,12 @@ impl App {
         // A column is readable at about two dozen characters; when not all
         // of them fit, only the essential ones are shown (unless asked).
         let readable = |c: usize| if is_badge(c) { badge_w(c) } else { longest(c).clamp(6, 24) as f32 * 7.6 + 16.0 };
-        let n = table.columns.len();
-        let fits = (0..n).map(readable).sum::<f32>() <= cols_w;
+        // Columns for row actions only (`_offers`) are never drawn.
+        let visible: Vec<usize> = (0..table.columns.len()).filter(|&c| !table.is_hidden(c)).collect();
+        let fits = visible.iter().map(|&c| readable(c)).sum::<f32>() <= cols_w;
         let all = self.all_columns.contains(m.spec.id);
-        let shown: Vec<usize> = (0..n).filter(|&c| fits || all || table.is_essential(c)).collect();
-        let hidden = n - shown.len();
+        let shown: Vec<usize> = visible.iter().copied().filter(|&c| fits || all || table.is_essential(c)).collect();
+        let hidden = visible.len() - shown.len();
         // Badges get room for their longest label, the first column for its
         // content (it names the row); the rest share what is left by length.
         let first = shown[0];
@@ -755,7 +756,8 @@ impl App {
                 }
                 if resp.double_clicked() {
                     let one = Table { columns: table.columns.clone(), rows: vec![row.clone()], essential: Vec::new() };
-                    self.detail = Some(Detail { table: one, actions: row_actions.clone() });
+                    let actions = row_actions.iter().filter(|a| yaist_ui::row_action_fits(a, table, row)).copied().collect();
+                    self.detail = Some(Detail { table: one, actions });
                 }
                 ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, t.hairline());
                 let mut x = rect.left() + 14.0;
@@ -815,7 +817,7 @@ impl App {
             ui.label(RichText::new(&row[0]).font(FontId::new(22.0, theme::display())).color(t.ink_strong));
             ui.add_space(12.0);
             egui::Grid::new("detail-fields").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
-                for (col, value) in d.table.columns.iter().zip(&row) {
+                for (col, value) in d.table.columns.iter().zip(&row).filter(|(c, _)| !c.key.starts_with('_')) {
                     widgets::hud(ui, col.title, t.faint);
                     if yaist_ui::is_status_column(col.key) && !value.is_empty() {
                         widgets::badge(ui, value, t.tone(tone_of(value)));
@@ -1453,13 +1455,13 @@ impl App {
         ui.add_space(18.0);
     }
 
-    /// The row actions of `action`'s module that a result table can run
-    /// straight from a row (every required parameter is a column).
+    /// The row actions listed for `action` in RESULT_ROW_ACTIONS that a
+    /// result table can run straight from a row (every required parameter
+    /// is a column).
     fn result_row_actions(&self, action: &str, table: &Table) -> Vec<yaist_core::ActionSpec> {
         let reg = &self.session.registry;
-        let Some(m) = reg.get(action).and_then(|s| reg.find_module(s.module())) else { return Vec::new() };
         let all: Vec<yaist_core::ActionSpec> =
-            m.row_actions.iter().filter(|id| yaist_ui::RESULT_ROW_ACTIONS.contains(&(action, **id))).filter_map(|id| reg.get(id).copied()).collect();
+            yaist_ui::RESULT_ROW_ACTIONS.iter().filter(|(from, _)| *from == action).filter_map(|(_, id)| reg.get(id).copied()).collect();
         yaist_ui::row_actions_for(&all, table).into_iter().filter(|a| !a.params.is_empty() && yaist_ui::row_action_is_direct(a, table)).collect()
     }
 
@@ -2372,13 +2374,14 @@ fn compact_table(ui: &mut Ui, table: &Table, actions: &[yaist_core::ActionSpec])
     Frame::new().stroke(t.hairline()).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         egui::ScrollArea::horizontal().id_salt(ui.next_auto_id()).show(ui, |ui| {
-            let n = table.columns.len() + usize::from(!actions.is_empty());
+            let visible: Vec<usize> = (0..table.columns.len()).filter(|&c| !table.is_hidden(c)).collect();
+            let n = visible.len() + usize::from(!actions.is_empty());
             egui::Grid::new(ui.next_auto_id()).num_columns(n).spacing(vec2(14.0, 3.0)).show(ui, |ui| {
                 if !actions.is_empty() {
                     ui.label("");
                 }
-                for c in &table.columns {
-                    widgets::hud(ui, c.title, t.faint);
+                for &c in &visible {
+                    widgets::hud(ui, table.columns[c].title, t.faint);
                 }
                 ui.end_row();
                 for (r, row) in table.rows.iter().take(MAX).enumerate() {
@@ -2392,7 +2395,7 @@ fn compact_table(ui: &mut Ui, table: &Table, actions: &[yaist_core::ActionSpec])
                             }
                         });
                     }
-                    for (c, v) in row.iter().enumerate() {
+                    for (c, v) in row.iter().enumerate().filter(|(c, _)| !table.is_hidden(*c)) {
                         let color = if yaist_ui::is_status_column(table.columns[c].key) { t.tone(tone_of(v)) } else { t.ink };
                         let short: String = if v.chars().count() > 40 { v.chars().take(39).chain(['…']).collect() } else { v.clone() };
                         ui.label(RichText::new(short).family(theme::mono()).size(12.0).color(color));
