@@ -178,6 +178,21 @@ pub struct State {
     /// `/demo` is on: clients show a bar saying nothing changes, with the
     /// step and Back / Next / Exit.
     pub demo: Option<DemoBar>,
+    /// A long change (an upgrade, a system update) finished: a banner at
+    /// the top of the conversation, until dismissed, so nobody has to
+    /// scroll to its card to find out.
+    pub finished: Option<FinishedBanner>,
+}
+
+/// What the finished banner says.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FinishedBanner {
+    pub title: String,
+    pub detail: String,
+    /// It worked (green); else it failed (red, see its card).
+    pub ok: bool,
+    /// Offer Reboot: the change needs one to take effect.
+    pub reboot: bool,
 }
 
 /// What the demo bar shows (see [`crate::demo`]).
