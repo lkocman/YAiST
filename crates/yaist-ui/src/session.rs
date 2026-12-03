@@ -13,7 +13,7 @@ use yaist_core::log;
 use yaist_core::snapshot::Readiness;
 use yaist_core::{command, ActionSpec, Context, Registry, Risk};
 
-use crate::state::{Asked, Entry, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus, LOG_LINES};
+use crate::state::{Asked, DemoBar, Entry, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus, LOG_LINES};
 use crate::text_size::{self, Change};
 
 /// Where the output of changes is kept, under $XDG_STATE_HOME (or
@@ -48,6 +48,9 @@ fn open_log(spec: &ActionSpec, command: &str) -> Option<(String, std::fs::File)>
 
 /// How many tool-calling rounds one request may take before we stop it.
 const MAX_ROUNDS: usize = 5;
+
+/// A change confirmed in the demo: what its card says instead of running.
+const DEMO_DONE: &str = "Demo: nothing changed on this computer. Outside the demo, YAiST would run the commands shown.";
 
 pub enum Cmd {
     /// A line from the input prompt: a `/command` or plain language.
@@ -389,6 +392,7 @@ impl Session {
             snapshots: Readiness::detect(ctx.distro.transactional),
             question: None,
             text_size: zoom.then(text_size::load),
+            demo: None,
         }));
 
         let sh = Shared {
@@ -430,7 +434,16 @@ impl Session {
         let agent = if zoom { agent.with_text_size() } else { agent };
         let warm = agent.warmer();
         let (done_tx, done_rx) = mpsc::unbounded_channel();
-        let jobs = Jobs { sh: sh.clone(), agent, pending: VecDeque::new(), call_ids: HashMap::new(), next_id: 1, running: None, done_tx };
+        let jobs = Jobs {
+            sh: sh.clone(),
+            agent,
+            pending: VecDeque::new(),
+            call_ids: HashMap::new(),
+            next_id: 1,
+            running: None,
+            done_tx,
+            demo: Demo::default(),
+        };
         runtime.spawn(jobs.run(job_rx, done_rx));
         runtime.spawn(watch_llm(sh.clone(), llm, warm));
         // Updates: now, then every 30 minutes; newer releases once a day.
@@ -522,6 +535,18 @@ struct Jobs {
     /// zypper and friends take a lock anyway.
     running: Option<(u64, ActionSpec)>,
     done_tx: mpsc::UnboundedSender<Finished>,
+    demo: Demo,
+}
+
+/// The demo, while it is on (see [`crate::demo`]).
+#[derive(Default)]
+struct Demo {
+    /// Changes don't run: confirming one only says what would happen.
+    on: bool,
+    /// The stop of [`crate::demo::TOUR`] shown, when the demo walks through.
+    stop: Option<usize>,
+    /// Plays by itself: the time per stop, and when the next one comes.
+    kiosk: Option<(Duration, tokio::time::Instant)>,
 }
 
 /// A change that ran to its end, back from its task.
@@ -536,10 +561,25 @@ impl Jobs {
     /// Commands in order, except that a confirmed change runs in a task of
     /// its own: the conversation goes on while an upgrade takes its time.
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>, mut done_rx: mpsc::UnboundedReceiver<Finished>) {
+        // A conference kiosk: the demo plays from the start, by itself.
+        if let Some(every) = crate::demo::kiosk() {
+            self.demo.kiosk = Some((every, tokio::time::Instant::now() + every));
+            self.tour(0);
+        }
         loop {
+            let next_stop = self.demo.kiosk.map(|(_, at)| at);
             let cmd = tokio::select! {
                 Some(f) = done_rx.recv() => {
                     self.finish(f);
+                    continue;
+                }
+                _ = tokio::time::sleep_until(next_stop.unwrap_or_else(tokio::time::Instant::now)), if next_stop.is_some() => {
+                    // A change running (in a live demo): let it finish first.
+                    if self.running.is_none() {
+                        let next = self.demo.stop.map_or(0, |i| (i + 1) % crate::demo::TOUR.len());
+                        self.tour(next);
+                    }
+                    self.kiosk_wait();
                     continue;
                 }
                 cmd = rx.recv() => match cmd {
@@ -547,6 +587,8 @@ impl Jobs {
                     None => break,
                 },
             };
+            // Someone is using the kiosk: give them the time of a stop.
+            self.kiosk_wait();
             match cmd {
                 Cmd::Submit(text) => self.submit(text.trim()).await,
                 Cmd::Propose { action, raw } => {
@@ -573,7 +615,10 @@ impl Jobs {
                 Cmd::WhatsNew(target) => self.whats_new(target).await,
                 Cmd::Demo(name) => {
                     self.cancel_all();
-                    self.demo(&name);
+                    // For screenshots: the scene without the demo bar, still
+                    // with changes kept from running.
+                    self.demo.on = true;
+                    self.show_scene(&name, None);
                 }
             }
         }
@@ -620,23 +665,74 @@ impl Jobs {
     }
 
     /// Adds the made-up scene `name`, or lists the scenes.
+    /// `/demo`: the demo from the start; `/demo next|back|exit`; or one
+    /// scene by name.
     fn demo(&mut self, name: &str) {
+        let last = crate::demo::TOUR.len() - 1;
+        match name {
+            "" => return self.tour(0),
+            "next" => return self.tour(self.demo.stop.map_or(0, |i| (i + 1).min(last))),
+            "back" => return self.tour(self.demo.stop.map_or(0, |i| i.saturating_sub(1))),
+            "exit" | "stop" | "off" => return self.end_demo(),
+            _ => {}
+        }
         let scenes = crate::demo::SCENES.join(", ");
-        if name.is_empty() {
-            self.sh.push(Entry::Notice(format!("Made-up scenes, for screenshots: {scenes}. Nothing in them runs.")));
+        if crate::demo::scene(name, &self.sh.reg, &self.sh.ctx.distro, self.next_id).is_none() {
+            self.sh.push(Entry::Error(format!("no demo scene {name:?}; /demo plays the demo, or pick one of {scenes}")));
             return;
         }
-        let Some(entries) = crate::demo::scene(name, &self.sh.reg, &self.sh.ctx.distro, self.next_id) else {
-            self.sh.push(Entry::Error(format!("no demo scene {name:?}; there are {scenes}")));
-            return;
+        self.demo.on = true;
+        self.demo.stop = None;
+        self.sh.update(|s| s.demo = Some(DemoBar { title: name.to_owned(), step: None, kiosk: false, live: crate::demo::live() }));
+        self.show_scene(name, None);
+    }
+
+    /// Shows stop `i` of the demo on a clean conversation.
+    fn tour(&mut self, i: usize) {
+        let Some(stop) = crate::demo::TOUR.get(i) else { return };
+        self.cancel_all();
+        self.agent.clear();
+        self.demo.on = true;
+        self.demo.stop = Some(i);
+        let bar = DemoBar {
+            title: stop.title.to_owned(),
+            step: Some((i, crate::demo::TOUR.len())),
+            kiosk: self.demo.kiosk.is_some(),
+            live: crate::demo::live(),
         };
-        let mut module = None;
+        self.sh.update(|s| {
+            s.conversation.clear();
+            s.demo = Some(bar);
+        });
+        self.sh.push(Entry::Notice(format!("{}\n\n{}", stop.title, stop.pitch)));
+        let module = (!stop.module.is_empty()).then_some(stop.module);
+        if stop.scene.is_empty() {
+            crate::demo::set_pretend(None);
+            self.unpin_snapshots();
+            if let Some(m) = module {
+                self.sh.focus_module(m);
+            }
+        } else {
+            self.show_scene(stop.scene, module);
+        }
+    }
+
+    /// Puts scene `name`'s cards up and shows its module (or `module`).
+    fn show_scene(&mut self, name: &str, module: Option<&'static str>) {
+        let Some(entries) = crate::demo::scene(name, &self.sh.reg, &self.sh.ctx.distro, self.next_id) else { return };
+        crate::demo::set_pretend(Some(name));
+        let mut module = module;
         // The snapshot state the scene pretends, kept until another scene.
         let pretend = crate::demo::snapshots_of(name);
         self.sh.snapshots_pinned.store(pretend.is_some(), std::sync::atomic::Ordering::SeqCst);
         if let Some((r, m)) = pretend {
             self.sh.update(|s| s.snapshots = r);
-            module = Some(m);
+            module.get_or_insert(m);
+        } else {
+            self.sh.reread_snapshots();
+        }
+        if name.starts_with("selinux-") {
+            module.get_or_insert("selinux");
         }
         for e in entries {
             if let Entry::Plan(p) = &e {
@@ -647,6 +743,30 @@ impl Jobs {
         }
         if let Some(m) = module {
             self.sh.focus_module(m);
+        }
+    }
+
+    /// Back to the real system: changes run again when confirmed.
+    fn end_demo(&mut self) {
+        let was_on = self.demo.on;
+        self.demo = Demo::default();
+        crate::demo::set_pretend(None);
+        self.unpin_snapshots();
+        self.sh.update(|s| s.demo = None);
+        if was_on {
+            self.sh.push(Entry::Notice("The demo is over: from now on, confirmed changes run on this computer.".into()));
+        }
+    }
+
+    fn unpin_snapshots(&self) {
+        self.sh.snapshots_pinned.store(false, std::sync::atomic::Ordering::SeqCst);
+        self.sh.reread_snapshots();
+    }
+
+    /// The kiosk's next stop comes a stop's time from now.
+    fn kiosk_wait(&mut self) {
+        if let Some((every, at)) = &mut self.demo.kiosk {
+            *at = tokio::time::Instant::now() + *every;
         }
     }
 
@@ -666,11 +786,12 @@ impl Jobs {
         }
         self.cancel_all();
         if text == "/clear" {
+            self.end_demo();
             self.agent.clear();
             self.sh.update(|s| s.conversation.clear());
             return;
         }
-        // Not in /help: made-up cards for screenshots and demos.
+        // The demo, or one of its scenes.
         if let Some(name) = text.strip_prefix("/demo").filter(|r| r.is_empty() || r.starts_with(' ')) {
             self.sh.push(Entry::Command(text.to_owned()));
             self.demo(name.trim());
@@ -690,7 +811,8 @@ impl Jobs {
                 Ok(command::Parsed::Help(module)) => {
                     let mut help = command::help(&self.sh.reg, module.as_deref());
                     if module.is_none() {
-                        help.push_str("\n\n/zoom in|out|reset|150%   text size (also Ctrl+Plus, Ctrl+Minus, Ctrl+0)");
+                        help.push_str("\n\n/demo   what YAiST can do, step by step; nothing changes on this computer");
+                        help.push_str("\n/zoom in|out|reset|150%   text size (also Ctrl+Plus, Ctrl+Minus, Ctrl+0)");
                     }
                     self.sh.push(Entry::Notice(help));
                 }
@@ -874,6 +996,20 @@ impl Jobs {
             }
             return;
         }
+        // The demo: nothing changes on this computer (the one place that
+        // runs changes, so this covers panels, retries and the assistant).
+        if self.demo.on && !crate::demo::live() {
+            let shown = self.sh.update(|s| {
+                let p = s.plan_mut(id).filter(|p| p.status == PlanStatus::Pending)?;
+                p.status = PlanStatus::Done(DEMO_DONE.into());
+                Some(p.spec)
+            });
+            self.pending.retain(|&p| p != id);
+            if let (Some(spec), Some(call)) = (shown, self.call_ids.remove(&id)) {
+                self.agent.push_tool_result(&call, &format!("This is a demo: {} did not run, nothing changed.", spec.title));
+            }
+            return;
+        }
         let Some((spec, args, command)) = self.sh.update(|s| {
             let p = s.plan_mut(id).filter(|p| p.status == PlanStatus::Pending)?;
             p.status = PlanStatus::Running;
@@ -1018,6 +1154,7 @@ mod tests {
             snapshots: Readiness::Ready,
             question: None,
             text_size: None,
+            demo: None,
         }));
         let reg = Arc::new(reg);
         let sh = Shared {
@@ -1035,7 +1172,7 @@ mod tests {
         let agent = Agent::new(&reg, &sh.ctx.distro, LlmClient::new(LlmConfig::from_env()));
         let (tx, rx) = mpsc::unbounded_channel();
         let (done_tx, done_rx) = mpsc::unbounded_channel();
-        let jobs = Jobs { sh, agent, pending: VecDeque::new(), call_ids: HashMap::new(), next_id: 1, running: None, done_tx };
+        let jobs = Jobs { sh, agent, pending: VecDeque::new(), call_ids: HashMap::new(), next_id: 1, running: None, done_tx, demo: Demo::default() };
         tokio::spawn(jobs.run(rx, done_rx));
         (tx, state, release)
     }
@@ -1083,5 +1220,25 @@ mod tests {
         until(&state, "the second change to run", |s| status(s, 2) == Some(PlanStatus::Running)).await;
         release.notify_one();
         until(&state, "the second change to finish", |s| matches!(status(s, 2), Some(PlanStatus::Done(_)))).await;
+    }
+
+    #[tokio::test]
+    async fn the_demo_runs_no_change() {
+        let (tx, state, release) = jobs();
+        let propose = |action| Cmd::Propose { action, raw: Map::new() };
+        // Any scene name turns the demo on; this one shows nothing.
+        tx.send(Cmd::Demo("nope".into())).unwrap();
+        tx.send(propose(SLOW.id)).unwrap();
+        tx.send(Cmd::Confirm(1)).unwrap();
+        until(&state, "the demo's answer", |s| status(s, 1) == Some(PlanStatus::Done(DEMO_DONE.into()))).await;
+        assert_eq!(state.lock().unwrap().busy, None);
+
+        // Once the demo is over, changes run again.
+        tx.send(Cmd::Submit("/demo exit".into())).unwrap();
+        until(&state, "the demo to end", |s| s.conversation.iter().any(|e| matches!(e, Entry::Notice(n) if n.contains("demo is over")))).await;
+        tx.send(propose(SLOW.id)).unwrap();
+        tx.send(Cmd::Confirm(2)).unwrap();
+        until(&state, "the change to run", |s| status(s, 2) == Some(PlanStatus::Running)).await;
+        release.notify_one();
     }
 }

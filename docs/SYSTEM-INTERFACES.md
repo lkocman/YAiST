@@ -169,10 +169,10 @@ system:
 
 | Command | Does |
 |---|---|
-| `/help [module]` | lists modules, or one module's commands (`/help` also mentions `/zoom`) |
+| `/help [module]` | lists modules, or one module's commands (`/help` also mentions `/demo` and `/zoom`) |
 | `/clear` | clears the conversation and the assistant's memory of it |
 | `/zoom in\|out\|reset\|150%` | text size (GUI) |
-| `/demo [scene]` | made-up cards for screenshots; not in `/help` |
+| `/demo [next\|back\|exit\|scene]` | the demo: what YAiST does, a stop at a time, or one made-up scene; confirmed changes don't run while it is on (`YAIST_DEMO_LIVE` in a container excepted) |
 | `help` or `?` (no slash) | for people: what to ask, with examples, and the forums; no commands (`welcome::help_text`). The clients' hints point here, not to `/help` |
 
 `yaist_ui::complete::CLIENT_COMMANDS` lists them with their argument words.

@@ -604,6 +604,7 @@ impl App {
                     Span::raw("  "),
                     self.update_badge(s),
                 ],
+                self.demo_badge(s),
             ]
             .concat(),
         );
@@ -1200,6 +1201,20 @@ impl App {
             spans.push(Span::styled(format!(" {w} "), style));
         }
         Line::from(spans)
+    }
+
+    /// While `/demo` is on: that nothing changes, where the demo is, and
+    /// how to go on.
+    fn demo_badge(&self, s: &State) -> Vec<Span<'static>> {
+        let t = &self.t;
+        let Some(d) = &s.demo else { return Vec::new() };
+        let what = if d.live { "demo · changes run in this container" } else { "demo · nothing changes" };
+        let step = match d.step {
+            Some((i, n)) if i + 1 < n => format!("{}/{} {} · /demo next, back, exit", i + 1, n, d.title),
+            Some((i, n)) => format!("{}/{} {} · /demo exit", i + 1, n, d.title),
+            None => format!("{} · /demo exit", d.title),
+        };
+        vec![Span::raw("  "), self.badge(what, t.warn), Span::raw(" "), self.hud(&step, t.ink)]
     }
 
     fn draw_footer(&self, f: &mut Frame, area: Rect, s: &State) {

@@ -9,7 +9,7 @@ use yaist_core::Registry;
 
 /// Commands the session handles itself (see `Session::submit`), with the
 /// words their argument can be.
-pub const CLIENT_COMMANDS: &[ClientCommand] = &[("/clear", &[]), ("/demo", crate::demo::SCENES), ("/zoom", &["in", "out", "reset", "150%"])];
+pub const CLIENT_COMMANDS: &[ClientCommand] = &[("/clear", &[]), ("/demo", crate::demo::WORDS), ("/zoom", &["in", "out", "reset", "150%"])];
 
 /// Completes `line` (the text before the cursor) against the registry and the
 /// session's own commands.
@@ -119,14 +119,16 @@ mod tests {
         let mut input = String::from("/de");
         assert!(c.tab(&reg, &mut input, true));
         assert_eq!(input, "/demo ");
-        // Nothing to add: the scenes are listed, the input stays.
+        // Nothing to add: next, back, exit and the scenes are listed, in
+        // that order; the input stays.
+        let words = crate::demo::WORDS;
         assert!(!c.tab(&reg, &mut input, true));
-        assert_eq!(c.shown(&input).map(|(l, p)| (l.len(), p)), Some((crate::demo::SCENES.len(), None)));
+        assert_eq!(c.shown(&input).map(|(l, p)| (l.len(), p)), Some((words.len(), None)));
         assert!(c.tab(&reg, &mut input, true));
-        assert_eq!(input, format!("/demo {}", crate::demo::SCENES[0]));
+        assert_eq!(input, format!("/demo {}", words[0]));
         // Back from the first goes round to the last.
         assert!(c.tab(&reg, &mut input, false));
-        assert_eq!(input, format!("/demo {}", crate::demo::SCENES.last().unwrap()));
+        assert_eq!(input, format!("/demo {}", words.last().unwrap()));
         // Typing ends the round.
         input.push('x');
         assert!(c.shown(&input).is_none());

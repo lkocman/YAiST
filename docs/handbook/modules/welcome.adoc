@@ -74,6 +74,18 @@ The button is under the suggested requests in the conversation; typing
 *help* shows the link too. More places to meet other users, such as the
 chat and the events calendar, are in the Community module.
 
+[[welcome-demo]]
+To see what YAiST can do without changing anything, type `/demo`. It
+walks through YAiST one stop at a time: checking an update before it
+runs, upgrading with the release notes that concern your system, telling
+whose bug a failure is and preparing the report, gaming and codecs in one
+plan, snapshots and SELinux. A bar under the header shows where you are,
+with *‹ Back*, *Next ›* and *Exit demo* (in the terminal: `/demo next`,
+`/demo back`, `/demo exit`). While the demo is on, nothing changes on
+your computer: you can press *Run* on any plan, and the card only says
+what would have happened. *Exit demo* or `/clear` brings back the real
+system.
+
 To make the text bigger, for screen sharing or reading comfort, use the
 *A-* and *A+* buttons in the header, kbd:[Ctrl+Plus] and kbd:[Ctrl+Minus],
 or kbd:[Ctrl+0] to go back to normal. YAiST remembers the size. The

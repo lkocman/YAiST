@@ -17,7 +17,7 @@ pub mod text_size;
 pub mod welcome;
 
 pub use session::{Cmd, Session};
-pub use state::{Asked, Entry, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus};
+pub use state::{Asked, DemoBar, Entry, LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, State, UpdateStatus};
 /// What's new in a release, for [`Cmd::WhatsNew`] and its card.
 pub use yaist_modules::release_notes;
 pub use yaist_modules::{LatestRelease, PendingUpdate, UpdatePreview};
@@ -351,14 +351,14 @@ pub fn row_args(spec: &ActionSpec, table: &Table, row: &[String]) -> serde_json:
 pub use yaist_modules::selinux::{State as SelinuxState, SET_UP as SELINUX_SET_UP};
 
 /// SELinux's state for its switch: the system's, or the one a demo scene
-/// pretends (`YAIST_DEMO_SCENE`, for screenshots: the kernel can't be
-/// changed from a container).
+/// pretends (`/demo` or `YAIST_DEMO_SCENE`, for screenshots: the kernel
+/// can't be changed from a container).
 pub fn selinux_state() -> SelinuxState {
-    match std::env::var("YAIST_DEMO_SCENE").as_deref() {
-        Ok("selinux-not-set-up") => SelinuxState::NotSetUp(
+    match crate::demo::pretended().as_deref() {
+        Some("selinux-not-set-up") => SelinuxState::NotSetUp(
             "This system boots with AppArmor. SELinux → Set up SELinux moves it to SELinux (the SELinux pattern and the kernel options security=selinux selinux=1).".into(),
         ),
-        Ok("selinux-permissive") => SelinuxState::Permissive { until_reboot: true },
+        Some("selinux-permissive") => SelinuxState::Permissive { until_reboot: true },
         _ => yaist_modules::selinux::state(),
     }
 }
