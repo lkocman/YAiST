@@ -320,6 +320,7 @@ Run Rancher, the Kubernetes management server, as a single container on Rancher 
 .In the terminal
 [source,shell]
 ----
+export PATH="$HOME/.rd/bin:$PATH" DOCKER_HOST="unix://$HOME/.rd/docker.sock"   # Rancher Desktop's tools
 docker pull rancher/rancher:latest   # nerdctl with the containerd engine
 docker run --privileged -d --restart=always --name rancher -p 8080:80 -p 8443:443 rancher/rancher:latest
 docker logs rancher 2>&1 | grep 'Bootstrap Password:'
