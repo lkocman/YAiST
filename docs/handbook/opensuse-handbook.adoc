@@ -48,6 +48,8 @@ include::modules/network.adoc[]
 
 include::modules/printers.adoc[]
 
+include::modules/graphics.adoc[]
+
 include::modules/media.adoc[]
 
 = Users and security

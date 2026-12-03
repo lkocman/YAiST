@@ -161,7 +161,8 @@ pub fn tone_of(value: &str) -> Tone {
     match value {
         "active" | "running" | "enabled" | "yes" | "on" | "installed" | "enforcing" | "idle" | "printing" | "ready" | "ok" => Tone::Good,
         "failed" | "masked" | "broken" | "security" | "critical" => Tone::Bad,
-        "activating" | "deactivating" | "reloading" | "permissive" | "missing" | "rc" | "beta" | "alpha" | "important" | "check" => Tone::Warn,
+        "activating" | "deactivating" | "reloading" | "permissive" | "missing" | "rc" | "beta" | "alpha" | "important" | "check" | "reboot"
+        | "legacy" => Tone::Warn,
         "inactive" | "dead" | "disabled" | "no" | "off" | "static" | "-" | "available" | "exited" | "indirect" | "optional" | "not needed"
         | "not available" => Tone::Faint,
         _ => Tone::Plain,

@@ -414,6 +414,23 @@ pub fn kernel_version(s: &str) -> R {
 
 // --- end Boot module ---
 
+// --- Graphics (graphics.rs) ---
+
+/// One NVIDIA driver package, for a zypper lock: a package name starting
+/// with `nvidia-` or `kernel-firmware-nvidia`, of a driver series
+/// (`-G0` and a digit: G05, G06, G07…), such as `nvidia-gl-G06` or
+/// `nvidia-open-driver-G06-signed-kmp-default`. Globs are refused.
+pub fn nvidia_package(s: &str) -> R {
+    let series = s.match_indices("-G0").any(|(i, _)| s.as_bytes().get(i + 3).is_some_and(u8::is_ascii_digit));
+    let ours = s.starts_with("nvidia-") || s.starts_with("kernel-firmware-nvidia");
+    if s.len() > 128 || !chars_ok(s, "_.+-") || !ours || !series {
+        return Err(format!("'{s}' is not an NVIDIA driver package"));
+    }
+    Ok(())
+}
+
+// --- end Graphics ---
+
 // Containers (distrobox).
 
 /// A distrobox name, as podman allows container names: a letter or digit,
@@ -699,6 +716,18 @@ mod mirror_tests {
         }
         for bad in ["", "cz;rm", "a/b", "1"] {
             assert!(country(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn nvidia_packages() {
+        for ok in ["nvidia-gl-G06", "nvidia-open-driver-G06-signed-kmp-default", "nvidia-video-G07", "kernel-firmware-nvidia-gspx-G06"] {
+            assert!(nvidia_package(ok).is_ok(), "{ok}");
+        }
+        for bad in
+            ["", "nvidia-settings", "kernel-firmware-nvidia", "nvidia-*G06*", "nvidia-gl-G06 vim", "-nvidia-gl-G06", "Mesa-G06", "nvidia-gl-G0x"]
+        {
+            assert!(nvidia_package(bad).is_err(), "{bad}");
         }
     }
 }

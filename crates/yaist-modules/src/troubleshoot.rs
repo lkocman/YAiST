@@ -156,7 +156,7 @@ pub fn register(reg: &mut Registry) {
         row_actions: &[
             CRASH_INFO.id,
             "boot.enable_kdump",
-            "media.set_up",
+            "graphics.set_up_driver",
             "packages.update_system",
             "network.diagnose",
             "selinux.denials",
@@ -786,7 +786,7 @@ impl Finding {
     fn offers(&self, kdump_ready: bool) -> Vec<&'static str> {
         let mut v: Vec<&'static str> = Vec::new();
         if self.pattern.kind == "graphics" && self.nvidia() {
-            v.push("media.set_up");
+            v.push("graphics.set_up_driver");
         }
         v.extend(self.pattern.offers.iter().filter(|a| !(kdump_ready && **a == "boot.enable_kdump")));
         v.push(KERNEL_LOG.id);
@@ -925,8 +925,7 @@ async fn explain(ctx: &Context) -> Result<Output> {
     } else {
         text.push_str(&format!("The kernel log shows {} known problems:\n", found.len()));
         for f in &found {
-            let item = if f.offers(kdump_ready).contains(&"media.set_up") { "graphics" } else { "" };
-            let next: Vec<String> = f.offers(kdump_ready).iter().map(|a| as_command(a, if *a == "media.set_up" { item } else { "" })).collect();
+            let next: Vec<String> = f.offers(kdump_ready).iter().map(|a| as_command(a, "")).collect();
             text.push_str(&format!(
                 "\n* {}\n  What it means: {}\n  What to do: {}\n  Seen {} time(s), the last: {}\n  Next: {}, or /troubleshoot collect {} and /troubleshoot report {} \"<what is wrong>\"\n",
                 f.title(),
@@ -1018,7 +1017,6 @@ async fn overview(ctx: &Context) -> Result<Output> {
     // What went wrong, from the kernel log.
     for f in findings(&logs) {
         let offers = f.offers(kdump_ready);
-        let item = if offers.contains(&"media.set_up") { "graphics" } else { "" };
         Row {
             problem: f.title(),
             status: f.pattern.status.into(),
@@ -1026,7 +1024,6 @@ async fn overview(ctx: &Context) -> Result<Output> {
             next: f.todo(),
             kind: f.kind(),
             boot: f.boot,
-            item,
             offers,
             ..Default::default()
         }
@@ -1867,9 +1864,9 @@ mod tests {
         assert_eq!(kernel.offers(true), ["packages.update_system", "troubleshoot.kernel_log"]);
         let nv = "2026-12-03T09:00:00+0100 kernel: NVRM: Xid (PCI:0000:01:00): 79, pid=1234, name=Xorg, GPU has fallen off the bus.";
         let f = &scan(nv, "0")[0];
-        assert_eq!((f.title(), f.offers(true)[0]), ("The graphics card hung: nvidia".to_owned(), "media.set_up"));
+        assert_eq!((f.title(), f.offers(true)[0]), ("The graphics card hung: nvidia".to_owned(), "graphics.set_up_driver"));
         assert!(f.todo().contains("NVIDIA driver"));
-        assert_eq!(as_command("media.set_up", "graphics"), "/media set-up graphics");
+        assert_eq!(as_command("graphics.set_up_driver", ""), "/graphics set-up-driver");
         assert_eq!(as_command("boot.enable_kdump", ""), "/boot enable-kdump");
         // The previous boot counts only after a freeze.
         let mut logs = BTreeMap::new();
@@ -1889,7 +1886,9 @@ mod tests {
                 assert!(m.row_actions.contains(a), "{a} is offered but not a row action");
             }
         }
-        for a in ["boot.enable_kdump", "media.set_up", "network.diagnose", "selinux.denials", "selinux.check_labels", crate::report::REPORT.id] {
+        for a in
+            ["boot.enable_kdump", "graphics.set_up_driver", "network.diagnose", "selinux.denials", "selinux.check_labels", crate::report::REPORT.id]
+        {
             assert!(m.row_actions.contains(&a) && reg.get(a).is_some(), "{a}");
         }
         // Nobody types an id: Crash details is on the crash rows only.

@@ -1,7 +1,15 @@
 [[media]]
 == Gaming & media
 
-// TODO(handbook): what this part of the system is for and why it matters, then a list of what the chapter covers.
+The *Gaming & media* panel is a checklist: Steam, game controllers,
+the SELinux gaming policy, GameMode, codecs, Flathub and streaming with
+OBS Studio, each with what is set up and a *Set up* button.
+
+The graphics driver has its own chapter, <<graphics>>: the NVIDIA
+driver, Vulkan for AMD and Intel, and what to do when the driver doesn't
+start. *Set up gaming* still installs the driver along with Steam, as
+*Graphics → Set up driver* does, so one click gets a computer ready to
+play.
 
 === Gaming and media status
 
@@ -11,14 +19,13 @@
 [[media.status]]
 [.operation]
 ****
-Show what is set up for gaming and multimedia: graphics driver for the detected GPU, Steam, controllers, the SELinux gaming policy, codecs and Flathub.
+Show what is set up for gaming and multimedia: Steam, controllers, the SELinux gaming policy, codecs, Flathub and streaming. The graphics driver is in <<graphics.status,Graphics status>>.
 
 *Runs:* straight away; it only reads the system.
 
 .In the terminal
 [source,shell]
 ----
-lspci | grep -iE 'vga|3d'
 rpm -q steam steam-devices selinux-policy-targeted-gaming
 flatpak remotes --user
 ----
@@ -33,35 +40,17 @@ flatpak remotes --user
 [[media.set_up]]
 [.operation]
 ****
-Set up one item of the gaming and media checklist: graphics (Vulkan driver, or NVIDIA drivers), non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources).
+Set up one item of the gaming and media checklist: non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources). The graphics driver is <<graphics.set_up_driver,Set up driver>>.
 
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
-`item`:: What to set up: `graphics`, `non-oss`, `steam`, `controllers`, `selinux`, `gamemode`, `openh264`, `flathub`, `streaming` (required)
+`item`:: What to set up: `non-oss`, `steam`, `controllers`, `selinux`, `gamemode`, `openh264`, `flathub`, `streaming` (required)
 
-.In the terminal, on Tumbleweed
+.In the terminal
 [source,shell]
 ----
-# AMD: libvulkan_radeon libvulkan_radeon-32bit libvulkan1-32bit
-# Intel: libvulkan_intel libvulkan_intel-32bit libvulkan1-32bit
-# NVIDIA: sudo zypper install openSUSE-repos-Tumbleweed-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends
-----
-
-.In the terminal, on Leap 16.0
-[source,shell]
-----
-# AMD: libvulkan_radeon
-# Intel: libvulkan_intel
-# NVIDIA: sudo zypper install openSUSE-repos-Leap-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends
-----
-
-.In the terminal, on Leap 16.1 Immutable
-[source,shell]
-----
-# AMD: libvulkan_radeon
-# Intel: libvulkan_intel
-# NVIDIA: sudo transactional-update --continue run zypper install openSUSE-repos-Leap-NVIDIA && sudo transactional-update --continue run zypper refresh-services && sudo transactional-update --continue run zypper install-new-recommends
+sudo zypper modifyrepo --enable openSUSE:repo-non-oss
 ----
 ****
 // END GENERATED
@@ -74,7 +63,7 @@ Set up one item of the gaming and media checklist: graphics (Vulkan driver, or N
 [[media.set_up_gaming]]
 [.operation]
 ****
-Everything for gaming in one go: graphics driver for the GPU, Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), controller support and the SELinux gaming policy.
+Everything for gaming in one go: the graphics driver for the GPU (as <<graphics.set_up_driver,Set up driver>>), Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), controller support and the SELinux gaming policy.
 
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
@@ -82,9 +71,9 @@ Everything for gaming in one go: graphics driver for the GPU, Steam (RPM on Tumb
 [source,shell]
 ----
 sudo zypper install steam steam-devices selinux-policy-targeted-gaming
-# AMD: libvulkan_radeon libvulkan_radeon-32bit libvulkan1-32bit
-# Intel: libvulkan_intel libvulkan_intel-32bit libvulkan1-32bit
-# NVIDIA: sudo zypper install openSUSE-repos-Tumbleweed-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends
+sudo zypper install libvulkan_radeon libvulkan_radeon-32bit libvulkan1-32bit   # AMD
+sudo zypper install libvulkan_intel libvulkan_intel-32bit libvulkan1-32bit   # Intel
+sudo zypper install openSUSE-repos-Tumbleweed-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # NVIDIA
 sudo zypper modifyrepo --enable openSUSE:repo-non-oss   # Steam is in non-oss
 ----
 
@@ -92,9 +81,9 @@ sudo zypper modifyrepo --enable openSUSE:repo-non-oss   # Steam is in non-oss
 [source,shell]
 ----
 sudo zypper install steam-devices selinux-policy-targeted-gaming
-# AMD: libvulkan_radeon
-# Intel: libvulkan_intel
-# NVIDIA: sudo zypper install openSUSE-repos-Leap-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends
+sudo zypper install libvulkan_radeon   # AMD
+sudo zypper install libvulkan_intel   # Intel
+sudo zypper install openSUSE-repos-Leap-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # NVIDIA
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user flathub com.valvesoftware.Steam
 ----
@@ -103,9 +92,9 @@ flatpak install --user flathub com.valvesoftware.Steam
 [source,shell]
 ----
 sudo transactional-update --continue pkg install steam-devices selinux-policy-targeted-gaming
-# AMD: libvulkan_radeon
-# Intel: libvulkan_intel
-# NVIDIA: sudo transactional-update --continue run zypper install openSUSE-repos-Leap-NVIDIA && sudo transactional-update --continue run zypper refresh-services && sudo transactional-update --continue run zypper install-new-recommends
+sudo transactional-update --continue pkg install libvulkan_radeon   # AMD
+sudo transactional-update --continue pkg install libvulkan_intel   # Intel
+sudo transactional-update --continue run zypper install openSUSE-repos-Leap-NVIDIA && sudo transactional-update --continue run zypper refresh-services && sudo transactional-update --continue run zypper install-new-recommends   # NVIDIA
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user flathub com.valvesoftware.Steam
 ----

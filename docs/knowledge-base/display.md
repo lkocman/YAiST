@@ -6,7 +6,7 @@ Screen problems (wrong resolution, second monitors, flicker, NVIDIA after update
 
 The NVIDIA packages of the old release (including CUDA) did not match the new system, and removing them to fall back to nouveau did not give 1920x1080 either. The answer: open YaST Software, search for `nvidia`, mark every NVIDIA package for update (right-click, Update), apply and reboot. Also: do not log in to the graphical desktop as root. Leap 15.6, German-language thread.
 
-In YAiST: helps: "Gaming & media → Set up (graphics)" installs the matching driver for the detected GPU; "Packages → Update system".
+In YAiST: helps: "Graphics → Set up driver" installs the matching driver for the detected GPU, and "Graphics → Graphics status" says whether nomodeset is still on; "Packages → Update system".
 
 Threads: [Leap 15.6: resolution only 1024x768](https://forums.opensuse.org/t/181997)
 

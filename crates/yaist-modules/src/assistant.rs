@@ -17,8 +17,9 @@ use anyhow::Result;
 use yaist_core::{ActionSpec, Context, ModuleSpec, Output, Registry, Risk, Table};
 use zbus::OwnedVariant;
 
-use crate::media::{self, Vendor};
-use crate::{helper, packages, systemd};
+use crate::graphics::{self, Vendor};
+use crate::media;
+use crate::{packages, systemd};
 
 const RUNTIME: &[&str] = &["llamacpp", "libggml-vulkan"];
 const SWITCHEROO: &str = "switcheroo-control";
@@ -169,12 +170,12 @@ pub fn register(reg: &mut Registry) {
 }
 
 async fn readiness(ctx: &Context) -> Readiness {
-    let gpus = media::gpus();
+    let gpus = graphics::gpus();
     let nvidia = if !gpus.iter().any(|(v, _)| *v == Vendor::Nvidia) {
         None
     } else if Path::new("/sys/module/nvidia").exists() {
         Some(Driver::Loaded)
-    } else if media::nvidia_installed(ctx).await {
+    } else if graphics::nvidia_installed(ctx).await {
         Some(Driver::NeedsReboot)
     } else {
         Some(Driver::Missing)
@@ -267,7 +268,7 @@ async fn set_up(ctx: &Context) -> Result<Output> {
     let mut done = Vec::new();
     let mut reboot = r.nvidia == Some(Driver::NeedsReboot);
     if r.nvidia == Some(Driver::Missing) {
-        helper::run(ctx, &["nvidia-setup", if d.rolling { "tumbleweed" } else { "leap" }]).await?;
+        graphics::install_nvidia(ctx).await?;
         done.push("NVIDIA drivers".to_owned());
         reboot = true;
     }
