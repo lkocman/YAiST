@@ -5723,11 +5723,13 @@ name = "yaist-ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures-util",
  "serde_json",
  "tokio",
  "yaist-agent",
  "yaist-core",
  "yaist-modules",
+ "zbus 6.5.0",
 ]
 
 [[package]]

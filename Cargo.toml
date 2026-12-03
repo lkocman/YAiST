@@ -19,6 +19,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "sync", "time", "fs", "io-util"] }
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
+# Already in the tree through zbus; for reading D-Bus signal streams.
+futures-util = { version = "0.3", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
 roxmltree = "0.21"
 ratatui = "0.30"
