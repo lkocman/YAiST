@@ -48,8 +48,10 @@ available*, with *Upgrade to 16.1* and *What's new*. The upgrade button
 only puts up a plan, which you confirm or cancel as usual
 (<<welcome-plans>>). YAiST asks get.opensuse.org about new releases when it
 starts and once a day after that. Without a network connection the banner
-just doesn't appear, and it doesn't appear on machines that can't run the
-new release either (Leap 16 needs an x86-64-v2 processor). After the
+just doesn't appear; YAiST asks again every few minutes, and whenever you
+check for updates, so once you are online (say, after turning on Wi-Fi)
+it shows up without restarting YAiST. It doesn't appear on machines that
+can't run the new release (Leap 16 needs an x86-64-v2 processor). After the
 upgrade, the banner stays until you reboot; its button then only reminds
 you to reboot.
 
