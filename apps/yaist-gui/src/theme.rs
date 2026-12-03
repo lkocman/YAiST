@@ -125,9 +125,26 @@ fn visuals(t: &Tokens) -> Visuals {
 pub fn apply(ctx: &egui::Context) {
     ctx.set_visuals_of(egui::Theme::Dark, visuals(&Tokens::from(palette::Tokens::dark())));
     ctx.set_visuals_of(egui::Theme::Light, visuals(&Tokens::from(palette::Tokens::light())));
-    // YAIST_THEME=light starts in the light scheme (screenshots).
-    let light = std::env::var("YAIST_THEME").is_ok_and(|t| t == "light");
-    ctx.set_theme(if light { egui::ThemePreference::Light } else { egui::ThemePreference::Dark });
+    // YAIST_THEME=light or dark fixes the scheme (screenshots). Otherwise
+    // the desktop's preference (GNOME, KDE Plasma, through the portal)
+    // decides, now and whenever it changes; light until it answers, and
+    // without a portal, as both desktops look by default. The header's
+    // switch still overrides it until the desktop changes again.
+    match std::env::var("YAIST_THEME").as_deref() {
+        Ok("light") => ctx.set_theme(egui::ThemePreference::Light),
+        Ok("dark") => ctx.set_theme(egui::ThemePreference::Dark),
+        _ => {
+            ctx.set_theme(egui::ThemePreference::Light);
+            let ctx = ctx.clone();
+            yaist_ui::desktop_theme::watch(move |scheme| {
+                ctx.set_theme(match scheme {
+                    yaist_ui::desktop_theme::Scheme::Dark => egui::ThemePreference::Dark,
+                    yaist_ui::desktop_theme::Scheme::Light => egui::ThemePreference::Light,
+                });
+                ctx.request_repaint();
+            });
+        }
+    }
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);
         style.spacing.icon_spacing = 10.0;
