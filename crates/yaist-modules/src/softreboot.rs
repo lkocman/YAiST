@@ -1,4 +1,4 @@
-//! Quick restarts (soft reboot), in the Boot module: `systemctl soft-reboot`
+//! Soft reboot, in the Boot module: `systemctl soft-reboot`
 //! restarts everything above the kernel, in seconds instead of a minute or
 //! two of firmware, boot loader and kernel start.
 //!
@@ -8,8 +8,8 @@
 //! (the boot loader), per /usr/etc/zypp/zypp-boot-plugin.conf. Nothing in it
 //! means nothing listed changed. transactional-update and tukit already act
 //! on it, and immutable Leap installs the plugin (patterns-base-immutable_base
-//! requires it); regular installs don't have it, so "Turn on quick restarts"
-//! installs it and "Restart quickly" uses what it says.
+//! requires it); regular installs don't have it, so "Turn on soft reboot"
+//! installs it and "Soft reboot" uses what it says.
 
 use anyhow::bail;
 use yaist_core::{ActionSpec, Context, Output, Registry, Risk};
@@ -22,16 +22,16 @@ const NEEDED: &str = "/run/reboot-needed";
 
 const ENABLE: ActionSpec = ActionSpec {
     id: "boot.enable_soft_reboot",
-    title: "Turn on quick restarts",
-    description: "Install zypp-boot-plugin, so that after every package change the system knows whether a quick restart (soft reboot: everything restarts except the kernel, in seconds) is enough or the new kernel or boot loader needs a full reboot. Restart quickly then uses it. Immutable systems have it already.",
+    title: "Turn on soft reboot",
+    description: "Install zypp-boot-plugin, so that after every package change the system knows whether a soft reboot (everything restarts except the kernel, in seconds) is enough or the new kernel or boot loader needs a full reboot. Soft reboot then uses it. Immutable systems have it already.",
     risk: Risk::Change,
     params: &[],
 };
 
 const RESTART: ActionSpec = ActionSpec {
     id: "boot.soft_reboot",
-    title: "Restart quickly",
-    description: "Soft reboot (systemctl soft-reboot): restart everything except the kernel, in seconds, to start using updated libraries and services. Running programs are closed, like a reboot. Refused when the last update installed a new kernel or boot loader, which need a full reboot (System → Reboot), and when YAiST can't tell (Turn on quick restarts first).",
+    title: "Soft reboot",
+    description: "Soft reboot (systemctl soft-reboot): restart everything except the kernel, in seconds, to start using updated libraries and services. Running programs are closed, like a reboot. Refused when the last update installed a new kernel or boot loader, which need a full reboot (System → Reboot), and when YAiST can't tell (Turn on soft reboot first).",
     risk: Risk::Dangerous,
     params: &[],
 };
@@ -40,10 +40,10 @@ pub fn register(reg: &mut Registry) {
     reg.action(ENABLE, |ctx, _| async move {
         let out = packages::pkg_op(&ctx, "install", &[PLUGIN]).await?;
         let when = if ctx.distro.transactional { " It takes effect after the next reboot." } else { "" };
-        Ok(Output::Done(format!("Quick restarts are on: from the next update on, YAiST knows whether Restart quickly is enough.{when} {out}")))
+        Ok(Output::Done(format!("Soft reboot is on: from the next update on, YAiST knows whether a soft reboot is enough.{when} {out}")))
     });
     reg.already_done(ENABLE.id, |ctx, _| async move {
-        plugin_installed(&ctx).await.then(|| "Quick restarts are already on (zypp-boot-plugin is installed)".to_owned())
+        plugin_installed(&ctx).await.then(|| "Soft reboot is already on (zypp-boot-plugin is installed)".to_owned())
     });
     reg.shell(ENABLE.id, |_, d| packages::pkg_cmd("install", PLUGIN, d));
 
@@ -59,13 +59,13 @@ pub fn register(reg: &mut Registry) {
         } else {
             crate::systemd::soft_reboot(&ctx).await?;
         }
-        Ok(Output::Done("Restarting quickly: everything above the kernel starts again".into()))
+        Ok(Output::Done("Soft reboot: everything above the kernel starts again".into()))
     });
     reg.shell(RESTART.id, |_, d| {
         if d.transactional {
             vec!["cat /run/reboot-needed   # soft-reboot is enough; reboot or kexec are not".into(), "sudo tukit reboot auto".into()]
         } else {
-            vec!["cat /run/reboot-needed   # soft-reboot or nothing: a quick restart is enough".into(), "sudo systemctl soft-reboot".into()]
+            vec!["cat /run/reboot-needed   # soft-reboot or nothing: a soft reboot is enough".into(), "sudo systemctl soft-reboot".into()]
         }
     });
 }
@@ -88,17 +88,17 @@ enum Level {
 }
 
 impl Level {
-    /// Why a quick restart isn't the right thing now, if it isn't.
+    /// Why a soft reboot isn't the right thing now, if it isn't.
     fn refusal(&self) -> Option<String> {
         match self {
             Level::Nothing | Level::Soft => None,
             Level::Full(what) => Some(format!(
-                "The last update installed {}: a quick restart keeps the running kernel and boot loader, so it can't start it. Use System → Reboot.",
+                "The last update installed {}: a soft reboot keeps the running kernel and boot loader, so it can't start it. Use System → Reboot.",
                 if what == "kexec" { "a new kernel" } else { "a new boot loader or a change that needs a full reboot" }
             )),
             Level::Unknown => Some(
-                "YAiST can't tell whether a quick restart is enough: nothing records what the last updates need. Turn on quick restarts \
-(Boot → Turn on quick restarts); after the next update it knows. Until then, use System → Reboot."
+                "YAiST can't tell whether a soft reboot is enough: nothing records what the last updates need. Turn it on \
+(Boot → Turn on soft reboot); after the next update it knows. Until then, use System → Reboot."
                     .into(),
             ),
         }
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn a_new_kernel_needs_a_full_reboot() {
         assert!(level_from(Some("kexec"), true).refusal().unwrap().contains("a new kernel"));
-        assert!(level_from(None, false).refusal().unwrap().contains("Turn on quick restarts"));
+        assert!(level_from(None, false).refusal().unwrap().contains("Turn on soft reboot"));
         assert_eq!(level_from(Some("soft-reboot"), true).refusal(), None);
     }
 }
