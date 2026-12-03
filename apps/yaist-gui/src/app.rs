@@ -1512,6 +1512,64 @@ impl App {
 
 /// Text whose web links open in the browser (knowledge base threads, the
 /// assistant's answers); each line wraps on its own.
+/// The assistant's reply with its Markdown shown: bold, code, links,
+/// lists, headings and code blocks (yaist_ui::markdown).
+fn markdown_text(ui: &mut Ui, s: &str, size: f32, color: Color32) {
+    use yaist_ui::markdown::Block;
+    let t = Tokens::get(ui.ctx());
+    for block in yaist_ui::markdown::parse(s) {
+        match block {
+            Block::Blank => ui.add_space(size * 0.5),
+            Block::Paragraph(p) => md_pieces(ui, &p, size, color, false),
+            Block::Heading(p) => {
+                ui.add_space(4.0);
+                md_pieces(ui, &p, size * 1.08, t.ink_strong, true);
+            }
+            Block::Item(marker, p) => {
+                ui.horizontal_top(|ui| {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(format!("{marker} ")).size(size).color(t.muted));
+                    ui.vertical(|ui| md_pieces(ui, &p, size, color, false));
+                });
+            }
+            Block::Code(lines) => {
+                Frame::new().fill(t.sunken).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(lines.join("\n")).family(theme::mono()).size(size * 0.9).color(t.ink));
+                });
+            }
+        }
+    }
+}
+
+/// One line of formatted pieces, wrapping.
+fn md_pieces(ui: &mut Ui, pieces: &[yaist_ui::markdown::Inline], size: f32, color: Color32, strong: bool) {
+    use yaist_ui::markdown::Inline;
+    let t = Tokens::get(ui.ctx());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for piece in pieces {
+            match piece {
+                Inline::Text(s) if strong => {
+                    ui.label(RichText::new(s).size(size).family(theme::semibold()).color(color));
+                }
+                Inline::Text(s) => {
+                    ui.label(RichText::new(s).size(size).color(color));
+                }
+                Inline::Bold(s) => {
+                    ui.label(RichText::new(s).size(size).family(theme::semibold()).color(t.ink_strong));
+                }
+                Inline::Code(s) => {
+                    ui.label(RichText::new(s).size(size * 0.92).family(theme::mono()).background_color(t.sunken).color(t.ink_strong));
+                }
+                Inline::Link(label, url) => {
+                    ui.hyperlink_to(RichText::new(label).size(size), url);
+                }
+            }
+        }
+    });
+}
+
 fn linked_text(ui: &mut Ui, s: &str, size: f32, color: Color32) {
     if !s.contains("http://") && !s.contains("https://") {
         ui.label(RichText::new(s).size(size).color(color));
@@ -1787,7 +1845,7 @@ impl App {
                 });
                 // Tools only: the card that follows is the answer.
                 if !text.is_empty() {
-                    linked_text(ui, text, 14.0, t.ink);
+                    markdown_text(ui, text, 14.0, t.ink);
                 }
             }
             Entry::Plan(p) => self.plan_card(ui, p),

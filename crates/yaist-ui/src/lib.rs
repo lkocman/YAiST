@@ -11,6 +11,7 @@ pub const WORDMARK: [(&str, bool); 3] = [("YA", false), ("i", true), ("ST", fals
 pub mod complete;
 pub mod demo;
 pub mod desktop_theme;
+pub mod markdown;
 pub mod palette;
 mod session;
 mod state;

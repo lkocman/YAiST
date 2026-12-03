@@ -1022,7 +1022,7 @@ impl App {
                 spans.push(Span::styled(format!("  {}", yaist_ui::took(*elapsed)), self.style(t.faint)));
                 out.push(Line::from(spans));
                 if !s.is_empty() {
-                    text(out, s, t.ink, 1);
+                    out.extend(self.markdown_lines(s, width, 1));
                 }
             }
             Entry::Plan(p) => {
@@ -1373,6 +1373,86 @@ fn clip(s: &str, w: usize) -> String {
 }
 
 /// Word-wraps `s` to `width` columns, keeping its line breaks.
+impl App {
+    /// The assistant's reply with its Markdown shown: bold, code in its own
+    /// colour, lists with their markers, headings, code blocks; wrapped to
+    /// `width` with words keeping their style.
+    fn markdown_lines(&self, s: &str, width: usize, indent: usize) -> Vec<Line<'static>> {
+        use yaist_ui::markdown::{Block, Inline};
+        let t = &self.t;
+        let (plain, bold, code) = (self.style(t.ink), self.style(t.ink_strong).add_modifier(Modifier::BOLD), self.style(t.accent));
+        let mut out = Vec::new();
+        for block in yaist_ui::markdown::parse(s) {
+            let (marker, pieces, base) = match block {
+                Block::Blank => {
+                    out.push(Line::raw(""));
+                    continue;
+                }
+                Block::Code(lines) => {
+                    for l in lines {
+                        out.push(Line::from(Span::styled(format!("{}  {l}", " ".repeat(indent)), code)));
+                    }
+                    continue;
+                }
+                Block::Paragraph(p) => (String::new(), p, plain),
+                Block::Heading(p) => (String::new(), p, bold),
+                Block::Item(m, p) => (format!("{m} "), p, plain),
+            };
+            // Words with their style, then filled into lines.
+            let mut words: Vec<(String, Style)> = Vec::new();
+            for piece in &pieces {
+                let (text, style) = match piece {
+                    Inline::Text(x) => (x.as_str(), base),
+                    Inline::Bold(x) => (x.as_str(), bold),
+                    Inline::Code(x) => (x.as_str(), code),
+                    Inline::Link(_, url) => (url.as_str(), self.style(t.accent).add_modifier(Modifier::UNDERLINED)),
+                };
+                // A piece may start mid-word ("**Chrome**:"): glue to the last word.
+                let mut first = !text.starts_with(' ');
+                for w in text.split(' ') {
+                    if w.is_empty() {
+                        first = false;
+                        continue;
+                    }
+                    match words.last_mut() {
+                        Some(last) if first && !last.0.is_empty() => {
+                            // Different style within one word: keep apart, no space.
+                            words.push((format!("\u{0}{w}"), style));
+                        }
+                        _ => words.push((w.to_owned(), style)),
+                    }
+                    first = false;
+                }
+            }
+            let lead = " ".repeat(indent);
+            let hang = " ".repeat(indent + marker.chars().count());
+            let room = width.saturating_sub(hang.len()).max(10);
+            let mut line: Vec<Span<'static>> = vec![Span::raw(format!("{lead}{marker}"))];
+            let mut used = 0;
+            for (w, style) in words {
+                let (glued, w) = match w.strip_prefix('\u{0}') {
+                    Some(rest) => (true, rest.to_owned()),
+                    None => (false, w),
+                };
+                let len = w.chars().count();
+                if used > 0 && !glued && used + 1 + len > room {
+                    out.push(Line::from(std::mem::take(&mut line)));
+                    line.push(Span::raw(hang.clone()));
+                    used = 0;
+                }
+                if used > 0 && !glued {
+                    line.push(Span::styled(" ", plain));
+                    used += 1;
+                }
+                line.push(Span::styled(w, style));
+                used += len;
+            }
+            out.push(Line::from(line));
+        }
+        out
+    }
+}
+
 fn wrap(s: &str, width: usize) -> Vec<String> {
     let width = width.max(10);
     let mut out = Vec::new();
