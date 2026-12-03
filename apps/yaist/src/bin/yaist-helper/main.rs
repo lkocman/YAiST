@@ -13,6 +13,7 @@
 //!   yaist-helper snapper-delete <number>
 //!   yaist-helper snapper-rollback <number>
 //!   yaist-helper snapshots-setup
+//!   yaist-helper boot-repair            (initrds and the boot menu, rebuilt)
 //!   yaist-helper migrate-leap <version> [--without-snapshot] [repo-alias-to-disable…]
 //!   yaist-helper nvidia-setup leap|tumbleweed
 //!   yaist-helper codecs-packman
@@ -86,6 +87,7 @@ fn run(args: &[String]) -> R {
             }
         }
         Some("snapshots-setup") => snapshots_setup(),
+        Some("boot-repair") => boot_repair(),
         Some("migrate-leap") => {
             let (without, disable) = without_snapshot(&args[2.min(args.len())..]);
             verdict::judge(migrate_leap(arg(1)?, without, disable))
@@ -104,7 +106,7 @@ fn run(args: &[String]) -> R {
         Some("selinux-set-mode") => selinux::set_mode(arg(1)?, args.get(2).map(String::as_str) == Some("--next-boot")),
         Some("selinux-allow-port") => selinux::allow_port(arg(1)?, arg(2)?, arg(3)?),
         Some("selinux-label-path") => selinux::label_path(arg(1)?, arg(2)?),
-        _ => Err("usage: yaist-helper snapper-list|snapper-space|btrfs-qgroups|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman|logs|selinux-set-mode|selinux-allow-port|selinux-label-path …".into()),
+        _ => Err("usage: yaist-helper snapper-list|snapper-space|btrfs-qgroups|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|boot-repair|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman|logs|selinux-set-mode|selinux-allow-port|selinux-label-path …".into()),
     }
 }
 
@@ -669,6 +671,35 @@ fn ensure_release(tx: bool, global: &[&str], pkg: &str, downgrade: bool, expect_
     if id != expect_id {
         return Err(format!("after the upgrade os-release says ID={id}, expected {expect_id}; check that {pkg} is installed"));
     }
+    Ok(())
+}
+
+/// Rebuilds the initrd of every installed kernel and rewrites the boot menu
+/// (boot.repair), the way transactional-update's `initrd` does: on a BLS
+/// system (grub2-bls, systemd-boot, installed by sdbootutil) the initrds
+/// live on the EFI system partition and `sdbootutil mkinitrd` rebuilds them
+/// with their entries; otherwise dracut writes them to /boot. Then
+/// update-bootloader rewrites the menu (grub2-mkconfig, or sdbootutil
+/// update-all-entries). Immutable systems use transactional-update instead.
+fn boot_repair() -> R {
+    if transactional() {
+        return Err("this is an immutable system: use transactional-update initrd grub.cfg".into());
+    }
+    let sdbootutil = "/usr/bin/sdbootutil";
+    let bls = Path::new(sdbootutil).exists()
+        && Command::new(sdbootutil)
+            .arg("is-installed")
+            .env_clear()
+            .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+            .output()
+            .is_ok_and(|o| o.status.success());
+    if bls {
+        exec(sdbootutil, &["mkinitrd"])?;
+    } else {
+        exec("/usr/bin/dracut", &["--force", "--regenerate-all"])?;
+    }
+    exec("/usr/sbin/update-bootloader", &["--config"])?;
+    println!("==> initrds and boot menu rebuilt; they are used at the next boot");
     Ok(())
 }
 

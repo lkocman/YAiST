@@ -45,8 +45,8 @@ gap = ""
 
 [boot]
 level = "helps"
-yaist = "Boot: kernels, default entry, kernel options, remove kernels, kdump; Snapshots: roll back"
-gap = "ESP space and bootloader type check, Secure Boot/MOK state, repair after a failed update"
+yaist = "Boot: overview with boot mode, boot loader type (GRUB, grub2-bls, systemd-boot), EFI partition free space, Secure Boot and pending MOK enrolment, unfinished-update check; repair boot files (initrds and boot menu, snapshot first); kernels, default entry, kernel options, remove kernels to free the EFI partition, kdump; Troubleshoot: broken after an update; Snapshots: roll back"
+gap = "Managing Secure Boot keys (MokList full, re-enrolling), reinstalling the boot loader, dual boot and legacy/UEFI mismatch fixes, fstab checks, cloned-disk IDs; not yet tried on real grub2-bls hardware"
 
 [install]
 level = "explains"
@@ -120,7 +120,7 @@ gap = "Virtualization set-up (libvirt, virt-manager), VirtualBox kernel modules"
 
 [kernel]
 level = "helps"
-yaist = "Boot: kernels and options, kdump; Troubleshoot: the kernel log explained (missing firmware, disk and file system errors, OOM, segfaults, GPU hangs, oopses and lockups, tainted kernel, overheating, USB resets), each with a next step; kdump offered after a freeze"
+yaist = "Boot: kernels and options, kdump, kernels without an initrd, repair boot files; Troubleshoot: the kernel log explained (missing firmware, disk and file system errors, OOM, segfaults, GPU hangs, oopses and lockups, tainted kernel, overheating, USB resets), each with a next step; kdump offered after a freeze"
 gap = "Kernel modules and firmware state beyond what the log says"
 
 [software]
@@ -160,7 +160,7 @@ gap = "Mesa from openSUSE vs third-party"
 
 [updates]
 level = "helps"
-yaist = "Packages: updates banner, update system; Snapshots: roll back"
+yaist = "Packages: updates banner, update system; Boot: whether the last update finished, repair boot files; Troubleshoot: broken after an update; Snapshots: roll back"
 gap = "What changed in the last update, and rolling it back"
 
 [choice]

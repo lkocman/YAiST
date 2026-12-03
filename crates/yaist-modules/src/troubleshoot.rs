@@ -56,6 +56,7 @@ kinds! {
     "suspend" => "Suspend or resume", "the journal around suspending and resuming, this boot and the one before", "Kernel";
     "updates" => "Updates or packages", "the end of the zypper history, zypper's last errors, recently installed packages", "libzypp";
     "selinux" => "SELinux blocks something", "today's SELinux denials (the audit log, else the journal), what audit2why says about them, the SELinux mode and the policy packages", "SELinux";
+    "after-update" => "Broken after an update", "the last software change and what failed in it, the boot health check (kernels and their boot files, the EFI system partition, Secure Boot), errors of this boot and the one before", "Other";
     "other" => "Something else", "errors from this boot, failed services, disk space", "Other";
 }
 
@@ -65,6 +66,10 @@ fn kind(id: &str) -> &'static Kind {
 
 const KIND: Param = Param::choice("kind", KIND_IDS, KIND_HELP);
 const BOOT: Param = Param::text("boot", "Which boot: 0 is this one, -1 the one before, and so on").default("0").check(validate::boot_offset);
+
+/// Where to go when something broke with an update: Boot's repair and
+/// Snapshots' rollback.
+const AFTER_UPDATE_STEPS: &str = "If it started with an update: Boot → Boot overview (/boot overview) says whether the update finished and what is missing; Boot → Repair boot files (/boot repair) rebuilds the initrds and the boot menu; Snapshots (/snapshots list) shows the snapshot taken before the update, and Roll back (/snapshots rollback <number>) returns to it. If the system doesn't start at all, pick that snapshot in the boot menu (Start bootloader from a read-only snapshot) first, then roll back.";
 
 /// Why reading asks for a password, for errors and descriptions.
 const WHY_PASSWORD: &str = "the system logs are readable by administrators only; nothing is changed";
@@ -306,6 +311,13 @@ fn kind_commands(kind: &str) -> Vec<String> {
             "sudo ausearch -m avc,user_avc -ts today | audit2why",
             "sestatus",
             "rpm -qa 'selinux-policy*'",
+        ],
+        "after-update" => &[
+            "sudo tail -n 150 /var/log/zypp/history",
+            "rpm -qa --last | head -n 30",
+            "yaist run /boot overview",
+            "sudo journalctl -b -1 -p err",
+            "sudo journalctl -b -p err",
         ],
         _ => &["sudo journalctl -b -p err", "systemctl --failed", "df -h"],
     };
@@ -1135,6 +1147,26 @@ async fn overview(ctx: &Context) -> Result<Output> {
                     ("-".into(), format!("SELinux is not in use (security module: {}).", crate::selinux::lsm_summary()))
                 }
             }
+            "after-update" => {
+                row.offers = vec!["boot.repair", "snapshots.list"];
+                row.next = "Repair boot files rebuilds the initrd and the boot loader's entries; Snapshots rolls back to the snapshot from before the update.".into();
+                let h = crate::boot::health(ctx, Some(get("zypp-history"))).await;
+                let mut d = match &h.last_change {
+                    Some(l) => format!("Last software change: {} ({}). ", l.when, l.command),
+                    None => String::new(),
+                };
+                if h.problems.is_empty() {
+                    d.push_str("No sign of an unfinished update or a boot problem.");
+                    ("ok".into(), d)
+                } else {
+                    d.push_str(&format!("{}. ", capitalize(&h.problems.join("; "))));
+                    match h.steps.first() {
+                        Some(step) => d.push_str(&format!("Next: {step}")),
+                        None => d.push_str("Next: Boot → Repair boot files, or Snapshots → Roll back to the snapshot before the update."),
+                    }
+                    ("check".into(), d)
+                }
+            }
             _ => {
                 let errors = count_entries(get("errors@0"));
                 let disks = disk_space(ctx).await;
@@ -1226,6 +1258,11 @@ fn kind_logs(kind: &str) -> &'static [(&'static str, &'static str, &'static str)
             ("zypper-errors", "Zypper's last errors", "grep ' <3> ' /var/log/zypper.log | tail -n 60"),
         ],
         "selinux" => &[(AVC, DENIALS_TITLE, "ausearch -m avc,user_avc -ts today")],
+        "after-update" => &[
+            ("zypp-history", "Zypper history (the end)", "tail -n 150 /var/log/zypp/history"),
+            ("errors@-1", "Errors in the previous boot", "journalctl -b -1 -p err"),
+            ("errors@0", "Errors in this boot", "journalctl -b -p err"),
+        ],
         "other" => &[("errors@0", "Errors in this boot", "journalctl -b -p err")],
         _ => &[],
     }
@@ -1335,6 +1372,14 @@ async fn gather(ctx: &Context, k: &Kind) -> Result<Vec<Section>> {
                 try_run(ctx, &["rpm", "-q", "selinux-policy", "selinux-policy-targeted", "policycoreutils", "libselinux1", "container-selinux"])
                     .await;
             out.push(section("SELinux packages", "rpm -qa 'selinux-policy*'", packages));
+        }
+        "after-update" => {
+            let last = try_run(ctx, &["rpm", "-qa", "--last"]).await;
+            out.push(section("Recently installed packages", "rpm -qa --last", last.lines().take(30).collect::<Vec<_>>().join("\n")));
+            let history = out.iter().find(|s| s.title == "Zypper history (the end)").map(|s| s.text.clone());
+            let health = crate::boot::health(ctx, history.as_deref()).await;
+            let text = health.facts.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n");
+            out.push(section("Boot health", "yaist run /boot overview", text));
         }
         "other" => {
             out.push(section("Failed services", "systemctl --failed", try_run(ctx, &["systemctl", "--failed", "--no-pager"]).await));
@@ -1463,9 +1508,17 @@ Saved to {}. MAC addresses and Wi-Fi network names are masked; read the file bef
             shown.push_str(&format!("Kernel crash dumps: {state}. {KDUMP_WHY} (/boot enable-kdump)\n"));
         }
     }
+    if k.id == "after-update" || k.id == "boot" {
+        shown.push_str(&format!("\n{AFTER_UPDATE_STEPS}\n"));
+    }
     shown.push_str(&format!("\nTo report it: /troubleshoot report {} \"<what is wrong>\" (component {}).\n\n", k.id, component_for(k)));
     shown.push_str(&last_lines_head(&masked, 250));
     Ok((shown, suggested))
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// The first `n` lines, saying how many more there are.
