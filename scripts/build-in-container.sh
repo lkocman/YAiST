@@ -12,8 +12,12 @@ if ! podman image exists "$IMAGE"; then
     podman build -t "$IMAGE" -f scripts/build.Containerfile scripts
 fi
 [ $# -gt 0 ] || set -- build
+# No relabelling (:Z): each run gave the tree its own private SELinux
+# label, so builds side by side (git worktrees inside this tree) locked
+# each other out with "Permission denied" in target/. label=disable runs
+# this one container unconfined instead.
 exec podman run --rm \
-    --userns=keep-id \
-    -v "$PWD":/src:Z -v "$CARGO_CACHE":/cargo:Z \
+    --userns=keep-id --security-opt label=disable \
+    -v "$PWD":/src -v "$CARGO_CACHE":/cargo \
     -e CARGO_HOME=/cargo -w /src \
     "$IMAGE" cargo "$@"
