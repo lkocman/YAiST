@@ -17,6 +17,7 @@ use yaist_core::snapshot::{self, Readiness};
 use yaist_core::{command, Distro, Output, Registry};
 
 use crate::state::{Entry, Plan, PlanStatus, Preview};
+use yaist_modules::knowledge;
 use yaist_modules::release_notes::{NoteEntry, Notes};
 
 /// One stop of the demo: what it shows, in a title and a few sentences,
@@ -49,6 +50,14 @@ So Troubleshoot, updates, upgrades and booting come first in the sidebar. For ea
 with links to the threads and how far to trust them.",
         scene: "forum-themes",
         module: "troubleshoot",
+    },
+    Stop {
+        title: "Answers that worked",
+        pitch: "The answers from those threads ship with YAiST, each with how far to trust it. \
+Asked about a problem others had, the assistant looks them up and keeps to that: a well-proven fix it explains and offers to do, \
+a less certain one it only describes, with the thread to read. Search them yourself with /knowledge search.",
+        scene: "knowledge",
+        module: "",
     },
     Stop {
         title: "See what an update brings",
@@ -212,6 +221,7 @@ pub const WORDS: &[&str] = &[
     "codecs",
     "forum-themes",
     "gaming",
+    "knowledge",
     "packagekit-lock",
     "report-disk-full",
     "report-distro",
@@ -235,6 +245,7 @@ pub const SCENES: &[&str] = &[
     "codecs",
     "forum-themes",
     "gaming",
+    "knowledge",
     "packagekit-lock",
     "report-disk-full",
     "report-distro",
@@ -488,6 +499,29 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
             Entry::User("upgrade to Leap 16.1".into()),
             card(0, "upgrade.migrate", &[("target", "leap:16.1")], &[], &UPGRADE_LOG[..6], PlanStatus::Running),
         ],
+        // A problem others had: the knowledge base's real answers, and the
+        // assistant keeping to their confidence (medium: how others solved
+        // it, with the thread; no fix of its own, nothing run).
+        "knowledge" => {
+            let output = knowledge::results(KNOWLEDGE_QUERY);
+            let top = knowledge::search(KNOWLEDGE_QUERY, 1).into_iter().next()?;
+            let thread = &top.threads.first()?.1;
+            let spec = *reg.get("knowledge.search")?;
+            let args = spec.validate(&Map::from_iter([("query".to_owned(), Value::String(KNOWLEDGE_QUERY.into()))])).ok()?;
+            vec![
+                Entry::User("My screen went black after the last NVIDIA update".into()),
+                Entry::Result { title: spec.title.into(), action: spec.id, shell: reg.shell_for(spec.id, &args, d), output: Output::Text(output) },
+                Entry::Assistant {
+                    text: format!(
+                        "Others on the openSUSE forums had this ({} confidence): they rolled back to the snapshot from before the update, \
+                         or started the previous kernel, and updated again once a fixed driver was out. The thread: {thread}",
+                        top.confidence.label()
+                    ),
+                    elapsed: std::time::Duration::from_millis(3100),
+                    speed: None,
+                },
+            ]
+        }
         // What it tells: the entries for this system, then a summary.
         "whats-new" => vec![
             Entry::User("upgrade to Leap 16.1".into()),
@@ -534,6 +568,9 @@ fn sample_updates(dup: bool) -> yaist_modules::UpdatePreview {
         dup,
     }
 }
+
+/// What the `knowledge` scene's assistant looked up.
+const KNOWLEDGE_QUERY: &str = "black screen after nvidia update";
 
 const UPGRADE_LOG: &[&str] = &[
     "==> snapshot 42 taken before the change",
@@ -613,6 +650,7 @@ const SAMPLE_SUMMARY: &str =
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yaist_modules::knowledge::Confidence;
 
     #[test]
     fn every_scene_builds() {
@@ -637,5 +675,18 @@ mod tests {
             assert!(stop.scene.is_empty() || SCENES.contains(&stop.scene), "{}", stop.title);
             assert!(!stop.scene.is_empty() || reg.find_module(stop.module).is_some(), "{}", stop.title);
         }
+    }
+
+    /// The answer the `knowledge` scene finds, which its reply describes: a
+    /// medium one.
+    const KNOWLEDGE_TOP: (&str, Confidence) = ("The screen goes black or the desktop is gone after a kernel or NVIDIA update", Confidence::Medium);
+
+    /// The `knowledge` scene's reply describes the top answer and keeps to
+    /// its confidence: when the knowledge base changes, rewrite the reply.
+    #[test]
+    fn knowledge_scene_matches_the_knowledge_base() {
+        let top = knowledge::search(KNOWLEDGE_QUERY, 1);
+        let top = top.first().expect("an answer");
+        assert_eq!((top.question.as_str(), top.confidence), KNOWLEDGE_TOP);
     }
 }

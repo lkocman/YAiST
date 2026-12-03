@@ -9,6 +9,7 @@ mod firewall;
 mod flatpak;
 pub mod handbook;
 mod helper;
+pub mod knowledge;
 mod media;
 pub mod mirrors;
 // Network (NetworkManager)
@@ -48,9 +49,10 @@ pub fn registry() -> Registry {
         overview_needs_admin: false,
     });
     // The rest follows what people ask about most on forums.opensuse.org
-    // (docs/forums/README.md): fixing problems and updates first, then
+    // (docs/forums/README.md): fixing problems (and what fixed them for others) and updates first, then
     // hardware, security and the system itself; Community last.
     troubleshoot::register(&mut reg);
+    knowledge::register(&mut reg);
     packages::register(&mut reg);
     packagekit::register(&mut reg);
     vendors::register(&mut reg);

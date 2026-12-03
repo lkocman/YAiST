@@ -26,6 +26,8 @@ include::modules/welcome.adoc[]
 
 include::modules/troubleshoot.adoc[]
 
+include::modules/knowledge.adoc[]
+
 = Software and updates
 
 include::modules/packages.adoc[]

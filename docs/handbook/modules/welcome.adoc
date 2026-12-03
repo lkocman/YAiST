@@ -74,7 +74,10 @@ ones slide into place; on a module's page they are about that module.
 Click one to send it. The Welcome page itself keeps to the banners and the
 starting points: the conversation is where to ask.
 
-When you are stuck, *Need help? Ask on the forums* opens
+Many problems have been solved on the forums before: the
+<<knowledge,Knowledge base>> has those answers, with how far to trust
+each, and the assistant looks there when you describe a problem. When you
+are still stuck, *Need help? Ask on the forums* opens
 https://forums.opensuse.org/, where other openSUSE users answer questions.
 The button is under the suggested requests in the conversation; typing
 *help* shows the link too. More places to meet other users, such as the

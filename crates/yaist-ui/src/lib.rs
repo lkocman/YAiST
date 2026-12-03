@@ -179,6 +179,27 @@ pub fn locked_reason(module: &str) -> Option<&'static str> {
     }
 }
 
+/// `line` cut into text and web links (`true`), for clients that can make
+/// links clickable: knowledge base threads, the assistant's answers.
+/// Punctuation right after a link stays text.
+pub fn split_links(line: &str) -> Vec<(&str, bool)> {
+    let mut out = Vec::new();
+    let mut rest = line;
+    while let Some(start) = ["https://", "http://"].iter().filter_map(|p| rest.find(p)).min() {
+        let len = rest[start..].find(char::is_whitespace).unwrap_or(rest.len() - start);
+        let url = rest[start..start + len].trim_end_matches(['.', ',', ';', ':', ')', '!', '?', '"', '\'']);
+        if start > 0 {
+            out.push((&rest[..start], false));
+        }
+        out.push((url, true));
+        rest = &rest[start + url.len()..];
+    }
+    if !rest.is_empty() {
+        out.push((rest, false));
+    }
+    out
+}
+
 /// Columns whose values are states and get a badge.
 pub fn is_status_column(key: &str) -> bool {
     matches!(key, "active" | "sub" | "enabled" | "is_admin" | "setting" | "status" | "category" | "severity")
@@ -484,6 +505,15 @@ impl Form {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_in_text() {
+        assert_eq!(split_links("no links"), vec![("no links", false)]);
+        assert_eq!(
+            split_links("Thread: https://forums.opensuse.org/t/193454, then http://x.org."),
+            vec![("Thread: ", false), ("https://forums.opensuse.org/t/193454", true), (", then ", false), ("http://x.org", true), (".", false)]
+        );
+    }
     use yaist_core::{ActionSpec, Args, Risk};
 
     fn plan(id: &'static str, log: &[&str]) -> Plan {

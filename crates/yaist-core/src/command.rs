@@ -44,9 +44,12 @@ pub fn parse(registry: &Registry, line: &str) -> Result<Parsed> {
     }
     let free: Vec<&str> = spec.params.iter().map(|p| p.name).filter(|n| !raw.contains_key(*n)).collect();
     let mut free = free.into_iter();
-    for word in positional {
+    let mut positional = positional.into_iter();
+    while let Some(word) = positional.next() {
         let p = free.next().ok_or_else(|| anyhow!("too many arguments for /{module} {verb}"))?;
-        raw.insert(p.to_owned(), Value::String(word));
+        let value =
+            if spec.param(p).is_some_and(|p| p.rest) { [word].into_iter().chain(positional.by_ref()).collect::<Vec<_>>().join(" ") } else { word };
+        raw.insert(p.to_owned(), Value::String(value));
     }
     Ok(Parsed::Action { spec, raw })
 }
@@ -433,9 +436,18 @@ mod tests {
         ],
     };
 
+    const SEARCH: ActionSpec = ActionSpec {
+        id: "knowledge.search",
+        title: "Search",
+        description: "test",
+        risk: Risk::Read,
+        params: &[Param::text("query", "words").rest()],
+    };
+
     fn registry() -> Registry {
         let mut reg = Registry::default();
         reg.action(OPEN, |_, _| async { Ok(Output::Done(String::new())) });
+        reg.action(SEARCH, |_, _| async { Ok(Output::Done(String::new())) });
         reg
     }
 
@@ -467,6 +479,14 @@ mod tests {
             assert_eq!(format(&OPEN, &args), canonical);
             assert_eq!(parse_args(canonical), args);
         }
+    }
+
+    #[test]
+    fn the_rest_of_the_words() {
+        let a = parse_args("/knowledge search black screen after   an update");
+        assert_eq!(a.str("query"), "black screen after an update");
+        assert_eq!(format(&SEARCH, &a), "/knowledge search \"black screen after an update\"");
+        assert_eq!(parse_args(&format(&SEARCH, &a)), a);
     }
 
     #[test]

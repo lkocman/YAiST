@@ -56,14 +56,39 @@ pub struct Param {
     /// Long text (error output, steps): a multi-line field in forms.
     pub multiline: bool,
     pub suggest: Option<Suggest>,
+    /// The last positional parameter of a `/command` takes the rest of the
+    /// words, so `/knowledge search black screen` needs no quotes.
+    pub rest: bool,
 }
 
 impl Param {
     pub const fn text(name: &'static str, help: &'static str) -> Self {
-        Self { name, kind: ParamKind::Text, required: true, help, default: None, validate: None, secret: false, multiline: false, suggest: None }
+        Self {
+            name,
+            kind: ParamKind::Text,
+            required: true,
+            help,
+            default: None,
+            validate: None,
+            secret: false,
+            multiline: false,
+            suggest: None,
+            rest: false,
+        }
     }
     pub const fn integer(name: &'static str, help: &'static str) -> Self {
-        Self { name, kind: ParamKind::Integer, required: true, help, default: None, validate: None, secret: false, multiline: false, suggest: None }
+        Self {
+            name,
+            kind: ParamKind::Integer,
+            required: true,
+            help,
+            default: None,
+            validate: None,
+            secret: false,
+            multiline: false,
+            suggest: None,
+            rest: false,
+        }
     }
     pub const fn boolean(name: &'static str, help: &'static str) -> Self {
         Self {
@@ -76,6 +101,7 @@ impl Param {
             secret: false,
             multiline: false,
             suggest: None,
+            rest: false,
         }
     }
     pub const fn choice(name: &'static str, options: &'static [&'static str], help: &'static str) -> Self {
@@ -89,6 +115,7 @@ impl Param {
             secret: false,
             multiline: false,
             suggest: None,
+            rest: false,
         }
     }
     pub const fn required(mut self) -> Self {
@@ -115,6 +142,10 @@ impl Param {
     }
     pub const fn check(mut self, validate: Validator) -> Self {
         self.validate = Some(validate);
+        self
+    }
+    pub const fn rest(mut self) -> Self {
+        self.rest = true;
         self
     }
     pub const fn suggest(mut self, values: Suggest) -> Self {

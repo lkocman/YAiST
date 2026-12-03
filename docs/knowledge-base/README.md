@@ -40,6 +40,22 @@ The knowledge base is a lookaside, not a source of commands:
 Changes still go through YAiST's actions and a plan you confirm; nothing
 here is run because a page says so.
 
+In practice: the pages are compiled into YAiST
+(`crates/yaist-modules/build.rs`, `crates/yaist-modules/src/knowledge.rs`),
+so they work offline; a changed page needs a rebuild. The *Knowledge base*
+module lists the themes (`knowledge.topics`), shows one
+(`knowledge.theme`) and searches them (`knowledge.search`, also
+`/knowledge search <words>`). All three only read. A search returns at
+most four answers, each with its confidence first; high and medium ones
+bring a short summary of the fix, low ones only their thread links. The
+rules above are in the search tool's description and, in one line, in the
+assistant's system prompt. The `knowledge` demo scene (`/demo knowledge`)
+shows it end to end.
+
+The parser is strict: every `## question` needs its `In YAiST:`,
+`Threads:` and `Confidence: high|medium|low (...); reviewed: ...` lines,
+and `cargo test` fails on a page that lacks one.
+
 ## Reviewing an entry
 
 Check the fix on a current release (or against current documentation),
@@ -54,3 +70,7 @@ The threads come from `scripts/forum-report.py` (see
 short intro with the theme's topic count, then per question what causes
 it, what fixed it, caveats, "In YAiST", the threads, and the confidence
 line.
+
+YAiST compiles the pages in: after adding or changing one, rebuild, and run
+`cargo test -p yaist-modules knowledge` to check the layout. A new page
+is picked up on its own (any `*.md` here but this README).
