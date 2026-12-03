@@ -34,6 +34,40 @@ pub struct Reply {
     pub tool_calls: Vec<ToolCall>,
     /// The assistant message as returned, for the conversation history.
     pub message: Value,
+    /// How fast the model read the prompt and wrote the answer, when the
+    /// server says (llama.cpp's `timings`).
+    pub speed: Option<Speed>,
+}
+
+/// llama.cpp's timings for one reply.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Speed {
+    /// Prompt tokens read (not counting those reused from the cache).
+    pub prompt_tokens: u64,
+    pub prompt_per_second: f64,
+    /// Tokens of the answer.
+    pub answer_tokens: u64,
+    pub answer_per_second: f64,
+}
+
+impl Speed {
+    /// From a chat completion's `timings`, if it has them.
+    pub fn from_timings(t: &Value) -> Option<Self> {
+        Some(Self {
+            prompt_tokens: t["prompt_n"].as_u64()?,
+            prompt_per_second: t["prompt_per_second"].as_f64().unwrap_or(0.0),
+            answer_tokens: t["predicted_n"].as_u64()?,
+            answer_per_second: t["predicted_per_second"].as_f64().unwrap_or(0.0),
+        })
+    }
+
+    /// For people: "prompt 412 tokens at 95 tok/s · answer 38 tokens at 9.1 tok/s".
+    pub fn describe(&self) -> String {
+        format!(
+            "prompt {} tokens at {:.0} tok/s · answer {} tokens at {:.1} tok/s",
+            self.prompt_tokens, self.prompt_per_second, self.answer_tokens, self.answer_per_second
+        )
+    }
 }
 
 #[derive(Clone)]
@@ -135,13 +169,21 @@ impl LlmClient {
                     .collect()
             })
             .unwrap_or_default();
-        Ok(Reply { content, tool_calls, message })
+        Ok(Reply { content, tool_calls, message, speed: Speed::from_timings(&v["timings"]) })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::ModelInfo;
+    use super::{ModelInfo, Speed};
+
+    #[test]
+    fn llama_cpp_timings() {
+        let t = serde_json::json!({"prompt_n": 412, "prompt_ms": 4336.8, "prompt_per_second": 95.0, "predicted_n": 38, "predicted_per_second": 9.14});
+        let s = Speed::from_timings(&t).unwrap();
+        assert_eq!(s.describe(), "prompt 412 tokens at 95 tok/s · answer 38 tokens at 9.1 tok/s");
+        assert_eq!(Speed::from_timings(&serde_json::Value::Null), None);
+    }
 
     #[test]
     fn model_names() {

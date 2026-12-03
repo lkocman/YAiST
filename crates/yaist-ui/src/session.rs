@@ -609,7 +609,7 @@ impl Jobs {
             Ok(reply) if !reply.content.is_empty() => {
                 // So follow-up questions have it.
                 self.agent.note(&format!("you told the user what's new in {release}: {}", reply.content));
-                self.sh.push(Entry::Assistant { text: reply.content, elapsed: started.elapsed() });
+                self.sh.push(Entry::Assistant { text: reply.content, elapsed: started.elapsed(), speed: reply.speed.map(|v| v.describe()) });
             }
             _ => self.sh.push(Entry::Notice(format!(
                 "No summary, as the local model isn't running (start it with {}). The entries above are the ones that concern this system.",
@@ -808,22 +808,33 @@ impl Jobs {
         let started = Instant::now();
         self.agent.push_user(text);
         self.sh.busy(Some("Thinking…".into()));
+        // Whether this turn showed its time yet: a turn of tools only (a
+        // plan card, a read) gets a header with just the time at its end.
+        let mut timed = false;
+        let mut speed = None;
         for _ in 0..MAX_ROUNDS {
             let reply = match self.agent.step().await {
                 Ok(r) => r,
                 Err(e) => {
                     self.sh.push(Entry::Error(format!(
-                        "The local model is not reachable ({e:#}). Start it with {}; /commands and panels work without it.",
+                        "The local model is not reachable ({e:#}, after {:.1} s). Start it with {}; /commands and panels work without it.",
+                        started.elapsed().as_secs_f32(),
                         crate::llm_start_hint()
                     )));
                     break;
                 }
             };
+            speed = reply.speed.map(|v| v.describe()).or(speed);
             if !reply.content.is_empty() {
-                self.sh.push(Entry::Assistant { text: reply.content.clone(), elapsed: started.elapsed() });
+                self.sh.push(Entry::Assistant { text: reply.content.clone(), elapsed: started.elapsed(), speed: speed.clone() });
+                timed = true;
             }
             if reply.tool_calls.is_empty() {
                 break;
+            }
+            if !timed {
+                self.sh.push(Entry::Assistant { text: String::new(), elapsed: started.elapsed(), speed: speed.clone() });
+                timed = true;
             }
             let mut waiting = false;
             for call in reply.tool_calls {

@@ -351,6 +351,17 @@ pub fn row_args(spec: &ActionSpec, table: &Table, row: &[String]) -> serde_json:
 
 pub use yaist_modules::selinux::{State as SelinuxState, SET_UP as SELINUX_SET_UP};
 
+/// How long the assistant took, as its replies show it: "took 4.2 s",
+/// whole seconds from 10 s up ("took 100 s").
+pub fn took(d: std::time::Duration) -> String {
+    let s = d.as_secs_f32();
+    if s < 10.0 {
+        format!("took {s:.1} s")
+    } else {
+        format!("took {} s", s.round() as u64)
+    }
+}
+
 /// SELinux's state for its switch: the system's, or the one a demo scene
 /// pretends (`YAIST_DEMO_SCENE`, for screenshots: the kernel can't be
 /// changed from a container).
@@ -556,7 +567,9 @@ mod tests {
                 total: 0,
             })
         };
-        let summary = Entry::Assistant { text: "PipeWire".into(), elapsed: std::time::Duration::ZERO };
+        assert_eq!(took(std::time::Duration::from_millis(4230)), "took 4.2 s");
+        assert_eq!(took(std::time::Duration::from_millis(99_600)), "took 100 s");
+        let summary = Entry::Assistant { text: "PipeWire".into(), elapsed: std::time::Duration::ZERO, speed: None };
         let conversation = vec![Entry::User("what's new?".into()), notes("Leap 16.1"), summary, Entry::Notice("later".into())];
         let again = told_before(&conversation, "Leap 16.1");
         assert_eq!(again.len(), 2);

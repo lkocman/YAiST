@@ -1633,14 +1633,20 @@ impl App {
                     ui.label(RichText::new(format!("  $ {c}")).family(theme::mono()).size(11.5).color(t.faint));
                 }
             }
-            Entry::Assistant { text, elapsed } => {
+            Entry::Assistant { text, elapsed, speed } => {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     wordmark(ui, 13.0);
                     ui.add_space(10.0);
-                    widgets::hud(ui, &format!("{:.1} s", elapsed.as_secs_f32()), t.faint);
+                    let took = widgets::hud(ui, &yaist_ui::took(*elapsed), t.faint);
+                    if let Some(s) = speed {
+                        took.on_hover_text(s);
+                    }
                 });
-                ui.label(RichText::new(text).size(14.0).color(t.ink));
+                // Tools only: the card that follows is the answer.
+                if !text.is_empty() {
+                    ui.label(RichText::new(text).size(14.0).color(t.ink));
+                }
             }
             Entry::Plan(p) => self.plan_card(ui, p),
             Entry::Notes(n) => self.notes_card(ui, n),

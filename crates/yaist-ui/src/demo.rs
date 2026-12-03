@@ -250,7 +250,7 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
             card(0, "upgrade.migrate", &[("target", "leap:16.1")], &[], UPGRADE_LOG, PlanStatus::Running),
             Entry::User("What's new in Leap 16.1?".into()),
             Entry::Notes(sample_notes()),
-            Entry::Assistant { text: SAMPLE_SUMMARY.into(), elapsed: std::time::Duration::from_millis(9400) },
+            Entry::Assistant { text: SAMPLE_SUMMARY.into(), elapsed: std::time::Duration::from_millis(9400), speed: None },
         ],
         _ => return None,
     })

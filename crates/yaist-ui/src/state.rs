@@ -83,8 +83,14 @@ pub enum Entry {
         ok: bool,
     },
     Assistant {
+        /// Empty when the model only used tools (a plan card follows):
+        /// clients then show just the time.
         text: String,
+        /// From the request to this reply ("took 8.2 s").
         elapsed: Duration,
+        /// How fast the model was, for whoever looks closer (a tooltip):
+        /// "prompt 412 tokens at 95 tok/s · answer 38 tokens at 9.1 tok/s".
+        speed: Option<String>,
     },
     Plan(Plan),
     Result {

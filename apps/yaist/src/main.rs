@@ -166,7 +166,10 @@ fn cli_ask(question: &str) -> Result<()> {
                     println!("         $ {c}");
                 }
             }
-            Entry::Assistant { text, elapsed } => println!("yaist  > {text}  [{:.1}s]", elapsed.as_secs_f32()),
+            Entry::Assistant { text, elapsed, speed } => {
+                let speed = speed.as_deref().map(|s| format!("; {s}")).unwrap_or_default();
+                println!("yaist  > {text}  [{}{speed}]", yaist_ui::took(*elapsed));
+            }
             Entry::Plan(p) => {
                 println!("PLAN   > [{}] {}  (not applied)", p.spec.risk.label(), p.command);
                 for c in &p.shell {
