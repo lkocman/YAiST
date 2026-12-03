@@ -1,0 +1,49 @@
+name: Release notes package
+
+# Once a week, propose a fresh snapshot of SUSE/release-notes to the
+# release-notes-openSUSE package on src.opensuse.org, which YAiST reads to
+# tell what's new in an upgrade (crates/yaist-modules/src/release_notes.rs).
+# yaist-bot pushes a branch to its fork (made on first use) and opens a pull
+# request, or refreshes the open one; a maintainer reviews and merges. Same
+# script and token as obs-package.yml; nothing happens when the package
+# already has upstream's latest commit.
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-notes-package
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Propose release notes update
+    if: github.repository == 'lkocman/YAiST'
+    runs-on: ubuntu-latest
+    container: registry.opensuse.org/opensuse/tumbleweed:latest
+    environment: src.opensuse.org
+    steps:
+      - name: Install tools
+        run: >-
+          zypper -n in --no-recommends git-core git-lfs cpio python3 curl
+          obs-service-obs_scm obs-service-set_version
+      - name: Get the update script
+        # Plain git, no third-party actions near the token.
+        run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY.git" src
+          git -C src checkout -q "$GITHUB_SHA"
+      - name: Update the package and open the pull request
+        env:
+          OBS_PACKAGE_REPO: lkocman/release-notes-openSUSE
+          OBS_PACKAGE_NAME: release-notes-openSUSE
+          OBS_BOT_USER: yaist-bot
+          OBS_BOT_TOKEN: ${{ secrets.OBS_BOT_TOKEN }}
+          GIT_AUTHOR_NAME: YAiST package bot
+          GIT_AUTHOR_EMAIL: yaist-bot@noreply.src.opensuse.org
+          CHANGES_AUTHOR: YAiST package bot <yaist-bot@noreply.src.opensuse.org>
+        run: src/scripts/obs-package-update.sh
