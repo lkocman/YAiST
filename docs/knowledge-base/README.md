@@ -24,6 +24,11 @@ Every answer ends with a line like
 - **low**: anything else. Kept as a pointer to the thread ("what people
   tried"), not as advice.
 
+Some pages summarise a project's own documentation instead of forum
+threads (rancher.md: the Rancher Desktop FAQ). Their answers are **high**
+when they come straight from that documentation or were checked on a
+current release, and each points to the documentation for anything more.
+
 The level can only be lowered by a reviewer's judgement (an answer that
 doesn't really fit the question, applies only to an old release, or is
 risky), never raised above what the signals give.

@@ -244,6 +244,56 @@ distrobox rm --force NAME
 ****
 // END GENERATED
 
+[[containers-rancher]]
+=== Install Rancher Desktop
+
+Rancher Desktop runs containers and a local Kubernetes cluster on your
+desktop, with its own virtual machine. *Install Rancher Desktop* adds its
+repository on the Open Build Service (`isv:Rancher:dev`), trusting the
+project's signing key, unless it is there already, and installs it. Pick:
+
+stable (the default):: Rancher Desktop 1.x (`rancher-desktop`).
+development:: The 2.0 preview (`rancher-desktop-2`), for the brave: newer,
+and less tested.
+
+The repository also has nightly builds of Rancher Desktop's main branch,
+and zypper would pick those over the releases. YAiST installs the release
+and locks the nightlies out, so updates stay on releases. For anything
+about using Rancher Desktop, see its documentation at
+https://docs.rancherdesktop.io/; the knowledge base has answers to the
+common questions (<<knowledge>>).
+
+// BEGIN GENERATED containers.install_rancher -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.install_rancher]]
+[.operation]
+****
+Install Rancher Desktop, containers and a local Kubernetes cluster on the desktop, from its repository on the Open Build Service (isv:Rancher:dev), which this adds and whose signing key it trusts. stable: Rancher Desktop 1.x; development: the 2.0 preview (rancher-desktop-2), for the brave. Release builds only: a lock keeps the repository's nightly builds away. Documentation: https://docs.rancherdesktop.io/
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`channel`:: stable: Rancher Desktop 1.x; development: the 2.0 preview: `stable`, `development` (default: `stable`)
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo zypper addrepo --refresh https://download.opensuse.org/repositories/isv:/Rancher:/dev/rpm/ isv_Rancher_dev
+sudo zypper --gpg-auto-import-keys refresh --repo isv_Rancher_dev
+sudo zypper install 'rancher-desktop<9'   # <9: the release, not the nightly
+sudo zypper addlock 'rancher-desktop>=9'   # keeps updates on releases
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo zypper addrepo --refresh https://download.opensuse.org/repositories/isv:/Rancher:/dev/rpm/ isv_Rancher_dev
+sudo zypper --gpg-auto-import-keys refresh --repo isv_Rancher_dev
+sudo transactional-update --continue pkg install 'rancher-desktop<9'
+sudo zypper addlock 'rancher-desktop>=9'   # keeps updates on releases
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED containers -- written by `yaist docs` from the module's code; edit the code, not this block
 [[containers-at-a-glance]]
 === Containers at a glance
@@ -254,6 +304,7 @@ distrobox rm --force NAME
 |Operation |Runs
 |<<containers.overview,Boxes>> |straight away
 |<<containers.install,Install distrobox>> |after you confirm
+|<<containers.install_rancher,Install Rancher Desktop>> |after you confirm (hard to undo)
 |<<containers.create,Create box>> |after you confirm
 |<<containers.enter,Open terminal>> |after you confirm
 |<<containers.export_app,Add app to menu>> |after you confirm

@@ -15,6 +15,24 @@ const DISTROBOX: &str = "/usr/bin/distrobox";
 const PODMAN: &str = "/usr/bin/podman";
 const RPMS: &[&str] = &["distrobox", "podman"];
 
+/// Rancher Desktop's repository on the Open Build Service (all
+/// distributions share it). It carries the releases (0.release…) and
+/// nightly builds of the main branch (9.main…), which sort above them: the
+/// install asks for <9 and a lock keeps the nightlies away.
+const RANCHER_REPO: &str = "https://download.opensuse.org/repositories/isv:/Rancher:/dev/rpm/";
+const RANCHER_ALIAS: &str = "isv_Rancher_dev";
+const RANCHER_DOCS: &str = "https://docs.rancherdesktop.io/";
+
+/// The package for a channel: stable is Rancher Desktop 1.x, development
+/// the 2.0 preview.
+fn rancher_package(channel: &str) -> &'static str {
+    if channel == "development" {
+        "rancher-desktop-2"
+    } else {
+        "rancher-desktop"
+    }
+}
+
 /// An image a box can be made from.
 pub struct Preset {
     /// What the user picks (`image=`), lowercase.
@@ -107,6 +125,14 @@ const UPGRADE: ActionSpec = ActionSpec {
     params: &[NAME],
 };
 
+const RANCHER: ActionSpec = ActionSpec {
+    id: "containers.install_rancher",
+    title: "Install Rancher Desktop",
+    description: "Install Rancher Desktop, containers and a local Kubernetes cluster on the desktop, from its repository on the Open Build Service (isv:Rancher:dev), which this adds and whose signing key it trusts. stable: Rancher Desktop 1.x; development: the 2.0 preview (rancher-desktop-2), for the brave. Release builds only: a lock keeps the repository's nightly builds away. Documentation: https://docs.rancherdesktop.io/",
+    risk: Risk::Dangerous,
+    params: &[Param::choice("channel", &["stable", "development"], "stable: Rancher Desktop 1.x; development: the 2.0 preview").default("stable")],
+};
+
 const REMOVE: ActionSpec = ActionSpec {
     id: "containers.remove",
     title: "Remove",
@@ -119,7 +145,7 @@ pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "containers",
         title: "Containers",
-        tagline: "Other distributions with distrobox",
+        tagline: "Other distributions with distrobox, Rancher Desktop",
         overview: OVERVIEW.id,
         row_actions: &[ENTER.id, EXPORT_APP.id, UPGRADE.id, REMOVE.id],
         overview_needs_admin: false,
@@ -136,6 +162,44 @@ pub fn register(reg: &mut Registry) {
     });
     reg.already_done(INSTALL.id, |ctx, _| async move {
         packages::rpm_installed(&ctx, RPMS).await?.iter().all(|&i| i).then(|| "distrobox and podman are already installed".to_owned())
+    });
+    reg.action(RANCHER, |ctx, args| async move {
+        let package = rancher_package(args.str("channel"));
+        // Already there (added by hand, or before): leave it as it is.
+        let repos = crate::zypper::query(&ctx, &["repos"]).await.unwrap_or_default();
+        if !repos.contains("isv:/Rancher:/dev") && !repos.contains("isv:Rancher:dev") {
+            crate::repos::add(&ctx, RANCHER_REPO, RANCHER_ALIAS).await?;
+        }
+        let release = format!("{package}<9");
+        let lock = format!("{package}>=9");
+        packages::install_rpms(&ctx, &[release.as_str()]).await?;
+        if ctx.distro.transactional {
+            crate::zypper::transactional(&ctx, &["run", "zypper", "addlock", &lock]).await?;
+        } else {
+            crate::zypper::change(&ctx, &["addlock", &lock]).await?;
+        }
+        let when = if ctx.distro.transactional { " after the reboot" } else { "" };
+        Ok(Output::Done(format!(
+            "Installed {package} (release builds only; the nightlies are locked out). Start Rancher Desktop from your applications menu{when}. Documentation and help: {RANCHER_DOCS}"
+        )))
+    });
+    reg.already_done(RANCHER.id, |ctx, args| async move {
+        let package = rancher_package(args.str("channel"));
+        packages::rpm_installed(&ctx, &[package]).await?.iter().all(|&i| i).then(|| format!("{package} is already installed"))
+    });
+    reg.shell(RANCHER.id, |a, d| {
+        let package = rancher_package(a.str("channel"));
+        let install = if d.transactional {
+            format!("sudo transactional-update --continue pkg install '{package}<9'")
+        } else {
+            format!("sudo zypper install '{package}<9'   # <9: the release, not the nightly")
+        };
+        vec![
+            format!("sudo zypper addrepo --refresh {RANCHER_REPO} {RANCHER_ALIAS}"),
+            format!("sudo zypper --gpg-auto-import-keys refresh --repo {RANCHER_ALIAS}"),
+            install,
+            format!("sudo zypper addlock '{package}>=9'   # keeps updates on releases"),
+        ]
     });
     reg.action(CREATE, |ctx, args| async move {
         let p = preset(args.str("image"));
