@@ -40,12 +40,12 @@ flatpak remotes --user
 [[media.set_up]]
 [.operation]
 ****
-Set up one item of the gaming and media checklist: non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources). The graphics driver is <<graphics.set_up_driver,Set up driver>>.
+Set up one item of the gaming and media checklist: non-oss (the repository Steam comes from on Tumbleweed), steam, 32bit (32-bit programs, which Steam needs, the Flatpak too: off in Leap 16 and SLE 16 kernels; grub2-compat-ia32 turns them on with the kernel option ia32_emulation=1, then reboot), controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources). The graphics driver is <<graphics.set_up_driver,Set up driver>>.
 
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 [horizontal]
-`item`:: What to set up: `non-oss`, `steam`, `controllers`, `selinux`, `gamemode`, `openh264`, `flathub`, `streaming` (required)
+`item`:: What to set up: `non-oss`, `steam`, `32bit`, `controllers`, `selinux`, `gamemode`, `openh264`, `flathub`, `streaming` (required)
 
 .In the terminal
 [source,shell]
@@ -57,13 +57,33 @@ sudo zypper modifyrepo --enable openSUSE:repo-non-oss
 
 === Set up gaming
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+*Set up gaming* does everything a gaming computer needs in one plan: the
+graphics driver, Steam, controller support, the SELinux policy games need,
+and, where the system has them switched off, 32-bit programs.
+
+[[media-32bit]]
+==== 32-bit programs
+
+Steam and many games are partly 32-bit programs. On openSUSE Leap 16 and
+SUSE Linux Enterprise 16 the kernel starts with 32-bit programs switched
+off, so that the system is safe from the year 2038 problem, and Steam,
+the Flatpak from Flathub too, then doesn't start at all. Tumbleweed has
+them on.
+
+The *32bit* row of Gaming & media says whether they run. *Set up* on that
+row, and *Set up gaming*, install `grub2-compat-ia32`, which adds the
+32-bit C library and the kernel option `ia32_emulation=1`. Where that
+package isn't available, YAiST installs `glibc-32bit` and adds the option
+itself (see <<boot.add_option>>). Either way, *reboot* afterwards: the
+running kernel keeps 32-bit programs off until then, and the row says
+*reboot* meanwhile. Removing `grub2-compat-ia32` takes the option away
+again.
 
 // BEGIN GENERATED media.set_up_gaming -- written by `yaist docs` from the module's code; edit the code, not this block
 [[media.set_up_gaming]]
 [.operation]
 ****
-Everything for gaming in one go: the graphics driver for the GPU (as <<graphics.set_up_driver,Set up driver>>), Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), controller support and the SELinux gaming policy.
+Everything for gaming in one go: the graphics driver for the GPU (as <<graphics.set_up_driver,Set up driver>>), Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), 32-bit programs where the kernel has them off (Leap 16, SLE 16; needs a reboot), controller support and the SELinux gaming policy.
 
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
@@ -80,23 +100,25 @@ sudo zypper modifyrepo --enable openSUSE:repo-non-oss   # Steam is in non-oss
 .In the terminal, on Leap 16.0
 [source,shell]
 ----
-sudo zypper install steam-devices selinux-policy-targeted-gaming
+sudo zypper install grub2-compat-ia32 steam-devices selinux-policy-targeted-gaming
 sudo zypper install libvulkan_radeon   # AMD
 sudo zypper install libvulkan_intel   # Intel
 sudo zypper install openSUSE-repos-Leap-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # NVIDIA
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user flathub com.valvesoftware.Steam
+sudo reboot   # 32-bit programs work after it
 ----
 
 .In the terminal, on Leap 16.1 Immutable
 [source,shell]
 ----
-sudo transactional-update --continue pkg install steam-devices selinux-policy-targeted-gaming
+sudo transactional-update --continue pkg install grub2-compat-ia32 steam-devices selinux-policy-targeted-gaming
 sudo transactional-update --continue pkg install libvulkan_radeon   # AMD
 sudo transactional-update --continue pkg install libvulkan_intel   # Intel
 sudo transactional-update --continue run zypper install openSUSE-repos-Leap-NVIDIA && sudo transactional-update --continue run zypper refresh-services && sudo transactional-update --continue run zypper install-new-recommends   # NVIDIA
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user flathub com.valvesoftware.Steam
+sudo reboot   # 32-bit programs work after it
 ----
 ****
 // END GENERATED

@@ -3,9 +3,14 @@
 //! graphics driver has its own module (graphics.rs); Set up gaming installs
 //! it through that.
 //!
-//! Steam is an RPM on Tumbleweed (non-oss, needs 32-bit Vulkan). Leap has no
-//! 32-bit libraries and immutable systems keep apps out of the base system,
-//! so there Steam is the Flathub Flatpak, installed per user.
+//! Steam is an RPM on Tumbleweed (non-oss, needs 32-bit Vulkan). On Leap and
+//! immutable systems Steam is the Flathub Flatpak, installed per user.
+//!
+//! Leap 16 and SLE 16 kernels start with 32-bit x86 programs turned off
+//! (CONFIG_IA32_EMULATION_DEFAULT_DISABLED, for Y2038 safety), and Steam,
+//! the Flatpak too, doesn't start without them. grub2-compat-ia32 turns
+//! them on: it pulls in glibc-32bit and adds ia32_emulation=1 to the kernel
+//! options with update-bootloader; a reboot follows.
 
 use anyhow::{bail, Result};
 use yaist_core::shell_quote as sq;
@@ -18,7 +23,10 @@ const OBS_FLATPAK: &str = "com.obsproject.Studio";
 /// The virtual camera: the v4l2loopback kernel module (loaded at boot by
 /// -autoload), its control tool, and v4l-utils.
 const VIRTUAL_CAMERA: &[&str] = &["v4l2loopback-kmp-default", "v4l2loopback-autoload", "v4l2loopback-utils", "v4l-utils"];
-const ITEMS: &[&str] = &["non-oss", "steam", "controllers", "selinux", "gamemode", "openh264", "flathub", "streaming"];
+const ITEMS: &[&str] = &["non-oss", "steam", "32bit", "controllers", "selinux", "gamemode", "openh264", "flathub", "streaming"];
+/// Turns on 32-bit programs in the kernel (see the module comment).
+const IA32_PACKAGE: &str = "grub2-compat-ia32";
+const IA32_OPTION: &str = "ia32_emulation=1";
 
 const STATUS: ActionSpec = ActionSpec {
     id: "media.status",
@@ -31,7 +39,7 @@ const STATUS: ActionSpec = ActionSpec {
 const SET_UP: ActionSpec = ActionSpec {
     id: "media.set_up",
     title: "Set up",
-    description: "Set up one item of the gaming and media checklist: non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources). The graphics driver is graphics.set_up_driver.",
+    description: "Set up one item of the gaming and media checklist: non-oss (the repository Steam comes from on Tumbleweed), steam, 32bit (32-bit programs, which Steam needs, the Flatpak too: off in Leap 16 and SLE 16 kernels; grub2-compat-ia32 turns them on with the kernel option ia32_emulation=1, then reboot), controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources). The graphics driver is graphics.set_up_driver.",
     risk: Risk::Change,
     params: &[Param::choice("item", ITEMS, "What to set up")],
 };
@@ -39,7 +47,7 @@ const SET_UP: ActionSpec = ActionSpec {
 const GAMING: ActionSpec = ActionSpec {
     id: "media.set_up_gaming",
     title: "Set up gaming",
-    description: "Everything for gaming in one go: the graphics driver for the GPU (as graphics.set_up_driver), Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), controller support and the SELinux gaming policy.",
+    description: "Everything for gaming in one go: the graphics driver for the GPU (as graphics.set_up_driver), Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), 32-bit programs where the kernel has them off (Leap 16, SLE 16; needs a reboot), controller support and the SELinux gaming policy.",
     risk: Risk::Change,
     params: &[],
 };
@@ -88,7 +96,7 @@ pub fn register(reg: &mut Registry) {
     });
     reg.action(STATUS, |ctx, _| async move { status(&ctx).await });
     reg.action(SET_UP, |ctx, args| async move { set_up(&ctx, &[args.str("item")]).await });
-    reg.action(GAMING, |ctx, _| async move { set_up(&ctx, &["graphics", "steam", "controllers", "selinux"]).await });
+    reg.action(GAMING, |ctx, _| async move { set_up(&ctx, GAMING_ITEMS).await });
     reg.action(OPENH264, |ctx, _| async move { set_up(&ctx, &["openh264"]).await });
     reg.action(STREAMING, |ctx, args| async move { set_up_streaming(&ctx, args.str("source")).await });
     reg.already_done(STREAMING.id, |ctx, args| async move {
@@ -111,7 +119,7 @@ pub fn register(reg: &mut Registry) {
 
     reg.shell(STATUS.id, |_, _| vec!["rpm -q steam steam-devices selinux-policy-targeted-gaming".into(), "flatpak remotes --user".into()]);
     reg.shell(SET_UP.id, |a, d| shell(&[a.str("item")], d));
-    reg.shell(GAMING.id, |_, d| shell(&["graphics", "steam", "controllers", "selinux"], d));
+    reg.shell(GAMING.id, |_, d| shell(GAMING_ITEMS, d));
     reg.shell(OPENH264.id, |_, d| shell(&["openh264"], d));
     reg.shell(PACKMAN.id, |_, _| {
         vec![
@@ -120,6 +128,58 @@ pub fn register(reg: &mut Registry) {
             "opi codecs".into(),
         ]
     });
+}
+
+/// What Set up gaming sets up; 32bit only where the kernel has it off.
+const GAMING_ITEMS: &[&str] = &["graphics", "steam", "32bit", "controllers", "selinux"];
+
+/// Whether this kernel runs 32-bit x86 programs.
+#[derive(Debug, PartialEq)]
+enum Ia32 {
+    /// Not an x86-64 computer: nothing to do.
+    NotX86,
+    On,
+    Off,
+    /// grub2-compat-ia32 (or the option) is there, the running kernel
+    /// started before it: on after a reboot.
+    AfterReboot,
+}
+
+/// From the running kernel's command line and its configuration
+/// (/usr/lib/modules/<release>/config or /boot/config-<release>), and
+/// whether the option is set for the next boot.
+fn ia32_from(arch: &str, cmdline: &str, config: Option<&str>, next_boot: bool) -> Ia32 {
+    if arch != "x86_64" {
+        return Ia32::NotX86;
+    }
+    let words: Vec<&str> = cmdline.split_whitespace().collect();
+    let on = if words.contains(&"ia32_emulation=1") || words.contains(&"ia32_emulation=true") {
+        true
+    } else if words.contains(&"ia32_emulation=0") || words.contains(&"ia32_emulation=false") {
+        false
+    } else {
+        match config {
+            Some(c) => c.lines().any(|l| l == "CONFIG_IA32_EMULATION=y") && !c.lines().any(|l| l == "CONFIG_IA32_EMULATION_DEFAULT_DISABLED=y"),
+            // No configuration to read: assume on, as most kernels have it.
+            None => true,
+        }
+    };
+    match (on, next_boot) {
+        (true, _) => Ia32::On,
+        (false, true) => Ia32::AfterReboot,
+        (false, false) => Ia32::Off,
+    }
+}
+
+async fn ia32(ctx: &Context) -> Ia32 {
+    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let release = release.trim();
+    let config = std::fs::read_to_string(format!("/usr/lib/modules/{release}/config"))
+        .or_else(|_| std::fs::read_to_string(format!("/boot/config-{release}")))
+        .ok();
+    let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let next_boot = rpm_installed(ctx, IA32_PACKAGE).await;
+    ia32_from(std::env::consts::ARCH, &cmdline, config.as_deref(), next_boot)
 }
 
 /// What to say after switching to Packman: how to go back, in words people
@@ -168,6 +228,17 @@ async fn status(ctx: &Context) -> Result<Output> {
         row(&mut t, "non-oss", state, detail);
     }
     row(&mut t, "steam", if steam_ok { "installed" } else { "missing" }, how.into());
+    match ia32(ctx).await {
+        Ia32::NotX86 => {}
+        Ia32::On => row(&mut t, "32bit", "on", "32-bit programs run: Steam and Wine need them".into()),
+        Ia32::Off => row(
+            &mut t,
+            "32bit",
+            "missing",
+            "32-bit programs are off in this kernel, and Steam (the Flatpak too) won't start without them: Set up turns them on, then reboot".into(),
+        ),
+        Ia32::AfterReboot => row(&mut t, "32bit", "reboot", "32-bit programs are turned on for the next boot: reboot to finish".into()),
+    }
     row(
         &mut t,
         "controllers",
@@ -298,8 +369,10 @@ async fn set_up(ctx: &Context, items: &[&str]) -> Result<Output> {
     let mut steam_flatpak = false;
     let mut flathub = false;
     let mut non_oss = false;
+    let mut ia32_on = false;
     for item in items {
         match *item {
+            "32bit" => ia32_on = ia32(ctx).await == Ia32::Off,
             // Set up gaming only: the driver, as Graphics sets it up.
             "graphics" => {
                 let (vulkan, nv) = graphics::driver_needs(&graphics::cards(), d)?;
@@ -327,6 +400,20 @@ async fn set_up(ctx: &Context, items: &[&str]) -> Result<Output> {
         }
     }
     let mut done = Vec::new();
+    let mut reboot = false;
+    if ia32_on {
+        // The package where the repositories have it (Leap 16), else the
+        // same by hand: 32-bit glibc and the kernel option.
+        let found = zypper::query(ctx, &["search", "--match-exact", IA32_PACKAGE]).await.unwrap_or_default();
+        if found.contains(&format!("name=\"{IA32_PACKAGE}\"")) {
+            rpms.push(IA32_PACKAGE);
+        } else {
+            rpms.push("glibc-32bit");
+            crate::boot::set_options(ctx, &[IA32_OPTION]).await?;
+        }
+        done.push("32-bit programs (after the reboot)".to_owned());
+        reboot = true;
+    }
     if nvidia {
         graphics::install_nvidia(ctx).await?;
         done.push("NVIDIA drivers".to_owned());
@@ -350,7 +437,7 @@ async fn set_up(ctx: &Context, items: &[&str]) -> Result<Output> {
         done.push("Steam (Flatpak)".into());
     }
     let mut msg = format!("Set up {}", done.join("; "));
-    if d.transactional || nvidia {
+    if d.transactional || nvidia || reboot {
         msg.push_str(". Reboot to finish");
     }
     Ok(Output::Done(msg))
@@ -374,6 +461,11 @@ fn shell(items: &[&str], d: &Distro) -> Vec<String> {
             "steam" => {
                 cmds.push(format!("flatpak remote-add --user --if-not-exists {} {}", flatpak::FLATHUB, flatpak::FLATHUB_URL));
                 cmds.push(format!("flatpak install --user {} {STEAM_FLATPAK}", flatpak::FLATHUB));
+            }
+            // Leap 16, SLE 16: 32-bit programs, then a reboot.
+            "32bit" if !d.rolling => {
+                rpms.push(IA32_PACKAGE);
+                cmds.push("sudo reboot   # 32-bit programs work after it".into());
             }
             "controllers" => rpms.push("steam-devices"),
             "selinux" => rpms.push("selinux-policy-targeted-gaming"),
@@ -399,6 +491,20 @@ fn shell(items: &[&str], d: &Distro) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::{ia32_from, Ia32};
+
+    #[test]
+    fn thirty_two_bit_programs() {
+        let leap = "CONFIG_IA32_EMULATION=y\nCONFIG_IA32_EMULATION_DEFAULT_DISABLED=y\n";
+        let tumbleweed = "CONFIG_IA32_EMULATION=y\n# CONFIG_IA32_EMULATION_DEFAULT_DISABLED is not set\n";
+        assert_eq!(ia32_from("x86_64", "root=/dev/vda2 quiet", Some(leap), false), Ia32::Off);
+        assert_eq!(ia32_from("x86_64", "root=/dev/vda2 quiet", Some(leap), true), Ia32::AfterReboot);
+        assert_eq!(ia32_from("x86_64", "quiet ia32_emulation=1", Some(leap), true), Ia32::On);
+        assert_eq!(ia32_from("x86_64", "quiet", Some(tumbleweed), false), Ia32::On);
+        assert_eq!(ia32_from("x86_64", "ia32_emulation=0", Some(tumbleweed), false), Ia32::Off);
+        assert_eq!(ia32_from("aarch64", "", Some(leap), false), Ia32::NotX86);
+    }
+
     #[test]
     fn packman_tells_how_to_go_back() {
         let out = "==> /usr/bin/snapper -c root create …\n==> snapshot 57 taken before the change\n==> /usr/bin/opi -n codecs\n";
