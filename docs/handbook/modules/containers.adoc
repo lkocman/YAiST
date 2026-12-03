@@ -263,6 +263,9 @@ about using Rancher Desktop, see its documentation at
 https://docs.rancherdesktop.io/; the knowledge base has answers to the
 common questions (<<knowledge>>).
 
+Or ask the assistant: _"install Rancher Desktop"_; the conversation
+suggests it too.
+
 // BEGIN GENERATED containers.install_rancher -- written by `yaist docs` from the module's code; edit the code, not this block
 [[containers.install_rancher]]
 [.operation]
@@ -308,6 +311,8 @@ itself. Run it again later to see the address and password again.
 This is for testing and learning, not a production deployment. It needs
 Rancher Desktop installed and running (<<containers-rancher>>), and runs as
 your user, inside Rancher Desktop's virtual machine.
+
+Or ask the assistant: _"run a Rancher test instance"_.
 
 // BEGIN GENERATED containers.run_rancher -- written by `yaist docs` from the module's code; edit the code, not this block
 [[containers.run_rancher]]

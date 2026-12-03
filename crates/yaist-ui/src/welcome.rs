@@ -204,6 +204,8 @@ pub const ROTATE_SECS: u64 = 20;
 /// asked about first.
 const PICK_FROM: &[&str] = &[
     "packages",
+    // Rancher Desktop and a Rancher test instance, among the first.
+    "containers",
     "media",
     "graphics",
     "troubleshoot",
@@ -214,7 +216,6 @@ const PICK_FROM: &[&str] = &[
     "repos",
     "system",
     "network",
-    "containers",
     "printers",
     "users",
     "selinux",
@@ -264,7 +265,7 @@ pub fn help_text(d: &Distro) -> String {
 
 /// Requests to try in the conversation.
 pub fn suggestions(d: &Distro) -> Vec<&'static str> {
-    let mut s = vec!["Is my system up to date?", "Set up Steam", "Install VLC", "Open port 8080 for my dev server"];
+    let mut s = vec!["Is my system up to date?", "Set up Steam", "Install VLC", "Install Rancher Desktop", "Open port 8080 for my dev server"];
     s.push(if d.id == "opensuse-leap" { "Upgrade to the next Leap" } else { "Take a snapshot before I update" });
     s
 }
@@ -305,7 +306,14 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
             "Which SELinux booleans are on?",
         ],
         "printers" => vec!["Find my printer", "Print a test page", "Set up my HP printer", "Cancel all print jobs"],
-        "containers" => vec!["Give me an Ubuntu box", "Which boxes do I have?", "Update my Tumbleweed box", "Add VS Code from my box to the menu"],
+        "containers" => vec![
+            "Install Rancher Desktop",
+            "Run a Rancher test instance",
+            "Give me an Ubuntu box",
+            "Which boxes do I have?",
+            "Update my Tumbleweed box",
+            "Add VS Code from my box to the menu",
+        ],
         "media" => vec!["Set up Steam", "Play all video formats", "Set up streaming with OBS", "What's set up for gaming?"],
         "graphics" => vec![
             "Is my graphics driver working?",
@@ -351,13 +359,15 @@ mod tests {
         let leap = Distro { id: "opensuse-leap".into(), ..Default::default() };
         let first = greeting_prompts("welcome", &leap, 0);
         assert_eq!(first.len(), 4);
-        // Four modules, the most asked about first.
+        // Four modules, the most asked about first, Rancher Desktop among them.
         assert_eq!(first[0], prompts("packages", &leap)[0]);
-        assert_eq!(first[1], prompts("media", &leap)[0]);
+        assert_eq!(first[1], "Install Rancher Desktop");
+        assert_eq!(first[2], prompts("media", &leap)[0]);
         assert_ne!(greeting_prompts("welcome", &leap, 1), first);
         // Every request comes round.
         let seen: std::collections::HashSet<_> = (0..100).flat_map(|r| greeting_prompts("welcome", &leap, r)).collect();
         assert!(seen.contains("Play all video formats"));
+        assert!(seen.contains("Run a Rancher test instance"));
         assert_eq!(greeting_prompts("firewall", &leap, 7), prompts("firewall", &leap)[..4]);
     }
 
