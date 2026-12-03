@@ -15,6 +15,81 @@ use yaist_core::{Distro, Registry};
 const MAX_TOOL_RESULT: usize = 3000;
 /// Messages kept besides the system prompt.
 const MAX_HISTORY: usize = 30;
+/// The model's context, as scripts/llm-server.sh starts it (YAIST_LLM_CTX,
+/// the same variable): the system prompt, the tools, the conversation and
+/// the reply all have to fit.
+const DEFAULT_CTX: usize = 32768;
+/// Kept free for the reply (the client asks for at most 600 tokens).
+const REPLY_TOKENS: usize = 700;
+/// What the tool list may take of the context: the rest, about half, is
+/// the system prompt, the conversation and the reply. Checked by a test,
+/// so a new action with a long description shows up there and not as
+/// "request exceeds the available context size" on the user's computer.
+pub const TOOLS_TOKEN_BUDGET: usize = 14000;
+/// Tool descriptions for the model: what the action does, in a sentence or
+/// two. The handbook and tooltips keep the full text.
+const TOOL_DESCRIPTION: usize = 120;
+const PARAM_DESCRIPTION: usize = 60;
+
+/// A rough token count for a prompt: about 3.5 characters a token for this
+/// mix of English and JSON. On the safe side for Qwen and Llama tokenizers.
+pub fn estimate_tokens(text: &str) -> usize {
+    text.len() * 2 / 7 + 1
+}
+
+/// The start of `text`, whole sentences up to `max` characters; a long
+/// first sentence is cut at a word and ends with "…".
+fn brief(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_owned();
+    }
+    let mut end = 0;
+    for (i, _) in text.match_indices(". ") {
+        if i + 1 > max {
+            break;
+        }
+        end = i + 1;
+    }
+    if end > 0 {
+        return text[..end].to_owned();
+    }
+    let cut = (0..=max).rev().find(|&i| text.is_char_boundary(i) && (i == text.len() || text[i..].starts_with(' '))).unwrap_or(0);
+    format!("{}…", text[..cut].trim_end_matches([',', ';', ':', ' ']))
+}
+
+/// The tools the model gets, one per action: short descriptions with the
+/// risk, and the parameters' schema with short help.
+pub fn tools(registry: &Registry) -> Vec<Value> {
+    registry
+        .specs()
+        .map(|s| {
+            let mut parameters = s.json_schema();
+            if let Some(props) = parameters["properties"].as_object_mut() {
+                for prop in props.values_mut() {
+                    if let Some(d) = prop["description"].as_str() {
+                        prop["description"] = Value::String(brief(d, PARAM_DESCRIPTION));
+                    }
+                }
+            }
+            // No parameters: just the object, every token counts.
+            if s.params.is_empty() {
+                parameters = json!({ "type": "object" });
+            } else if s.params.iter().all(|p| !p.required) {
+                if let Some(o) = parameters.as_object_mut() {
+                    o.remove("required");
+                }
+            }
+            json!({
+                "type": "function",
+                "function": {
+                    "name": tool_name(s.id),
+                    "description": format!("{} [{}]", brief(s.description, TOOL_DESCRIPTION), s.risk.label()),
+                    "parameters": parameters,
+                }
+            })
+        })
+        .collect()
+}
 
 pub struct Agent {
     pub llm: LlmClient,
@@ -25,6 +100,8 @@ pub struct Agent {
     /// with the next one: a message of its own could land between a tool
     /// call and its result.
     notes: Vec<String>,
+    /// The model's context in tokens (YAIST_LLM_CTX).
+    ctx: usize,
 }
 
 /// LLM tool names allow only `[a-zA-Z0-9_-]`, so `firewall.open_port`
@@ -60,20 +137,22 @@ pub fn action_id(tool_name: &str) -> String {
 
 impl Agent {
     pub fn new(registry: &Registry, distro: &Distro, llm: LlmClient) -> Self {
-        let tools = registry
-            .specs()
-            .map(|s| {
-                json!({
-                    "type": "function",
-                    "function": {
-                        "name": tool_name(s.id),
-                        "description": format!("{} [{}]", s.description, s.risk.label()),
-                        "parameters": s.json_schema(),
-                    }
-                })
-            })
-            .collect();
-        Self { llm, system: json!({ "role": "system", "content": system_prompt(distro) }), tools, history: Vec::new(), notes: Vec::new() }
+        let ctx = std::env::var("YAIST_LLM_CTX").ok().and_then(|c| c.parse().ok()).unwrap_or(DEFAULT_CTX);
+        Self {
+            llm,
+            system: json!({ "role": "system", "content": system_prompt(distro) }),
+            tools: tools(registry),
+            history: Vec::new(),
+            notes: Vec::new(),
+            ctx,
+        }
+    }
+
+    /// Tokens left for the conversation: the context less the system
+    /// prompt, the tools and the reply.
+    fn history_budget(&self) -> usize {
+        let fixed = estimate_tokens(&self.system.to_string()) + estimate_tokens(&Value::Array(self.tools.clone()).to_string());
+        self.ctx.saturating_sub(fixed + REPLY_TOKENS)
     }
 
     /// Offers the [`TEXT_SIZE_TOOL`], for clients that can zoom.
@@ -97,6 +176,7 @@ impl Agent {
             content.push_str("\n… (truncated)");
         }
         self.history.push(json!({ "role": "tool", "tool_call_id": call_id, "content": content }));
+        self.trim();
     }
 
     /// Tells the model, with the user's next message, what happened.
@@ -136,15 +216,18 @@ impl Agent {
         self.notes.clear();
     }
 
-    /// Drops the oldest turns, always cutting at a user message so tool calls
-    /// and their results stay paired.
+    /// Drops the oldest turns while the conversation has more than
+    /// [`MAX_HISTORY`] messages or doesn't fit the context, always cutting
+    /// at a user message so tool calls and their results stay paired. The
+    /// last user message and what follows it always stay.
     fn trim(&mut self) {
-        if self.history.len() <= MAX_HISTORY {
-            return;
+        let budget = self.history_budget();
+        let size = |h: &[Value]| h.iter().map(|m| estimate_tokens(&m.to_string())).sum::<usize>();
+        while self.history.len() > MAX_HISTORY || size(&self.history) > budget {
+            // The next user message after the first one: everything before it goes.
+            let Some(cut) = self.history.iter().enumerate().skip(1).find(|(_, m)| m["role"] == "user").map(|(i, _)| i) else { break };
+            self.history.drain(..cut);
         }
-        let excess = self.history.len() - MAX_HISTORY;
-        let cut = self.history.iter().enumerate().skip(excess).find(|(_, m)| m["role"] == "user").map_or(self.history.len() - 1, |(i, _)| i);
-        self.history.drain(..cut);
     }
 }
 
@@ -196,4 +279,17 @@ User: allow the web server to make network connections -> call selinux__set_bool
 User: black screen after the NVIDIA update -> call knowledge__search with query=black screen nvidia update, then answer by each result's confidence
 User: report this, the update keeps failing -> ask what they expected, then call community__report_problem with target=opensuse for a broken package or target=yaist when YAiST got it wrong"
     )
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn brief_keeps_whole_sentences() {
+        assert_eq!(brief("Short.", 50), "Short.");
+        assert_eq!(brief("One sentence. Another one here. And a third.", 32), "One sentence. Another one here.");
+        assert_eq!(brief("one very long sentence without any stop at all", 20), "one very long…");
+    }
+
+    use super::*;
 }

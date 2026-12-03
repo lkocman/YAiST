@@ -12,8 +12,9 @@
 #   YAIST_LLM_ALIAS  the model name the server reports (default: YAIST_MODEL,
 #                    or the file name)
 #   YAIST_LLM_PORT   port on 127.0.0.1          (default: 8080)
-#   YAIST_LLM_CTX    context size in tokens     (default: 16384; 8192 fits the
-#                                                prompt and tools on small GPUs)
+#   YAIST_LLM_CTX    context size in tokens     (default: 32768; YAiST's tools
+#                                                alone take about 12,000, so
+#                                                keep it at 24576 or more)
 #   YAIST_LLM_IMAGE  container image            (default: llama.cpp Vulkan build)
 #   YAIST_LLM_PODMAN set to 1 to use the container even when llama-server is installed
 #   YAIST_LLM_DEVICE auto, gpu or cpu           (default: auto)
@@ -31,20 +32,23 @@ set -euo pipefail
 
 MODEL="${YAIST_MODEL:-unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M}"
 PORT="${YAIST_LLM_PORT:-8080}"
-CTX="${YAIST_LLM_CTX:-16384}"
+CTX="${YAIST_LLM_CTX:-32768}"
+# The KV cache in 8 bits (flash attention is needed for that): 32k tokens
+# then take about the memory 16k took in 16 bits, ~2.3 GB for Qwen3-4B.
+KV=(-fa on -ctk q8_0 -ctv q8_0)
 IMAGE="${YAIST_LLM_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-vulkan}"
 MODEL_FILE="${YAIST_MODEL_FILE:-}"
 
 if [ -n "$MODEL_FILE" ]; then
     # yaist-llm.service: a packaged model, nothing to download or cache.
     ALIAS="${YAIST_LLM_ALIAS:-$(basename "$MODEL_FILE" .gguf)}"
-    server_args=(-m "$MODEL_FILE" --jinja -c "$CTX" --cache-reuse 256)
+    server_args=(-m "$MODEL_FILE" --jinja -c "$CTX" "${KV[@]}" --cache-reuse 256)
 else
     ALIAS="${YAIST_LLM_ALIAS:-$MODEL}"
     CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/yaist/models"
     mkdir -p "$CACHE"
     export LLAMA_CACHE="$CACHE"
-    server_args=(-hf "$MODEL" --jinja -c "$CTX" --cache-reuse 256)
+    server_args=(-hf "$MODEL" --jinja -c "$CTX" "${KV[@]}" --cache-reuse 256)
 fi
 
 # The vendor of a discrete GPU llama.cpp can use: "nvidia" or "amd", or nothing.

@@ -517,6 +517,18 @@ impl Form {
 
 #[cfg(test)]
 mod tests {
+
+    /// Every request carries the tool list: it must leave room in the
+    /// model's context (32768 tokens by default) for the system prompt, the
+    /// conversation and the reply. A new action with a long description
+    /// shows up here, not as "request exceeds the available context size".
+    #[test]
+    fn the_tools_fit_the_context() {
+        let tools = yaist_agent::tools(&yaist_modules::registry());
+        let tokens = yaist_agent::estimate_tokens(&serde_json::Value::Array(tools).to_string());
+        assert!(tokens <= yaist_agent::TOOLS_TOKEN_BUDGET, "the tool list takes about {tokens} tokens, over {}", yaist_agent::TOOLS_TOKEN_BUDGET);
+    }
+
     use super::*;
 
     #[test]

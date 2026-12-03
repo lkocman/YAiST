@@ -82,7 +82,7 @@ conversation (the context).
 | |Minimum (CPU mode) |Recommended (GPU)
 |Memory |8 GB |16 GB
 |Processor |4 threads; on x86-64 with AVX2 (most processors since 2015) |Any of the above
-|Graphics |Not needed |A discrete GPU with at least 4 GB of its own memory: NVIDIA with NVIDIA's driver, or AMD. 6 GB or more for the full 16k-token context
+|Graphics |Not needed |A discrete GPU with at least 4 GB of its own memory: NVIDIA with NVIDIA's driver, or AMD. 6 GB or more for the full context
 |Disk |3 GB for the model |3 GB for the model
 |===
 
@@ -141,8 +141,10 @@ echo YAIST_LLM_DEVICE=gpu | sudo tee -a /etc/yaist/llm.conf
 sudo systemctl restart yaist-llm
 ----
 
-The same file takes `YAIST_LLM_CTX=8192`, a shorter context that fits a
-GPU with 4 GB of memory.
+The same file takes `YAIST_LLM_CTX`, the model's context in tokens:
+32768 by default. Keep it at 24576 or more: the descriptions of what
+YAiST can do alone take about 12,000 tokens, and with less the model
+answers every request with an error about the context size.
 ====
 
 [[assistant-check]]
