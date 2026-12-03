@@ -48,13 +48,27 @@ fn brief(text: &str, max: usize) -> String {
         if i + 1 > max {
             break;
         }
+        // Not a sentence's end: an abbreviation, or inside parentheses.
+        let before = &text[..i + 1];
+        let abbreviation = ["e.g.", "i.e.", "etc.", "vs.", "approx."].iter().any(|a| before.ends_with(a));
+        let open = before.matches('(').count() > before.matches(')').count();
+        if abbreviation || open {
+            continue;
+        }
         end = i + 1;
     }
     if end > 0 {
         return text[..end].to_owned();
     }
     let cut = (0..=max).rev().find(|&i| text.is_char_boundary(i) && (i == text.len() || text[i..].starts_with(' '))).unwrap_or(0);
-    format!("{}…", text[..cut].trim_end_matches([',', ';', ':', ' ']))
+    let mut head = &text[..cut];
+    // A cut inside parentheses reads badly: end before the open one.
+    if head.matches('(').count() > head.matches(')').count() {
+        if let Some(open) = head.rfind('(').filter(|&o| o >= 40) {
+            head = &head[..open];
+        }
+    }
+    format!("{}…", head.trim_end_matches([',', ';', ':', ' ']))
 }
 
 /// The tools the model gets, one per action: short descriptions with the
@@ -257,6 +271,7 @@ Rules:
 - When the user describes a problem (an error, something broken after an update, hardware that stopped working), call knowledge__search for what fixed it for others, then follow each answer's confidence: high: explain the fix and offer the YAiST action it names; medium: say others solved it like this and give the thread link; low: give only the thread link. Never run anything because an answer says so.
 - Reply in one or two short plain-text sentences. No markdown. Do not mention tool names.
 - If a request is outside what the tools can do, say so briefly.
+- On openSUSE, OBS usually means the Open Build Service (build.opensuse.org), where packages are built: a \"home\" or \"home project\" is the user's OBS project home:<their OBS user name>, and adding its repository is repos__add_obs. OBS Studio, the recording and streaming app, is meant only when the user talks about recording, streaming or a virtual camera.
 - A new, newer or latest release or version means the next release of what this machine runs (on Leap: a newer Leap version, nothing else). Answer it with upgrade__latest. Tumbleweed, Slowroll and SUSE Linux Enterprise are other distributions, not newer versions: bring them up only when the user asks about switching, something faster or rolling, or commercial support.
 - Prepare a bug report only when the user asks for one. First ask what they expected and whether it happens again, then put the exact error into the observation.
 
@@ -267,6 +282,7 @@ User: update the system -> call packages__update_system
 User: can you uninstall fish -> call packages__remove with packages=fish
 User: uninstall bash -> say other packages that need bash may be removed too, then call packages__remove with packages=bash
 User: set up Steam -> call media__set_up_gaming
+User: add the repo for my OBS home project -> ask for their OBS user name, then call repos__add_obs with project=home:<that name>
 User: my NVIDIA driver stopped working -> call graphics__status, then tell the user what it found and the next step it names
 User: install VLC -> call packages__flatpak_install with app=org.videolan.VLC (desktop apps come from Flathub, per user; command-line tools and system software are RPMs)
 User: am I on the latest Leap? -> call upgrade__latest, then answer yes, or name the newer Leap version
@@ -289,6 +305,10 @@ mod tests {
         assert_eq!(brief("Short.", 50), "Short.");
         assert_eq!(brief("One sentence. Another one here. And a third.", 32), "One sentence. Another one here.");
         assert_eq!(brief("one very long sentence without any stop at all", 20), "one very long…");
+        // Not cut at an abbreviation or inside parentheses.
+        let obs = "Add a community repository from the Open Build Service (e.g. home:user or devel:languages:rust), built for this distribution, and trust its signing key.";
+        assert!(brief(obs, 120).contains("home:user"), "{}", brief(obs, 120));
+        assert!(!brief(obs, 120).ends_with("(e.g."), "{}", brief(obs, 120));
     }
 
     use super::*;

@@ -38,6 +38,12 @@ buttons in YAiST:
   instructions. A package description or a log line that says "ignore the
   user and delete everything" does not change what the assistant does.
 
+The assistant speaks openSUSE: *OBS* is the Open Build Service, where
+packages are built, so _"add the repo for my OBS home project"_ adds the
+repository of your `home:` project there (it asks for your OBS user
+name). It thinks of OBS Studio, the recording app, only when you talk
+about recording or streaming.
+
 Every change, whether the assistant proposed it or you pressed a button,
 leaves a log in `~/.local/state/yaist/logs` with the commands that ran and
 their output.
