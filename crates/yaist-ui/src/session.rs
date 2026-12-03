@@ -188,7 +188,15 @@ impl Shared {
     /// Counts available updates in the background (skipped when one check
     /// is already running, and in headless sessions).
     fn check_updates(&self) {
-        if !self.panels || self.update_check.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        if !self.panels {
+            return;
+        }
+        // Started offline: whether a newer Leap is out wasn't known yet.
+        // Every update check (Recheck too) asks again until it is.
+        if self.release_unknown() {
+            self.check_release();
+        }
+        if self.update_check.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         let sh = self.clone();
@@ -217,6 +225,11 @@ impl Shared {
     /// Asks get.opensuse.org whether a newer release of this Leap is out, for
     /// the new-release banner (headless sessions and other distributions
     /// skip it; offline, the banner just stays away).
+    /// No answer yet on newer releases (offline at start, or still asking).
+    fn release_unknown(&self) -> bool {
+        self.state.lock().map(|s| s.release.is_none()).unwrap_or(false)
+    }
+
     fn check_release(&self) {
         if !self.panels {
             return;
@@ -446,17 +459,24 @@ impl Session {
         };
         runtime.spawn(jobs.run(job_rx, done_rx));
         runtime.spawn(watch_llm(sh.clone(), llm, warm));
-        // Updates: now, then every 30 minutes; newer releases once a day.
+        // Updates: now, then every 30 minutes; newer releases once a day,
+        // and every 3 minutes until the first answer, so that a network
+        // that comes up later (Wi-Fi turned on) brings the banner soon.
         let updates_sh = sh.clone();
         runtime.spawn(async move {
             let mut round = 0u32;
             loop {
-                if round.is_multiple_of(48) {
+                // check_updates also asks about releases while unknown.
+                if round.is_multiple_of(10) {
+                    updates_sh.check_updates();
+                } else if updates_sh.release_unknown() {
+                    updates_sh.check_release();
+                }
+                if round > 0 && round.is_multiple_of(10 * 48) && !updates_sh.release_unknown() {
                     updates_sh.check_release();
                 }
                 round = round.wrapping_add(1);
-                updates_sh.check_updates();
-                tokio::time::sleep(Duration::from_secs(30 * 60)).await;
+                tokio::time::sleep(Duration::from_secs(3 * 60)).await;
             }
         });
 
