@@ -109,6 +109,15 @@ minute while the model reads its instructions, later replies a few
 seconds. YAiST shows a *CPU MODE · SLOWER* label next to the model name
 at the top of the window, so you know why (<<fig-cpu-mode>>).
 
+In CPU mode the assistant shares the processor with everything else.
+While a long change runs, such as an upgrade or a big update, zypper and
+rpm keep the processor busy, and the assistant may need minutes to answer
+or not answer at all until the change is done. YAiST says so when you ask
+during a change, and if no answer comes, it tells you that the change
+goes on and nothing is lost: just ask again when it has finished. The
+panels and the `/commands` work as usual meanwhile, and the model's label
+at the top stays as it was rather than turning to *offline*.
+
 [[fig-cpu-mode]]
 .CPU mode at the top right, and the notice on a computer below the minimum
 image::cpu-mode.png[The YAiST window with the CPU MODE · SLOWER label next to the model name, and a notice in the conversation that the computer has too little memory for the assistant,pdfwidth=100%] On NVIDIA laptops, *Set up*
