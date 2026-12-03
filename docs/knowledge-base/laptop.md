@@ -36,7 +36,7 @@ An NVIDIA update tried to switch from the G06 to the G04 driver with file confli
 sudo zypper in --force nvidia-driver-G06-kmp-default
 ```
 
-In YAiST: Gaming & media → Set up, graphics sets up the NVIDIA drivers; a forced reinstall is not yet.
+In YAiST: Graphics → Set up driver sets up the NVIDIA drivers, and Graphics → Graphics status shows whether they run; a forced reinstall is not yet.
 
 Threads: [Supergfxctl Hybrid mode not working (ASUS Gaming Laptops)](https://forums.opensuse.org/t/191375)
 

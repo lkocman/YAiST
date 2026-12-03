@@ -63,7 +63,8 @@ through Vulkan:
 * *NVIDIA* graphics need NVIDIA's own driver. The open `nouveau` driver
   that openSUSE uses until then has no usable Vulkan support on most
   cards, so the model falls back to the integrated GPU or the processor:
-  slow, and sometimes failing.
+  slow, and sometimes failing. When the driver is installed but doesn't
+  start, <<graphics-status>> says why.
 * *Laptops with two GPUs*, typically Intel with NVIDIA, use the weaker
   integrated one by default to save battery. The assistant should run on
   the stronger one. openSUSE's `switcheroo-control` service tells

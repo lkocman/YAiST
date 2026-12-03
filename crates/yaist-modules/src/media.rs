@@ -1,5 +1,7 @@
-//! Gaming and multimedia: graphics drivers, Steam, controllers, the SELinux
-//! gaming policy and codecs, as a checklist the user can work through.
+//! Gaming and multimedia: Steam, controllers, the SELinux gaming policy,
+//! codecs and streaming, as a checklist the user can work through. The
+//! graphics driver has its own module (graphics.rs); Set up gaming installs
+//! it through that.
 //!
 //! Steam is an RPM on Tumbleweed (non-oss, needs 32-bit Vulkan). Leap has no
 //! 32-bit libraries and immutable systems keep apps out of the base system,
@@ -9,19 +11,19 @@ use anyhow::{bail, Result};
 use yaist_core::shell_quote as sq;
 use yaist_core::{ActionSpec, Context, Distro, ModuleSpec, Output, Param, Registry, Risk, Table};
 
-use crate::{flatpak, helper, packages, vendors, zypper};
+use crate::{flatpak, graphics, helper, packages, vendors, zypper};
 
 const STEAM_FLATPAK: &str = "com.valvesoftware.Steam";
 const OBS_FLATPAK: &str = "com.obsproject.Studio";
 /// The virtual camera: the v4l2loopback kernel module (loaded at boot by
 /// -autoload), its control tool, and v4l-utils.
 const VIRTUAL_CAMERA: &[&str] = &["v4l2loopback-kmp-default", "v4l2loopback-autoload", "v4l2loopback-utils", "v4l-utils"];
-const ITEMS: &[&str] = &["graphics", "non-oss", "steam", "controllers", "selinux", "gamemode", "openh264", "flathub", "streaming"];
+const ITEMS: &[&str] = &["non-oss", "steam", "controllers", "selinux", "gamemode", "openh264", "flathub", "streaming"];
 
 const STATUS: ActionSpec = ActionSpec {
     id: "media.status",
     title: "Gaming and media status",
-    description: "Show what is set up for gaming and multimedia: graphics driver for the detected GPU, Steam, controllers, the SELinux gaming policy, codecs and Flathub.",
+    description: "Show what is set up for gaming and multimedia: Steam, controllers, the SELinux gaming policy, codecs, Flathub and streaming. The graphics driver is in graphics.status.",
     risk: Risk::Read,
     params: &[],
 };
@@ -29,7 +31,7 @@ const STATUS: ActionSpec = ActionSpec {
 const SET_UP: ActionSpec = ActionSpec {
     id: "media.set_up",
     title: "Set up",
-    description: "Set up one item of the gaming and media checklist: graphics (Vulkan driver, or NVIDIA drivers), non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources).",
+    description: "Set up one item of the gaming and media checklist: non-oss (the repository Steam comes from on Tumbleweed), steam, controllers (steam-devices), selinux (gaming policy), gamemode, openh264 (official H.264 codec), flathub or streaming (OBS Studio from Flathub and the virtual camera; Set up streaming offers other sources). The graphics driver is graphics.set_up_driver.",
     risk: Risk::Change,
     params: &[Param::choice("item", ITEMS, "What to set up")],
 };
@@ -37,7 +39,7 @@ const SET_UP: ActionSpec = ActionSpec {
 const GAMING: ActionSpec = ActionSpec {
     id: "media.set_up_gaming",
     title: "Set up gaming",
-    description: "Everything for gaming in one go: graphics driver for the GPU, Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), controller support and the SELinux gaming policy.",
+    description: "Everything for gaming in one go: the graphics driver for the GPU (as graphics.set_up_driver), Steam (RPM on Tumbleweed, Flathub Flatpak for the user on Leap and immutable systems), controller support and the SELinux gaming policy.",
     risk: Risk::Change,
     params: &[],
 };
@@ -79,7 +81,7 @@ pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "media",
         title: "Gaming & media",
-        tagline: "Steam, graphics drivers, codecs, streaming (OBS Studio)",
+        tagline: "Steam, controllers, codecs, streaming (OBS Studio)",
         overview: STATUS.id,
         row_actions: &[SET_UP.id],
         overview_needs_admin: false,
@@ -107,9 +109,7 @@ pub fn register(reg: &mut Registry) {
     reg.already_done(OPENSUSE_CODECS.id, |ctx, args| async move { vendors::nothing_to_switch(&ctx, args.str("packman")).await });
     reg.shell(OPENSUSE_CODECS.id, |a, d| vendors::switch_shell(a.str("packman"), d));
 
-    reg.shell(STATUS.id, |_, _| {
-        vec!["lspci | grep -iE 'vga|3d'".into(), "rpm -q steam steam-devices selinux-policy-targeted-gaming".into(), "flatpak remotes --user".into()]
-    });
+    reg.shell(STATUS.id, |_, _| vec!["rpm -q steam steam-devices selinux-policy-targeted-gaming".into(), "flatpak remotes --user".into()]);
     reg.shell(SET_UP.id, |a, d| shell(&[a.str("item")], d));
     reg.shell(GAMING.id, |_, d| shell(&["graphics", "steam", "controllers", "selinux"], d));
     reg.shell(OPENH264.id, |_, d| shell(&["openh264"], d));
@@ -135,80 +135,13 @@ fn packman_done(helper_output: &str) -> String {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Vendor {
-    Amd,
-    Intel,
-    Nvidia,
-}
-
-/// GPUs from /sys (vendor) and, when available, lspci (model names).
-pub(crate) fn gpus() -> Vec<(Vendor, String)> {
-    let mut found = Vec::new();
-    if let Ok(dir) = std::fs::read_dir("/sys/class/drm") {
-        for e in dir.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if !name.starts_with("card") || name.contains('-') {
-                continue;
-            }
-            let vendor = std::fs::read_to_string(e.path().join("device/vendor")).unwrap_or_default();
-            let v = match vendor.trim() {
-                "0x1002" => Vendor::Amd,
-                "0x8086" => Vendor::Intel,
-                "0x10de" => Vendor::Nvidia,
-                _ => continue,
-            };
-            if !found.iter().any(|(f, _)| *f == v) {
-                found.push((v, String::new()));
-            }
-        }
-    }
-    let lspci =
-        std::process::Command::new("/usr/bin/lspci").arg("-mm").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    for (v, desc) in found.iter_mut() {
-        let key = match v {
-            Vendor::Amd => "AMD",
-            Vendor::Intel => "Intel",
-            Vendor::Nvidia => "NVIDIA",
-        };
-        *desc = lspci
-            .lines()
-            .filter(|l| l.contains("VGA") || l.contains("3D controller") || l.contains("Display controller"))
-            .filter_map(|l| {
-                let f: Vec<&str> = l.split('"').filter(|x| !x.trim().is_empty()).collect();
-                (f.len() >= 4 && f[2].contains(key)).then(|| format!("{key} {}", f[3]))
-            })
-            .next()
-            .unwrap_or_else(|| key.to_owned());
-    }
-    found
-}
-
 /// Steam comes as an RPM only on standard Tumbleweed.
 fn steam_rpm(d: &Distro) -> bool {
     d.rolling && !d.transactional
 }
 
-fn vulkan_rpms(v: Vendor, d: &Distro) -> Vec<&'static str> {
-    let base = match v {
-        Vendor::Amd => "libvulkan_radeon",
-        Vendor::Intel => "libvulkan_intel",
-        Vendor::Nvidia => return Vec::new(),
-    };
-    if steam_rpm(d) {
-        // The Steam RPM is 32-bit underneath.
-        vec![base, if base == "libvulkan_radeon" { "libvulkan_radeon-32bit" } else { "libvulkan_intel-32bit" }, "libvulkan1-32bit"]
-    } else {
-        vec![base]
-    }
-}
-
 pub(crate) async fn rpm_installed(ctx: &Context, pkg: &str) -> bool {
     ctx.exit_code(&["/usr/bin/rpm", "-q", "--quiet", pkg]).await.ok() == Some(0)
-}
-
-pub(crate) async fn nvidia_installed(ctx: &Context) -> bool {
-    ctx.run(&["/usr/bin/rpm", "-qa", "nvidia-*G0[0-9]*"]).await.map(|o| !o.trim().is_empty()).unwrap_or(false)
 }
 
 fn selinux_enabled() -> bool {
@@ -219,30 +152,6 @@ async fn status(ctx: &Context) -> Result<Output> {
     let d = &ctx.distro;
     let mut t = Table::new(&[("item", "Item"), ("status", "Status"), ("detail", "Detail")]);
     let row = |t: &mut Table, item: &str, status: &str, detail: String| t.push(vec![item.into(), status.into(), detail]);
-
-    let gpus = gpus();
-    let mut graphics_ok = !gpus.is_empty();
-    let mut names = Vec::new();
-    for (v, desc) in &gpus {
-        names.push(desc.clone());
-        let ok = if *v == Vendor::Nvidia {
-            nvidia_installed(ctx).await
-        } else {
-            let mut all = true;
-            for p in vulkan_rpms(*v, d) {
-                all &= rpm_installed(ctx, p).await;
-            }
-            all
-        };
-        graphics_ok &= ok;
-    }
-    let driver = if gpus.iter().any(|(v, _)| *v == Vendor::Nvidia) { "NVIDIA drivers" } else { "Vulkan (Mesa)" };
-    row(
-        &mut t,
-        "graphics",
-        if graphics_ok { "installed" } else { "missing" },
-        format!("{}: {driver}", if names.is_empty() { "no GPU found".into() } else { names.join(", ") }),
-    );
 
     let (steam_ok, how) = if steam_rpm(d) {
         (rpm_installed(ctx, "steam").await, "RPM from the openSUSE non-oss repository")
@@ -384,7 +293,6 @@ async fn set_up(ctx: &Context, items: &[&str]) -> Result<Output> {
         return set_up_streaming(ctx, "flathub").await;
     }
     let d = &ctx.distro;
-    let gpus = gpus();
     let mut rpms: Vec<&str> = Vec::new();
     let mut nvidia = false;
     let mut steam_flatpak = false;
@@ -392,16 +300,11 @@ async fn set_up(ctx: &Context, items: &[&str]) -> Result<Output> {
     let mut non_oss = false;
     for item in items {
         match *item {
+            // Set up gaming only: the driver, as Graphics sets it up.
             "graphics" => {
-                for (v, _) in &gpus {
-                    match v {
-                        Vendor::Nvidia => nvidia = true,
-                        v => rpms.extend(vulkan_rpms(*v, d)),
-                    }
-                }
-                if gpus.is_empty() {
-                    bail!("no AMD, Intel or NVIDIA GPU found");
-                }
+                let (vulkan, nv) = graphics::driver_needs(&graphics::cards(), d)?;
+                rpms.extend(vulkan);
+                nvidia |= nv;
             }
             "steam" if steam_rpm(d) => {
                 non_oss = true;
@@ -425,7 +328,7 @@ async fn set_up(ctx: &Context, items: &[&str]) -> Result<Output> {
     }
     let mut done = Vec::new();
     if nvidia {
-        helper::run(ctx, &["nvidia-setup", if d.rolling { "tumbleweed" } else { "leap" }]).await?;
+        graphics::install_nvidia(ctx).await?;
         done.push("NVIDIA drivers".to_owned());
     }
     if non_oss {
@@ -462,14 +365,7 @@ fn shell(items: &[&str], d: &Distro) -> Vec<String> {
     let mut cmds = Vec::new();
     for item in items {
         match *item {
-            "graphics" => {
-                // Shown for every vendor: the GPU is only known at run time.
-                cmds.push(format!("# AMD: {}", vulkan_rpms(Vendor::Amd, d).join(" ")));
-                cmds.push(format!("# Intel: {}", vulkan_rpms(Vendor::Intel, d).join(" ")));
-                let nv = if d.rolling { "openSUSE-repos-Tumbleweed-NVIDIA" } else { "openSUSE-repos-Leap-NVIDIA" };
-                let z = if d.transactional { "sudo transactional-update --continue run zypper" } else { "sudo zypper" };
-                cmds.push(format!("# NVIDIA: {z} install {nv} && {z} refresh-services && {z} install-new-recommends"));
-            }
+            "graphics" => cmds.extend(graphics::driver_shell(d)),
             "steam" if steam_rpm(d) => {
                 cmds.push("sudo zypper modifyrepo --enable openSUSE:repo-non-oss   # Steam is in non-oss".into());
                 rpms.push("steam");

@@ -1,0 +1,214 @@
+[[graphics]]
+== Graphics
+
+The graphics card draws everything you see, and it needs a driver.
+Intel and AMD cards work out of the box: their drivers are part of the
+kernel and Mesa, which openSUSE installs. NVIDIA cards start with
+_nouveau_, an open-source driver that shows a picture but is slow and has
+no CUDA; for gaming, video editing or the local AI assistant you want
+NVIDIA's own driver, which openSUSE gets from NVIDIA's repository.
+
+NVIDIA's driver comes in two parts that must match: a kernel module, built
+for each kernel, and the rest of the driver (the user-space part). Most
+trouble comes from the two getting out of step, for example after a kernel
+update, or from Secure Boot refusing to load a module it doesn't trust.
+The *Graphics* panel checks for these and says what to do.
+
+In this chapter you will learn:
+
+* how to see which driver each card uses and whether it works,
+* how to install the right driver,
+* how to keep a driver version that works when a newer one breaks
+  something.
+
+[[graphics-status]]
+=== Graphics status
+
+The *Graphics* panel opens with this check. It reads the system only, so
+it is safe to run at any time. Each row has a status and a sentence with
+what it means and what to do:
+
+gpu:: One row per graphics card, with the driver that runs it (`nvidia`,
+`nouveau`, `amdgpu`, `i915` or `xe`) or *no driver*.
+vulkan:: For AMD and Intel: whether the Vulkan packages that games, Steam
+and the AI assistant need are installed. *Set up driver* adds them.
+session and displays:: Whether you are in a Wayland or an X11 session,
+and which displays are connected, at which resolution.
+nvidia driver:: For NVIDIA: *missing* (the driver isn't installed: use
+*Set up driver*), *reboot* (installed or updated, but the old one still
+runs until you restart), or *ok* with the version that runs.
+kernel module:: *broken* when the running kernel has no NVIDIA module.
+This typically happens when a kernel update arrives a little before the
+matching driver. Update the system again later, or start the previous
+kernel from the boot menu; <<boot>> can make it the default for now.
+versions:: *broken* when the kernel module and the rest of the driver have
+different versions or series (G06 and G07): the driver can't start then.
+*Set up driver* installs matching packages.
+card support:: Shown for older NVIDIA cards. Cards from the Kepler
+generation (GeForce 600 and 700, mostly) only have NVIDIA's legacy G05
+driver, which NVIDIA no longer develops; older cards have no current
+NVIDIA driver at all and stay with nouveau. Cards older than Turing
+(GeForce GTX 16xx and RTX 20xx) also can't use the _open_ kernel module.
+secure boot:: When Secure Boot is on. *check* means a key is waiting to
+be enrolled: at the next start a blue screen (the MOK manager) appears.
+Choose *Enroll MOK*, *Continue*, *Yes*, type the password that was set
+for the key, and restart. Until then Secure Boot refuses to load the
+driver.
+nomodeset:: When the system started with the `nomodeset` boot option. It
+keeps every graphics driver from starting: the screen works, at one
+resolution and without acceleration, and NVIDIA's driver can't run. Once
+the driver is set up, remove it with *Boot → Remove boot option*
+(<<boot.remove_option>>) and restart.
+mesa:: *check* when parts of Mesa come from outside openSUSE, such as a
+home project on the Open Build Service. If graphics misbehave, disable
+that repository and update the system to get openSUSE's builds back.
+driver hold:: Whether the NVIDIA driver is held at its version (see
+<<graphics.hold_driver>>).
+
+The rows about NVIDIA only appear on computers with an NVIDIA card. The
+Secure Boot row reads the same EFI variables as `mokutil --sb-state` and
+`mokutil --list-new`.
+
+TIP: When something still looks wrong, *Troubleshoot → Collect logs* with
+*Graphics or display* gathers the kernel's graphics messages and the
+NVIDIA packages for a bug report or a forum post (<<troubleshoot>>).
+
+// BEGIN GENERATED graphics.status -- written by `yaist docs` from the module's code; edit the code, not this block
+[[graphics.status]]
+[.operation]
+****
+Check the graphics cards and their drivers, with what to do about problems: each GPU and the driver it uses, Vulkan for AMD and Intel, the session (Wayland or X11) and the connected displays. For NVIDIA also: the driver installed and running, its kernel module missing for the running kernel, kernel module and user-space versions that don't match, older cards that need the legacy G05 driver or nouveau, Secure Boot with a key waiting to be enrolled (MOK), and whether the driver version is held. Also nomodeset on the kernel command line and Mesa from outside openSUSE. Use it when graphics, the NVIDIA driver or a display doesn't work. Reads only.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+lspci -k | grep -EA3 'VGA|3D|Display'
+rpm -qa 'nvidia-*G0[0-9]*' 'kernel-firmware-nvidia-*G0[0-9]*'
+modinfo -F version nvidia; cat /sys/module/nvidia/version
+mokutil --sb-state; mokutil --list-new
+cat /proc/cmdline
+rpm -qa --qf '%{NAME} %{VENDOR}\n' 'Mesa*' 'libvulkan_*'
+zypper locks
+echo $XDG_SESSION_TYPE
+----
+****
+// END GENERATED
+
+=== Set up driver
+
+*Set up driver* installs what the cards in the computer need. For AMD and
+Intel that is Vulkan (on Tumbleweed also its 32-bit libraries, for Steam).
+For NVIDIA, YAiST adds NVIDIA's repository the way openSUSE recommends
+(the `openSUSE-repos-*-NVIDIA` package) and lets zypper pick the driver
+packages that suit the card. Restart afterwards to start the NVIDIA
+driver; on immutable systems the driver arrives with the new snapshot,
+also after a restart.
+
+On a laptop with both an Intel or AMD and an NVIDIA card, both are set up.
+*Gaming & media → Set up gaming* and *AI assistant → Set up* use the same
+steps, so you only need one of them.
+
+// BEGIN GENERATED graphics.set_up_driver -- written by `yaist docs` from the module's code; edit the code, not this block
+[[graphics.set_up_driver]]
+[.operation]
+****
+Install the graphics driver for the GPUs found: Vulkan (Mesa) for AMD and Intel, with the 32-bit libraries for Steam on Tumbleweed; for NVIDIA, openSUSE's NVIDIA repository and the driver packages that suit the card (needs a reboot). NVIDIA cards older than Kepler have no current NVIDIA driver; they stay with nouveau.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal, on Tumbleweed
+[source,shell]
+----
+sudo zypper install libvulkan_radeon libvulkan_radeon-32bit libvulkan1-32bit   # AMD
+sudo zypper install libvulkan_intel libvulkan_intel-32bit libvulkan1-32bit   # Intel
+sudo zypper install openSUSE-repos-Tumbleweed-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # NVIDIA
+----
+
+.In the terminal, on Leap 16.0
+[source,shell]
+----
+sudo zypper install libvulkan_radeon   # AMD
+sudo zypper install libvulkan_intel   # Intel
+sudo zypper install openSUSE-repos-Leap-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # NVIDIA
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue pkg install libvulkan_radeon   # AMD
+sudo transactional-update --continue pkg install libvulkan_intel   # Intel
+sudo transactional-update --continue run zypper install openSUSE-repos-Leap-NVIDIA && sudo transactional-update --continue run zypper refresh-services && sudo transactional-update --continue run zypper install-new-recommends   # NVIDIA
+----
+****
+// END GENERATED
+
+=== Hold driver version
+
+Sometimes a new NVIDIA driver brings a problem the old one didn't have:
+games that freeze, a black screen after resuming. Once you are back on a
+version that works, for example by rolling back to the snapshot before the
+update (<<snapshots>>), *Hold driver version* keeps it: it puts a zypper
+lock on each installed NVIDIA driver package, so updates leave them alone
+and update everything else.
+
+A held driver no longer gets fixes, and zypper may also hold back a kernel
+update that needs a newer driver, asking you what to do. Release the hold
+when a fixed driver is out. The *driver hold* row of the status shows
+whether the driver is held.
+
+// BEGIN GENERATED graphics.hold_driver -- written by `yaist docs` from the module's code; edit the code, not this block
+[[graphics.hold_driver]]
+[.operation]
+****
+Keep the installed NVIDIA driver at its version: a zypper lock on each NVIDIA driver package, so updates leave them alone (for example when a newer driver broke something). Kernel updates that need a newer driver can then be held back too, until the driver is released again. Undo with <<graphics.release_driver,Release driver version>>.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+rpm -qa --qf '%{NAME}\n' 'nvidia-*G0[0-9]*' 'kernel-firmware-nvidia-*G0[0-9]*'   # the driver packages
+sudo zypper addlock <each of them>
+----
+****
+// END GENERATED
+
+=== Release driver version
+
+*Release driver version* removes the locks *Hold driver version* added,
+so the next update brings the newest NVIDIA driver again. It only removes
+locks on NVIDIA driver packages; your other zypper locks stay.
+
+// BEGIN GENERATED graphics.release_driver -- written by `yaist docs` from the module's code; edit the code, not this block
+[[graphics.release_driver]]
+[.operation]
+****
+Undo Hold driver version: remove the zypper locks on the NVIDIA driver packages, so updates bring newer NVIDIA drivers again.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+zypper locks
+sudo zypper removelock <each NVIDIA package listed>
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED graphics -- written by `yaist docs` from the module's code; edit the code, not this block
+[[graphics-at-a-glance]]
+=== Graphics at a glance
+
+.Graphics: every operation
+[cols="3,2",options="header"]
+|===
+|Operation |Runs
+|<<graphics.status,Graphics status>> |straight away
+|<<graphics.set_up_driver,Set up driver>> |after you confirm
+|<<graphics.hold_driver,Hold driver version>> |after you confirm
+|<<graphics.release_driver,Release driver version>> |after you confirm
+|===
+// END GENERATED

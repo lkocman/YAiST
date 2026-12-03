@@ -221,6 +221,7 @@ pub const WORDS: &[&str] = &[
     "codecs",
     "forum-themes",
     "gaming",
+    "graphics-nvidia",
     "knowledge",
     "packagekit-lock",
     "report-disk-full",
@@ -245,6 +246,7 @@ pub const SCENES: &[&str] = &[
     "codecs",
     "forum-themes",
     "gaming",
+    "graphics-nvidia",
     "knowledge",
     "packagekit-lock",
     "report-disk-full",
@@ -442,6 +444,28 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
         // (crate::selinux_state reads the scene): not set up (AppArmor), and
         // permissive until the next reboot.
         "selinux-not-set-up" | "selinux-permissive" => vec![Entry::Command("/selinux status".into())],
+        // An NVIDIA laptop after a kernel update, as the graphics health
+        // check reads it (made up: a container has no GPU).
+        "graphics-nvidia" => {
+            let mut t = yaist_core::Table::new(&[("item", "Item"), ("status", "Status"), ("detail", "Detail")]);
+            for row in [
+                ["gpu", "i915", "Intel UHD Graphics 630: the kernel's Intel driver"],
+                ["gpu", "nouveau", "NVIDIA TU117M [GeForce GTX 1650 Mobile / Max-Q]: nouveau, the open-source driver in the kernel (slower, no CUDA)"],
+                ["vulkan", "installed", "Vulkan (Mesa) for Intel: games, Steam and the AI assistant can use the GPU"],
+                ["session", "wayland", "Wayland session"],
+                ["displays", "connected", "eDP-1 1920x1080, HDMI-A-1 2560x1440"],
+                ["kernel module", "broken", "The running kernel 6.17.1-1-default has no NVIDIA kernel module, so the driver can't start. This happens when a kernel update arrives before the matching driver: update the system again (the driver usually follows soon), or start the previous kernel from the boot menu (Boot → Boot by default keeps it). Set up driver installs the module again"],
+                ["secure boot", "check", "Secure Boot is on and a key waits to be enrolled. At the next boot a blue screen (MOK manager) appears: choose Enroll MOK, Continue, Yes, type the password that was set for it, then reboot. Until the key is enrolled, Secure Boot refuses to load the driver"],
+                ["driver hold", "no", "Updates bring newer NVIDIA drivers. Hold driver version keeps this one"],
+                ["mesa", "ok", "Mesa comes from openSUSE"],
+            ] {
+                t.push(row.iter().map(|c| (*c).to_owned()).collect());
+            }
+            vec![
+                Entry::User("my NVIDIA driver stopped working after the update".into()),
+                Entry::Result { title: "Graphics status".into(), action: "graphics.status", shell: reg.shell_for("graphics.status", &Default::default(), d), output: Output::Table(t) },
+            ]
+        }
         // Where the space went (made up: a container has no btrfs with snapper).
         "snapshot-space" => {
             let mut t = yaist_core::Table::new(&[("number", "#"), ("space", "Space it holds"), ("description", "Description"), ("date", "Date")]);
@@ -539,7 +563,7 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
 const FORUM_THEMES: &[[&str; 3]] = &[
     ["Desktop: Plasma, GNOME, Wayland/X11", "1102", "Troubleshoot; knowledge base"],
     ["Boot: GRUB, BLS, EFI, Secure Boot", "623", "Boot, Snapshots"],
-    ["NVIDIA drivers", "434", "Gaming & media: graphics driver"],
+    ["NVIDIA drivers", "434", "Graphics: driver health check"],
     ["zypper update/dup failures", "412", "Packages: update, conflicts as questions"],
     ["Disks, filesystems, encryption", "403", "knowledge base"],
     ["Installation", "385", "knowledge base"],

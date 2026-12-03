@@ -10,8 +10,8 @@
 
 [nvidia]
 level = "helps"
-yaist = "Gaming & media: graphics driver set-up; Assistant: NVIDIA driver for the local model"
-gap = "Health check: module missing for the running kernel, kmp/user-space mismatch, legacy G05, hold a driver version, MOK enrolment"
+yaist = "Graphics: driver set-up, health check (kernel module missing for the running kernel, kmp/user-space mismatch, legacy cards, Secure Boot key waiting for MOK enrolment, nomodeset), hold and release the driver version; Assistant: NVIDIA driver for the local model"
+gap = "Downgrading to an older driver, forced reinstall; the health check is not yet tried on real NVIDIA hardware"
 
 [desktop]
 level = "explains"
@@ -25,8 +25,8 @@ gap = "Display manager and session switch, autologin"
 
 [display]
 level = "helps"
-yaist = "Boot: kernel options (nomodeset, brightness); Troubleshoot: kernel log"
-gap = "Monitor and scaling overview"
+yaist = "Graphics: connected displays, session type (Wayland/X11), nomodeset check; Boot: kernel options (nomodeset, brightness); Troubleshoot: kernel log"
+gap = "Scaling and arranging monitors"
 
 [zypper]
 level = "helps"
@@ -155,8 +155,8 @@ gap = "Knowledge base: immutable Leap, Aeon, MicroOS"
 
 [gpu]
 level = "helps"
-yaist = "Gaming & media: Vulkan for AMD and Intel; Troubleshoot: GPU hangs and resets in the kernel log explained, with updates or the NVIDIA driver as next step"
-gap = "Mesa from openSUSE vs third-party"
+yaist = "Graphics: Vulkan for AMD and Intel, the driver each card uses, Mesa from outside openSUSE; Troubleshoot: GPU hangs and resets in the kernel log explained, with updates or the NVIDIA driver as next step"
+gap = "Switching Mesa back to openSUSE's builds in one step"
 
 [updates]
 level = "helps"

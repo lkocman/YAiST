@@ -135,6 +135,7 @@ screenshots, without the bar; changes don't run there either.
 | `codecs` | full codecs from Packman, waiting for the user's yes |
 | `forum-themes` | the ten most asked themes on forums.opensuse.org and the module for each |
 | `gaming` | everything for gaming in one plan, waiting for the user's yes |
+| `graphics-nvidia` | the Graphics status of an NVIDIA laptop after a kernel update: no kernel module for the running kernel, a Secure Boot key waiting to be enrolled |
 | `knowledge` | a problem others had: the knowledge base's real answers for "black screen after nvidia update" and an assistant reply that keeps to their confidence |
 | `packagekit-lock` | PackageKit holds the zypper lock: stop it, or Retry |
 | `report-disk-full` | a Leap upgrade that ran out of disk space: "Probably not a bug", free space and continue |

@@ -184,6 +184,7 @@ User: update the system -> call packages__update_system
 User: can you uninstall fish -> call packages__remove with packages=fish
 User: uninstall bash -> say other packages that need bash may be removed too, then call packages__remove with packages=bash
 User: set up Steam -> call media__set_up_gaming
+User: my NVIDIA driver stopped working -> call graphics__status, then tell the user what it found and the next step it names
 User: install VLC -> call packages__flatpak_install with app=org.videolan.VLC (desktop apps come from Flathub, per user; command-line tools and system software are RPMs)
 User: am I on the latest Leap? -> call upgrade__latest, then answer yes, or name the newer Leap version
 User: is there a new release? -> call upgrade__latest, then answer about this distribution only

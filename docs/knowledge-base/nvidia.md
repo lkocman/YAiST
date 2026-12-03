@@ -6,7 +6,7 @@ NVIDIA problems are the most common hardware topic on the forum: 434 topics over
 
 On Tumbleweed a new kernel (6.18 in December 2025, 7.0 in April 2026) can arrive before the matching NVIDIA kernel module works with it. The usual symptom is a black screen as soon as the nvidia module loads, or a system that no longer reaches the desktop. What helped: boot the previous kernel from the GRUB menu (Advanced options) or roll back to the snapshot from before the update, hold off on further updates, then update again once a fixed driver (`nvidia-open-driver-G06-signed-kmp-default`) or snapshot is out. One thread was fixed in the 20260529 snapshot, another by driver 580.119.02.
 
-In YAiST: "Snapshots → Roll back" (roll back to the snapshot "before ..." the update), "Boot → Kernels" and "Boot → Boot by default" to start the older kernel, "Packages → Update system" once the fix is out.
+In YAiST: "Graphics → Graphics status" tells whether the running kernel has no NVIDIA module; "Snapshots → Roll back" (roll back to the snapshot "before ..." the update), "Boot → Kernels" and "Boot → Boot by default" to start the older kernel, "Packages → Update system" once the fix is out.
 
 Threads: [Black screen after 20260428](https://forums.opensuse.org/t/193454), [Drivers after kernel update to 6.18](https://forums.opensuse.org/t/190209)
 
@@ -33,7 +33,7 @@ Confidence: medium (accepted, answered by a moderator, 3 likes, but a transient 
 
 Early 2025 reports: with the 570 driver on Tumbleweed the second screen was not detected, or the computer could not suspend and resume. What people did: go back to the 550 production driver and lock it so updates do not replace it. One user solved a suspend problem on a GTX 1050 Ti this way; another used suse-prime, which made things worse. The details are in a linked thread and are specific to that driver generation. Today's drivers (580 and newer) are a different situation, so try the current driver first.
 
-In YAiST: not yet: pinning a driver version (a package lock) and downgrading to an older one. "Troubleshoot → Collect logs (suspend)" gathers the logs for a bug report.
+In YAiST: "Graphics → Hold driver version" keeps the driver at its version (a zypper lock) and "Release driver version" undoes it; downgrading to an older one is not yet. "Troubleshoot → Collect logs (suspend)" gathers the logs for a bug report.
 
 Threads: [Nvidia not working](https://forums.opensuse.org/t/182858), [NVIDIA and suspend](https://forums.opensuse.org/t/182545)
 
@@ -43,7 +43,7 @@ Confidence: low (old 570-era workaround, one-line answers, no likes); reviewed: 
 
 What people tried: on Tumbleweed, `zypper install-new-recommends --repo repo-non-free` installed the driver but the laptop kept using the AMD GPU (a hybrid-graphics problem, not solved there); a manual install of the whole package list failed with conflicts between the "open" and the proprietary driver and with `nothing provides 'libcrypto.so.1.1()(64bit)'`. On Leap 15.6 (end of life since 2026) the packages in the repository were at different versions. The answer there: the open driver stays at the last version, and to move to a newer one choose the proprietary driver with the meta packages `nvidia-driver-G06-kmp-meta` and `nvidia-userspace-meta-G06`, so all parts match; and do not run an end-of-life release in production. The first two threads have no clear fix.
 
-In YAiST: "Gaming & media → Set up (graphics)" installs the NVIDIA drivers for the detected card; "AI assistant → Set up" does the same for the local assistant.
+In YAiST: "Graphics → Set up driver" installs the NVIDIA drivers for the detected card; "AI assistant → Set up" does the same for the local assistant. "Graphics → Graphics status" checks the driver: kernel module missing for the running kernel, versions that do not match, a Secure Boot key waiting to be enrolled.
 
 Threads: [Tumbleweed install with Nvidia](https://forums.opensuse.org/t/182513), [NVIDIA driver maintenance on 15.6](https://forums.opensuse.org/t/193989)
 
@@ -72,7 +72,7 @@ zypper ll
 
 Remove the locks later with `zypper removelock` so you get driver and security updates again; locked packages can also block `zypper dup`.
 
-In YAiST: Snapshots → Roll back; locking packages is not yet.
+In YAiST: Snapshots → Roll back; Graphics → Hold driver version locks the NVIDIA driver packages.
 
 Threads: [Nvidia 580.76 drivers cause system freeze or app crash when launching steam games](https://forums.opensuse.org/t/187543)
 

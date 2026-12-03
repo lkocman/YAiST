@@ -841,6 +841,10 @@ impl Jobs {
                 self.next_id = self.next_id.max(p.id + 1);
                 module.get_or_insert(p.spec.module());
             }
+            // A result shows next to its module's panel.
+            if let Entry::Result { action, .. } = e {
+                module.get_or_insert(action.split_once('.').map_or(*action, |(m, _)| m));
+            }
         }
         self.demo.queue = entries.into();
         self.demo.module = module;

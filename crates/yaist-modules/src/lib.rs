@@ -7,6 +7,7 @@ pub mod community;
 mod containers;
 mod firewall;
 mod flatpak;
+mod graphics;
 pub mod handbook;
 mod helper;
 pub mod knowledge;
@@ -59,6 +60,7 @@ pub fn registry() -> Registry {
     repos::register(&mut reg);
     upgrade::register(&mut reg);
     release_notes::register(&mut reg);
+    graphics::register(&mut reg);
     boot::register(&mut reg);
     softreboot::register(&mut reg);
     snapshots::register(&mut reg);

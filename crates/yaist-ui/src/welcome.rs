@@ -131,7 +131,7 @@ pub fn start_items(d: &Distro) -> Vec<StartItem> {
         },
         StartItem {
             title: "Gaming & media",
-            text: "The graphics driver (NVIDIA too), Steam and controllers, set up for this system.",
+            text: "Steam, controllers and the graphics driver (NVIDIA too), set up for this system.",
             start: Start::Module("media"),
         },
         StartItem {
@@ -205,6 +205,7 @@ pub const ROTATE_SECS: u64 = 20;
 const PICK_FROM: &[&str] = &[
     "packages",
     "media",
+    "graphics",
     "troubleshoot",
     "knowledge",
     "snapshots",
@@ -305,7 +306,13 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
         ],
         "printers" => vec!["Find my printer", "Print a test page", "Set up my HP printer", "Cancel all print jobs"],
         "containers" => vec!["Give me an Ubuntu box", "Which boxes do I have?", "Update my Tumbleweed box", "Add VS Code from my box to the menu"],
-        "media" => vec!["Set up Steam", "Set up the graphics driver", "Play all video formats", "What's set up for gaming?"],
+        "media" => vec!["Set up Steam", "Play all video formats", "Set up streaming with OBS", "What's set up for gaming?"],
+        "graphics" => vec![
+            "Is my graphics driver working?",
+            "Install the NVIDIA driver",
+            "Keep my NVIDIA driver at this version",
+            "Which displays are connected?",
+        ],
         "assistant" => {
             vec!["Can this computer run the assistant?", "Install the NVIDIA driver", "Make the assistant use my NVIDIA card", "Set up the assistant"]
         }
