@@ -422,14 +422,15 @@ impl App {
                     self.acts.push(Act::Submit("/demo exit".into()));
                 }
                 if let Some((i, n)) = demo.step {
-                    if i + 1 < n && widgets::badge_button(ui, "Next ›", Some(t.brand)).clicked() {
+                    if i + 1 < n && widgets::badge_button(ui, "Next ›", None).clicked() {
                         self.acts.push(Act::Submit("/demo next".into()));
+                    }
+                    let (label, cmd) = if demo.playing { ("Pause", "/demo pause") } else { ("Play", "/demo play") };
+                    if widgets::badge_button(ui, label, Some(t.brand)).clicked() {
+                        self.acts.push(Act::Submit(cmd.into()));
                     }
                     if i > 0 && widgets::badge_button(ui, "‹ Back", None).clicked() {
                         self.acts.push(Act::Submit("/demo back".into()));
-                    }
-                    if demo.kiosk {
-                        widgets::hud(ui, "plays by itself", t.invert_fg);
                     }
                 }
             });

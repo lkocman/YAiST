@@ -1209,9 +1209,9 @@ impl App {
         let t = &self.t;
         let Some(d) = &s.demo else { return Vec::new() };
         let what = if d.live { "demo · changes run in this container" } else { "demo · nothing changes" };
+        let pause = if d.playing { "pause" } else { "play" };
         let step = match d.step {
-            Some((i, n)) if i + 1 < n => format!("{}/{} {} · /demo next, back, exit", i + 1, n, d.title),
-            Some((i, n)) => format!("{}/{} {} · /demo exit", i + 1, n, d.title),
+            Some((i, n)) => format!("{}/{} {} · /demo {pause}, back, next, exit", i + 1, n, d.title),
             None => format!("{} · /demo exit", d.title),
         };
         vec![Span::raw("  "), self.badge(what, t.warn), Span::raw(" "), self.hud(&step, t.ink)]

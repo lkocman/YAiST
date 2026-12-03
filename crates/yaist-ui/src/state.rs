@@ -182,8 +182,8 @@ pub struct DemoBar {
     /// Which stop of the demo (from 0) and how many there are; `None` for a
     /// single scene.
     pub step: Option<(usize, usize)>,
-    /// Plays by itself (`YAIST_DEMO_KIOSK`).
-    pub kiosk: bool,
+    /// Plays by itself: the bar offers Pause, else Play.
+    pub playing: bool,
     /// Changes really run: only in a throwaway container (`YAIST_DEMO_LIVE`).
     pub live: bool,
 }

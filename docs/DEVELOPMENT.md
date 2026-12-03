@@ -97,25 +97,28 @@ In the planned design all of this moves into a privileged `yaistd` daemon.
 
 ## Demos
 
-Type `/demo` to walk through what YAiST does, one stop at a time: the
-stops are in `TOUR` in [crates/yaist-ui/src/demo.rs](../crates/yaist-ui/src/demo.rs),
-each a title, a few sentences and usually one of the scenes below. A bar
-under the header (a badge in the TUI) has Back, Next and Exit demo;
-`/demo next`, `/demo back` and `/demo exit` do the same, and `/clear`
-ends the demo too.
+Type `/demo` and YAiST shows what it does by itself, one stop at a time:
+the stops are in `TOUR` in [crates/yaist-ui/src/demo.rs](../crates/yaist-ui/src/demo.rs),
+each a title, a few sentences and usually one of the scenes below. While it
+plays, a stop's cards come one by one (`ENTRY_GAP`, 1.5 s apart), and the
+stop stays for the time to read it (`hold`: about four words a second,
+6 to 16 s); using the window holds the next stop back. The demo stops at
+the last stop. A bar under the header (a badge in the TUI) has Back,
+Pause or Play, Next and Exit demo; `/demo back|pause|play|next|exit` do
+the same (without a line in the conversation), and `/clear` ends the demo
+too.
 
 While the demo is on, **confirming a change doesn't run it**: the card
 says what would have happened. The session checks this in the one place
 that runs changes, so panel buttons, Retry and the assistant's plans are
 covered too. Reads still run. Two variables change that:
 
-- `YAIST_DEMO_KIOSK=<seconds>` (at least 5; anything else means 20) starts
-  the demo at launch and moves on by itself, looping, for a conference
-  kiosk. Using the window holds the next stop back by one interval.
+- `YAIST_DEMO_KIOSK=1` starts the demo at launch and loops it, for a
+  conference kiosk.
 - `YAIST_DEMO_LIVE=1` lets confirmed changes run, and only inside a
   container (podman's `/run/.containerenv` or docker's `/.dockerenv`).
 
-`scripts/demo.sh [--live] [--kiosk[=SECONDS]] [tumbleweed|leap]` runs the
+`scripts/demo.sh [--live] [--kiosk] [tumbleweed|leap]` runs the
 GUI in a throwaway container on the desktop's Wayland session (needs a
 built `target/debug/yaist-gui`). To record a video of the demo, run it with
 `--kiosk` and record the window with the desktop's screen recorder (or
@@ -130,6 +133,7 @@ screenshots, without the bar; changes don't run there either.
 | Scene | Shows |
 |---|---|
 | `codecs` | full codecs from Packman, waiting for the user's yes |
+| `forum-themes` | the ten most asked themes on forums.opensuse.org and the module for each |
 | `gaming` | everything for gaming in one plan, waiting for the user's yes |
 | `packagekit-lock` | PackageKit holds the zypper lock: stop it, or Retry |
 | `report-disk-full` | a Leap upgrade that ran out of disk space: "Probably not a bug", free space and continue |
@@ -168,7 +172,7 @@ The GUI takes one shot and quits when told:
 | `YAIST_DEMO_CONFIRM` | `1` confirms the plan the request raises |
 | `YAIST_DEMO_CLICK` | `x,y[,clicks[,seconds]]` clicks there (2 for a double-click), after 2 seconds or as given |
 | `YAIST_DEMO_SCENE` | shows a demo scene at start, without the `/demo` line or the demo bar |
-| `YAIST_DEMO_KIOSK` | `<seconds>` (5 or more, else 20): plays `/demo` by itself from the start and loops, for a kiosk |
+| `YAIST_DEMO_KIOSK` | `1` starts `/demo` at launch and loops it, for a kiosk |
 | `YAIST_DEMO_LIVE` | `1` lets changes confirmed in the demo run; only inside a container (`scripts/demo.sh --live`) |
 | `YAIST_DEMO_TYPE` | types this into the conversation input at start, without sending it; each tab presses Tab (e.g. `$'/demo \t\t'` shows the completion) |
 

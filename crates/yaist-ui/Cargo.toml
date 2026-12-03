@@ -13,3 +13,7 @@ yaist-agent = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
+
+[dev-dependencies]
+# Paused time, for the self-driving demo.
+tokio = { workspace = true, features = ["test-util"] }

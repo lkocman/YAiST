@@ -545,8 +545,16 @@ struct Demo {
     on: bool,
     /// The stop of [`crate::demo::TOUR`] shown, when the demo walks through.
     stop: Option<usize>,
-    /// Plays by itself: the time per stop, and when the next one comes.
-    kiosk: Option<(Duration, tokio::time::Instant)>,
+    /// Plays by itself (`/demo` does, unless paused).
+    playing: bool,
+    /// Starts again after the last stop (`YAIST_DEMO_KIOSK`).
+    looping: bool,
+    /// The stop's entries still to come, one at a time while playing.
+    queue: VecDeque<Entry>,
+    /// The module to show once the stop is up.
+    module: Option<&'static str>,
+    /// When the next entry or the next stop comes.
+    next_at: Option<tokio::time::Instant>,
 }
 
 /// A change that ran to its end, back from its task.
@@ -561,25 +569,21 @@ impl Jobs {
     /// Commands in order, except that a confirmed change runs in a task of
     /// its own: the conversation goes on while an upgrade takes its time.
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>, mut done_rx: mpsc::UnboundedReceiver<Finished>) {
-        // A conference kiosk: the demo plays from the start, by itself.
-        if let Some(every) = crate::demo::kiosk() {
-            self.demo.kiosk = Some((every, tokio::time::Instant::now() + every));
+        // A conference kiosk: the demo plays from the start, and loops.
+        if crate::demo::kiosk() {
+            self.demo.looping = true;
+            self.demo.playing = true;
             self.tour(0);
         }
         loop {
-            let next_stop = self.demo.kiosk.map(|(_, at)| at);
+            let next_stop = self.demo.next_at;
             let cmd = tokio::select! {
                 Some(f) = done_rx.recv() => {
                     self.finish(f);
                     continue;
                 }
                 _ = tokio::time::sleep_until(next_stop.unwrap_or_else(tokio::time::Instant::now)), if next_stop.is_some() => {
-                    // A change running (in a live demo): let it finish first.
-                    if self.running.is_none() {
-                        let next = self.demo.stop.map_or(0, |i| (i + 1) % crate::demo::TOUR.len());
-                        self.tour(next);
-                    }
-                    self.kiosk_wait();
+                    self.demo_tick();
                     continue;
                 }
                 cmd = rx.recv() => match cmd {
@@ -587,8 +591,10 @@ impl Jobs {
                     None => break,
                 },
             };
-            // Someone is using the kiosk: give them the time of a stop.
-            self.kiosk_wait();
+            // Someone is using the window: give them a stop's time.
+            if !matches!(&cmd, Cmd::Submit(t) if t.starts_with("/demo")) {
+                self.demo_hold();
+            }
             match cmd {
                 Cmd::Submit(text) => self.submit(text.trim()).await,
                 Cmd::Propose { action, raw } => {
@@ -619,6 +625,7 @@ impl Jobs {
                     // with changes kept from running.
                     self.demo.on = true;
                     self.show_scene(&name, None);
+                    self.flush_stop();
                 }
             }
         }
@@ -664,15 +671,31 @@ impl Jobs {
         self.sh.busy(None);
     }
 
-    /// Adds the made-up scene `name`, or lists the scenes.
-    /// `/demo`: the demo from the start; `/demo next|back|exit`; or one
-    /// scene by name.
+    /// `/demo`: the demo, playing by itself; `/demo next|back|pause|play|exit`;
+    /// or one scene by name.
     fn demo(&mut self, name: &str) {
         let last = crate::demo::TOUR.len() - 1;
         match name {
-            "" => return self.tour(0),
+            "" => {
+                self.demo.playing = true;
+                return self.tour(0);
+            }
             "next" => return self.tour(self.demo.stop.map_or(0, |i| (i + 1).min(last))),
             "back" => return self.tour(self.demo.stop.map_or(0, |i| i.saturating_sub(1))),
+            "pause" => {
+                self.demo.playing = false;
+                self.flush_stop();
+                self.demo.next_at = None;
+                return self.update_bar();
+            }
+            "play" => {
+                self.demo.playing = true;
+                if self.demo.stop.is_none() {
+                    return self.tour(0);
+                }
+                self.demo_hold();
+                return self.update_bar();
+            }
             "exit" | "stop" | "off" => return self.end_demo(),
             _ => {}
         }
@@ -683,41 +706,58 @@ impl Jobs {
         }
         self.demo.on = true;
         self.demo.stop = None;
-        self.sh.update(|s| s.demo = Some(DemoBar { title: name.to_owned(), step: None, kiosk: false, live: crate::demo::live() }));
+        self.demo.playing = false;
+        self.demo.next_at = None;
+        self.sh.update(|s| s.demo = Some(DemoBar { title: name.to_owned(), step: None, playing: false, live: crate::demo::live() }));
         self.show_scene(name, None);
+        self.flush_stop();
     }
 
-    /// Shows stop `i` of the demo on a clean conversation.
+    /// The demo bar for the stop shown.
+    fn update_bar(&mut self) {
+        let Some(i) = self.demo.stop else { return };
+        let bar = DemoBar {
+            title: crate::demo::TOUR[i].title.to_owned(),
+            step: Some((i, crate::demo::TOUR.len())),
+            playing: self.demo.playing,
+            live: crate::demo::live(),
+        };
+        self.sh.update(|s| s.demo = Some(bar));
+    }
+
+    /// Shows stop `i` of the demo on a clean conversation: while playing,
+    /// its entries come one by one, so people can follow.
     fn tour(&mut self, i: usize) {
         let Some(stop) = crate::demo::TOUR.get(i) else { return };
         self.cancel_all();
         self.agent.clear();
         self.demo.on = true;
         self.demo.stop = Some(i);
-        let bar = DemoBar {
-            title: stop.title.to_owned(),
-            step: Some((i, crate::demo::TOUR.len())),
-            kiosk: self.demo.kiosk.is_some(),
-            live: crate::demo::live(),
-        };
-        self.sh.update(|s| {
-            s.conversation.clear();
-            s.demo = Some(bar);
-        });
+        self.demo.queue.clear();
+        self.update_bar();
+        self.sh.update(|s| s.conversation.clear());
         self.sh.push(Entry::Notice(format!("{}\n\n{}", stop.title, stop.pitch)));
         let module = (!stop.module.is_empty()).then_some(stop.module);
         if stop.scene.is_empty() {
             crate::demo::set_pretend(None);
             self.unpin_snapshots();
-            if let Some(m) = module {
-                self.sh.focus_module(m);
-            }
+            self.demo.module = module;
         } else {
             self.show_scene(stop.scene, module);
         }
+        if let Some(m) = self.demo.module {
+            self.sh.focus_module(m);
+        }
+        if self.demo.playing {
+            // Words only: the time to read them; else the first card soon.
+            let wait = if self.demo.queue.is_empty() { crate::demo::hold(stop) } else { crate::demo::ENTRY_GAP };
+            self.demo.next_at = Some(tokio::time::Instant::now() + wait);
+        } else {
+            self.flush_stop();
+        }
     }
 
-    /// Puts scene `name`'s cards up and shows its module (or `module`).
+    /// Queues scene `name`'s cards and picks its module (or `module`).
     fn show_scene(&mut self, name: &str, module: Option<&'static str>) {
         let Some(entries) = crate::demo::scene(name, &self.sh.reg, &self.sh.ctx.distro, self.next_id) else { return };
         crate::demo::set_pretend(Some(name));
@@ -734,21 +774,68 @@ impl Jobs {
         if name.starts_with("selinux-") {
             module.get_or_insert("selinux");
         }
-        for e in entries {
-            if let Entry::Plan(p) = &e {
+        for e in &entries {
+            if let Entry::Plan(p) = e {
                 self.next_id = self.next_id.max(p.id + 1);
                 module.get_or_insert(p.spec.module());
             }
-            self.sh.push(e);
         }
+        self.demo.queue = entries.into();
+        self.demo.module = module;
         if let Some(m) = module {
             self.sh.focus_module(m);
+        }
+    }
+
+    /// Everything the stop still has, at once.
+    fn flush_stop(&mut self) {
+        while let Some(e) = self.demo.queue.pop_front() {
+            self.sh.push(e);
+        }
+    }
+
+    /// The demo's clock: the stop's next entry, else the next stop.
+    fn demo_tick(&mut self) {
+        let now = tokio::time::Instant::now();
+        if let Some(e) = self.demo.queue.pop_front() {
+            self.sh.push(e);
+            let i = self.demo.stop.unwrap_or(0);
+            let wait = if self.demo.queue.is_empty() { crate::demo::hold(&crate::demo::TOUR[i]) } else { crate::demo::ENTRY_GAP };
+            self.demo.next_at = Some(now + wait);
+            return;
+        }
+        // A change running (in a live demo): let it finish first.
+        if self.running.is_some() {
+            self.demo.next_at = Some(now + crate::demo::ENTRY_GAP);
+            return;
+        }
+        let last = crate::demo::TOUR.len() - 1;
+        match self.demo.stop {
+            Some(i) if i < last => self.tour(i + 1),
+            _ if self.demo.looping => self.tour(0),
+            // The end: "Your turn" stays up.
+            _ => {
+                self.demo.playing = false;
+                self.demo.next_at = None;
+                self.update_bar();
+            }
+        }
+    }
+
+    /// Someone uses the window while the demo plays: the next stop waits.
+    fn demo_hold(&mut self) {
+        if !self.demo.playing || !self.demo.queue.is_empty() {
+            return;
+        }
+        if let Some(i) = self.demo.stop {
+            self.demo.next_at = Some(tokio::time::Instant::now() + crate::demo::hold(&crate::demo::TOUR[i]));
         }
     }
 
     /// Back to the real system: changes run again when confirmed.
     fn end_demo(&mut self) {
         let was_on = self.demo.on;
+        self.flush_stop();
         self.demo = Demo::default();
         crate::demo::set_pretend(None);
         self.unpin_snapshots();
@@ -761,13 +848,6 @@ impl Jobs {
     fn unpin_snapshots(&self) {
         self.sh.snapshots_pinned.store(false, std::sync::atomic::Ordering::SeqCst);
         self.sh.reread_snapshots();
-    }
-
-    /// The kiosk's next stop comes a stop's time from now.
-    fn kiosk_wait(&mut self) {
-        if let Some((every, at)) = &mut self.demo.kiosk {
-            *at = tokio::time::Instant::now() + *every;
-        }
     }
 
     async fn submit(&mut self, text: &str) {
@@ -793,7 +873,10 @@ impl Jobs {
         }
         // The demo, or one of its scenes.
         if let Some(name) = text.strip_prefix("/demo").filter(|r| r.is_empty() || r.starts_with(' ')) {
-            self.sh.push(Entry::Command(text.to_owned()));
+            // Moving through the demo isn't worth a line in it.
+            if !crate::demo::COMMANDS.contains(&name.trim()) {
+                self.sh.push(Entry::Command(text.to_owned()));
+            }
             self.demo(name.trim());
             return;
         }
@@ -1240,5 +1323,31 @@ mod tests {
         tx.send(Cmd::Confirm(2)).unwrap();
         until(&state, "the change to run", |s| status(s, 2) == Some(PlanStatus::Running)).await;
         release.notify_one();
+    }
+
+    fn notices(s: &State) -> Vec<String> {
+        s.conversation.iter().filter_map(|e| if let Entry::Notice(n) = e { Some(n.clone()) } else { None }).collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_demo_drives_itself_and_pauses() {
+        let (tx, state, _release) = jobs();
+        tx.send(Cmd::Submit("/demo".into())).unwrap();
+        let first = crate::demo::TOUR[0].title;
+        until(&state, "the first stop", |s| notices(s).iter().any(|n| n.starts_with(first))).await;
+        assert!(state.lock().unwrap().demo.as_ref().is_some_and(|d| d.playing && d.step == Some((0, crate::demo::TOUR.len()))));
+
+        // After the time to read it, the next stop comes by itself.
+        tokio::time::sleep(crate::demo::hold(&crate::demo::TOUR[0]) + Duration::from_secs(2)).await;
+        let second = crate::demo::TOUR[1].title;
+        until(&state, "the second stop", |s| notices(s).iter().any(|n| n.starts_with(second))).await;
+
+        // Paused, it stays.
+        tx.send(Cmd::Submit("/demo pause".into())).unwrap();
+        until(&state, "the pause", |s| s.demo.as_ref().is_some_and(|d| !d.playing)).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(state.lock().unwrap().demo.as_ref().and_then(|d| d.step), Some((1, crate::demo::TOUR.len())));
+        // No "/demo pause" line in the conversation.
+        assert!(!state.lock().unwrap().conversation.iter().any(|e| matches!(e, Entry::Command(c) if c.starts_with("/demo"))));
     }
 }

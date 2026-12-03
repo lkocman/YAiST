@@ -36,7 +36,8 @@ pub const TOUR: &[Stop] = &[
         title: "Welcome to YAiST",
         pitch: "YAiST looks after an openSUSE system: updates, upgrades, drivers, codecs, snapshots, and what to do when something breaks. \
 Ask in your own words (a local AI model, optional and private) or use the panels and /commands. Every change is a plan you confirm, \
-with the terminal commands behind it.\n\nThis is a demo: confirming a plan here changes nothing on this computer. Next › goes on.",
+with the terminal commands behind it.\n\nThis is a demo: it plays by itself, and confirming a plan here changes nothing on this computer. \
+Pause stops it, Back and Next go through it at your pace.",
         scene: "",
         module: "welcome",
     },
@@ -46,12 +47,12 @@ with the terminal commands behind it.\n\nThis is a demo: confirming a plan here 
 The most asked: the desktop, booting, NVIDIA drivers, failed updates, disks, installing, the network, release upgrades and repositories. \
 So Troubleshoot, updates, upgrades and booting come first in the sidebar. For each theme, a knowledge base collects the answers that worked, \
 with links to the threads and how far to trust them.",
-        scene: "",
+        scene: "forum-themes",
         module: "troubleshoot",
     },
     Stop {
         title: "See what an update brings",
-        pitch: "Before an update runs, YAiST shows what it brings: a new kernel, security fixes, how much to download. Press Run: in the demo nothing is installed.",
+        pitch: "Before an update runs, YAiST shows what it brings: a new kernel, security fixes, how much to download. In the demo, Run installs nothing.",
         scene: "update-preview",
         module: "",
     },
@@ -168,12 +169,21 @@ pub fn live() -> bool {
         && (std::path::Path::new("/run/.containerenv").exists() || std::path::Path::new("/.dockerenv").exists())
 }
 
-/// Seconds per stop when the demo plays by itself (`YAIST_DEMO_KIOSK`, for
-/// a conference kiosk): `1` or an empty value mean the default, 20.
-pub fn kiosk() -> Option<std::time::Duration> {
-    let v = std::env::var("YAIST_DEMO_KIOSK").ok()?;
-    let secs = v.trim().parse::<u64>().ok().filter(|s| *s >= 5).unwrap_or(20);
-    Some(std::time::Duration::from_secs(secs))
+/// Whether the demo starts at launch and loops (`YAIST_DEMO_KIOSK=1`, for
+/// a conference kiosk).
+pub fn kiosk() -> bool {
+    std::env::var("YAIST_DEMO_KIOSK").is_ok_and(|v| !v.is_empty() && v != "0")
+}
+
+/// Between one entry of a stop and the next while the demo plays: time to
+/// see what came.
+pub const ENTRY_GAP: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// How long a stop stays once all of it is up: time to read its words
+/// (about four words a second), 6 to 16 seconds.
+pub fn hold(stop: &Stop) -> std::time::Duration {
+    let words = stop.title.split_whitespace().count() + stop.pitch.split_whitespace().count();
+    std::time::Duration::from_millis((3000 + 250 * words as u64).clamp(6000, 16000))
 }
 
 static PRETEND: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -190,14 +200,17 @@ pub fn pretended() -> Option<String> {
 }
 
 /// What `/demo` takes besides a scene.
-pub const COMMANDS: &[&str] = &["next", "back", "exit"];
+pub const COMMANDS: &[&str] = &["next", "back", "pause", "play", "exit"];
 
 /// `/demo`'s words for completion: its commands, then the scenes.
 pub const WORDS: &[&str] = &[
     "next",
     "back",
+    "pause",
+    "play",
     "exit",
     "codecs",
+    "forum-themes",
     "gaming",
     "packagekit-lock",
     "report-disk-full",
@@ -220,6 +233,7 @@ pub const WORDS: &[&str] = &[
 /// The scenes, for `/demo` completion and the error message on a typo.
 pub const SCENES: &[&str] = &[
     "codecs",
+    "forum-themes",
     "gaming",
     "packagekit-lock",
     "report-disk-full",
@@ -328,6 +342,20 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                 "could not read zypper's output: unexpected end of stream at 41:7",
             ),
         ],
+        // The most asked themes and what YAiST does for each: the forum
+        // analysis (docs/forums/README.md, 2 Dec 2024 to 1 Dec 2026).
+        "forum-themes" => {
+            let mut t = yaist_core::Table::new(&[("theme", "What people ask"), ("topics", "Topics"), ("yaist", "In YAiST")]);
+            for row in FORUM_THEMES {
+                t.push(row.iter().map(|c| (*c).to_owned()).collect());
+            }
+            vec![Entry::Result {
+                title: "Most asked on forums.opensuse.org, Dec 2024 to Nov 2026".into(),
+                action: "troubleshoot.overview",
+                shell: vec!["scripts/forum-report.py themes".into()],
+                output: Output::Table(t),
+            }]
+        }
         // Everything for gaming, waiting for the user's yes.
         "gaming" => vec![
             Entry::User("set up my computer for gaming".into()),
@@ -471,6 +499,21 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
         _ => return None,
     })
 }
+
+/// The ten most asked themes (docs/forums/README.md), with the module
+/// that answers each.
+const FORUM_THEMES: &[[&str; 3]] = &[
+    ["Desktop: Plasma, GNOME, Wayland/X11", "1102", "Troubleshoot; knowledge base"],
+    ["Boot: GRUB, BLS, EFI, Secure Boot", "623", "Boot, Snapshots"],
+    ["NVIDIA drivers", "434", "Gaming & media: graphics driver"],
+    ["zypper update/dup failures", "412", "Packages: update, conflicts as questions"],
+    ["Disks, filesystems, encryption", "403", "knowledge base"],
+    ["Installation", "385", "knowledge base"],
+    ["Network: Wi-Fi, Ethernet, DNS, VPN", "317", "Network, Firewall"],
+    ["Release upgrades", "301", "Upgrade, with release notes"],
+    ["Repositories and mirrors", "292", "Repositories"],
+    ["Kernel, modules, kmp", "268", "Boot, Troubleshoot"],
+];
 
 /// A Leap system with a kernel update among a few others.
 fn sample_updates(dup: bool) -> yaist_modules::UpdatePreview {

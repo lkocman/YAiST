@@ -4,18 +4,17 @@
 # desktop's Wayland session, like scripts/screenshots.sh. With --live,
 # changes confirmed in the demo really run, inside the container only
 # (YAIST_DEMO_LIVE works nowhere else); without it they don't run at all.
-# --kiosk plays the demo by itself and loops (default 20 s a stop).
+# --kiosk starts the demo at launch and loops it.
 # Needs a built target/debug/yaist-gui (scripts/build-in-container.sh build).
 #
-#   scripts/demo.sh [--live] [--kiosk[=SECONDS]] [tumbleweed|leap]
+#   scripts/demo.sh [--live] [--kiosk] [tumbleweed|leap]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LIVE= KIOSK= IMAGE=registry.opensuse.org/opensuse/tumbleweed:latest
 for a in "$@"; do
     case $a in
         --live) LIVE=1 ;;
-        --kiosk) KIOSK=20 ;;
-        --kiosk=*) KIOSK=${a#--kiosk=} ;;
+        --kiosk) KIOSK=1 ;;
         tumbleweed) IMAGE=registry.opensuse.org/opensuse/tumbleweed:latest ;;
         leap) IMAGE=registry.opensuse.org/opensuse/leap:16.0 ;;
         *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2 ;;

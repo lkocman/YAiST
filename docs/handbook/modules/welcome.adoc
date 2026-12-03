@@ -76,12 +76,14 @@ chat and the events calendar, are in the Community module.
 
 [[welcome-demo]]
 To see what YAiST can do without changing anything, type `/demo`. It
-walks through YAiST one stop at a time: checking an update before it
+plays by itself, one stop at a time: checking an update before it
 runs, upgrading with the release notes that concern your system, telling
 whose bug a failure is and preparing the report, gaming and codecs in one
-plan, snapshots and SELinux. A bar under the header shows where you are,
-with *‹ Back*, *Next ›* and *Exit demo* (in the terminal: `/demo next`,
-`/demo back`, `/demo exit`). While the demo is on, nothing changes on
+plan, snapshots and SELinux. Each stop builds up step by step and
+stays long enough to read. A bar under the header shows where you are,
+with *‹ Back*, *Pause* (then *Play*), *Next ›* and *Exit demo* (in the
+terminal: `/demo back`, `/demo pause`, `/demo play`, `/demo next`,
+`/demo exit`). While the demo is on, nothing changes on
 your computer: you can press *Run* on any plan, and the card only says
 what would have happened. *Exit demo* or `/clear` brings back the real
 system.
