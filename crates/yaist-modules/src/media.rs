@@ -9,7 +9,7 @@ use anyhow::{bail, Result};
 use yaist_core::shell_quote as sq;
 use yaist_core::{ActionSpec, Context, Distro, ModuleSpec, Output, Param, Registry, Risk, Table};
 
-use crate::{flatpak, helper, packages, zypper};
+use crate::{flatpak, helper, packages, vendors, zypper};
 
 const STEAM_FLATPAK: &str = "com.valvesoftware.Steam";
 const OBS_FLATPAK: &str = "com.obsproject.Studio";
@@ -67,6 +67,14 @@ const PACKMAN: ActionSpec = ActionSpec {
     params: &[],
 };
 
+const OPENSUSE_CODECS: ActionSpec = ActionSpec {
+    id: "media.opensuse_codecs",
+    title: "Codecs back to openSUSE",
+    description: "Switch the codecs (ffmpeg, GStreamer, VLC and everything else openSUSE builds) back from Packman to openSUSE's own builds, the way back from Full codecs without a rollback: the same as packages.switch_to_opensuse. Takes a snapshot first, runs zypper dup --from each enabled openSUSE repository --allow-vendor-change, then disables (default), removes or keeps Packman. Some formats (H.265, AAC encoding) may then not play in RPM apps; Flatpak apps bring their own codecs. Fixes update conflicts caused by Packman.",
+    risk: Risk::Dangerous,
+    params: &[vendors::PACKMAN_PARAM],
+};
+
 pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "media",
@@ -94,6 +102,10 @@ pub fn register(reg: &mut Registry) {
         let out = helper::run(&ctx, &["codecs-packman"]).await?;
         Ok(Output::Done(packman_done(&out)))
     });
+
+    reg.action(OPENSUSE_CODECS, |ctx, args| async move { Ok(Output::Done(vendors::switch(&ctx, args.str("packman")).await?)) });
+    reg.already_done(OPENSUSE_CODECS.id, |ctx, args| async move { vendors::nothing_to_switch(&ctx, args.str("packman")).await });
+    reg.shell(OPENSUSE_CODECS.id, |a, d| vendors::switch_shell(a.str("packman"), d));
 
     reg.shell(STATUS.id, |_, _| {
         vec!["lspci | grep -iE 'vga|3d'".into(), "rpm -q steam steam-devices selinux-policy-targeted-gaming".into(), "flatpak remotes --user".into()]
@@ -272,9 +284,11 @@ async fn status(ctx: &Context) -> Result<Output> {
     );
     let h264 = rpm_installed(ctx, "libopenh264-8").await && rpm_installed(ctx, "mozilla-openh264").await;
     row(&mut t, "openh264", if h264 { "installed" } else { "missing" }, "Official H.264 codec for video calls and browsers".into());
-    let packman = zypper::query(ctx, &["repos"]).await.map(|x| x.contains("packman")).unwrap_or(false);
+    let packman = vendors::packman_enabled(ctx).await;
     let packman_detail = if d.transactional {
         "not for immutable systems: use Flatpak apps, they bring their own codecs"
+    } else if packman {
+        "Codecs come from the third-party Packman repository; Codecs back to openSUSE switches them back to openSUSE's builds"
     } else {
         "Full codecs from the third-party Packman repository (Full codecs button)"
     };

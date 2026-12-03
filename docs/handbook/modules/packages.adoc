@@ -527,6 +527,119 @@ sudo reboot
 ****
 // END GENERATED
 
+=== Packages from other vendors
+
+[[packages-vendors]]
+Every package says who built it, its _vendor_: openSUSE (on Leap also
+SUSE), or Packman, an Open Build Service project, Google, and so on.
+zypper keeps each package with the vendor it came from. While openSUSE's
+build and the other one go the same way, that's fine. When they drift
+apart, for example openSUSE has a newer version, or a package from openSUSE
+needs a library that only openSUSE's build has, an update can't simply go
+ahead: zypper asks about a _vendor change_ or stops with a conflict
+(_nothing provides libSvtAv1Enc.so.3_, _… conflicts with …_). With Packman
+that is the most common reason an update fails.
+
+*Packages from other vendors* lists the installed packages that don't come
+from openSUSE, grouped by vendor and repository. For each vendor it says
+which packages openSUSE builds too (those can switch back) and which only
+that vendor has. It only reads; to switch back, use *Switch to openSUSE's
+packages* below. You can also just ask, for example _why does the update
+want to change vendors?_
+
+// BEGIN GENERATED packages.vendors -- written by `yaist docs` from the module's code; edit the code, not this block
+[[packages.vendors]]
+[.operation]
+****
+List the installed packages that don't come from openSUSE (Packman, Open Build Service projects, Google, other third-party repositories), grouped by vendor, with which of them openSUSE builds too, and why they cause "vendor change" questions and conflicts during updates. Reads only. To switch them back, offer <<packages.switch_to_opensuse,Switch to openSUSE's packages>>.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+rpm -qa --qf '%{NAME}\t%{VENDOR}\n' | grep -v -e openSUSE -e SUSE | sort -t $'\t' -k2
+zypper search --installed-only --details --match-exact NAME   # which repositories have it
+----
+****
+// END GENERATED
+
+=== Switch to openSUSE's packages
+
+[[packages-switch-to-opensuse]]
+Use this when updates keep failing over Packman or another third-party
+repository, or when you want openSUSE's own builds back after trying
+Packman's codecs. YAiST:
+
+. takes a snapshot named *before switching to openSUSE's packages* (on an
+  immutable system the change goes into a new snapshot instead);
+. finds the enabled openSUSE repositories: the main one (OSS), non-oss,
+  update and openh264 where you have them, recognised by their address on
+  download.opensuse.org, cdn.opensuse.org, codecs.opensuse.org or a mirror
+  of them, not by their name. Debug and source repositories, Open Build
+  Service projects and NVIDIA's repository are left out;
+. runs `zypper dup --from` each of them `--allow-vendor-change` in one go:
+  every installed package that openSUSE builds comes from openSUSE again,
+  and packages from those repositories are brought up to date on the way;
+. disables the Packman repository, if you have one, so the next update
+  doesn't bring its packages back. *packman* chooses: `disable` (the
+  default; enable it again in Repositories), `remove`, or `keep`.
+
+Before anything changes, zypper's list of changes comes up as a question:
+going back usually means _downgrades_ (Packman's version numbers are
+higher) and _vendor switches_, listed package by package. Conflicts come up
+one by one as with any install (see <<packages-conflicts>>). Cancel, and
+nothing changes.
+
+Packages that only another vendor builds (from Packman, for example x264
+or libx265) stay installed and keep working; the result names them, and
+you can remove the ones you don't need. If nothing needs switching and
+Packman is not enabled, YAiST says *Nothing to do*. If you are not happy
+with the result, *Roll back to snapshot N* on the finished plan returns to
+the snapshot taken before; the rollback takes effect after a reboot.
+
+In Gaming & media the same change is called *Codecs back to openSUSE*.
+
+// BEGIN GENERATED packages.switch_to_opensuse -- written by `yaist docs` from the module's code; edit the code, not this block
+[[packages.switch_to_opensuse]]
+[.operation]
+****
+Switch every installed package that openSUSE builds back to openSUSE's own build, from Packman or any other vendor: takes a snapshot first, then runs zypper dup --from each enabled openSUSE repository --allow-vendor-change (also brings packages from those repositories up to date). zypper shows the changes (downgrades, vendor switches) before anything happens. Packages only another vendor has stay installed. Afterwards the Packman repository is disabled (default), removed or kept, so the next update doesn't switch back. The fix for update conflicts caused by Packman or third-party repositories.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+[horizontal]
+`packman`:: What to do with the Packman repository afterwards, so the next update doesn't bring its packages back: disable it (it stays configured), remove it, or keep it enabled: `disable`, `remove`, `keep` (default: `disable`)
+
+.In the terminal, on Tumbleweed
+[source,shell]
+----
+sudo snapper create --description 'before switching to openSUSE'\''s packages' --userdata important=yes
+zypper repos --uri   # the enabled openSUSE repositories: one --from for each
+sudo zypper dup --from repo-oss --from repo-non-oss --from repo-update --from repo-openh264 --allow-vendor-change
+sudo zypper modifyrepo --disable packman
+----
+
+.In the terminal, on Leap 16.0
+[source,shell]
+----
+sudo snapper create --description 'before switching to openSUSE'\''s packages' --userdata important=yes
+zypper repos --uri   # the enabled openSUSE repositories: one --from for each
+sudo zypper dup --from openSUSE:repo-oss --from openSUSE:repo-non-oss --from openSUSE:repo-openh264 --allow-vendor-change
+sudo zypper modifyrepo --disable packman
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+zypper repos --uri   # the enabled openSUSE repositories: one --from for each
+sudo transactional-update --continue run zypper dup --from openSUSE:repo-oss --from openSUSE:repo-non-oss --from openSUSE:repo-openh264 --allow-vendor-change
+sudo zypper modifyrepo --disable packman
+sudo reboot
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED packages -- written by `yaist docs` from the module's code; edit the code, not this block
 [[packages-at-a-glance]]
 === Packages at a glance
@@ -553,5 +666,7 @@ sudo reboot
 |<<packages.packagekit_stop,Stop PackageKit>> |after you confirm
 |<<packages.packagekit_allow,Allow PackageKit>> |after you confirm
 |<<packages.packagekit_remove,Remove PackageKit>> |after you confirm (hard to undo)
+|<<packages.vendors,Packages from other vendors>> |straight away
+|<<packages.switch_to_opensuse,Switch to openSUSE's packages>> |after you confirm (hard to undo)
 |===
 // END GENERATED

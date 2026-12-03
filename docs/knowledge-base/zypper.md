@@ -47,7 +47,7 @@ Confidence: high (accepted, 3 likes, answered by the packager, Tumbleweed 2026, 
 
 The Packman repository's ffmpeg libraries (libavcodec60) were built against a version of SVT-AV1 that the main repository no longer has, so the solver reports problems. The answer says to stop using Packman and use Flatpak apps for codecs, which avoids the conflict. The other way is to wait until Packman catches up. Switching vendor back to openSUSE's own packages is the safe direction; this is the one opinion in the thread, but it does solve the conflict.
 
-In YAiST: "Gaming & media → Install openh264" (safe default) and "Repositories → Disable" for Packman; "Snapshots → Roll back" can undo an earlier "Packman codecs" run.
+In YAiST: fixes: "Packages → Switch to openSUSE's packages" (or "Gaming & media → Codecs back to openSUSE"): a snapshot, then `zypper dup --from` each openSUSE repository `--allow-vendor-change`, and Packman disabled; "Packages → Packages from other vendors" shows what comes from Packman first. "Snapshots → Roll back" can undo an earlier "Packman codecs" run instead.
 
 Threads: [Zypper dup issue with libSvtAv1Enc](https://forums.opensuse.org/t/195230)
 

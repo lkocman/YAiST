@@ -26,6 +26,7 @@ mod systemd;
 mod troubleshoot;
 mod upgrade;
 mod users;
+mod vendors;
 mod zypper;
 
 pub use assistant::below_minimum;
@@ -56,6 +57,7 @@ pub fn registry() -> Registry {
     selinux::register(&mut reg);
     packages::register(&mut reg);
     packagekit::register(&mut reg);
+    vendors::register(&mut reg);
     repos::register(&mut reg);
     containers::register(&mut reg);
     media::register(&mut reg);

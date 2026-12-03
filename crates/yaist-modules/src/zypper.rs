@@ -291,6 +291,9 @@ pub struct Summary {
     pub downgrade: Vec<String>,
     /// Reinstalls and architecture changes.
     pub other: Vec<String>,
+    /// Packages that switch to another vendor's build (Packman to openSUSE
+    /// and back): also listed under upgrade or downgrade.
+    pub vendor: Vec<String>,
     pub download_bytes: u64,
     pub reboot: bool,
 }
@@ -298,11 +301,18 @@ pub struct Summary {
 impl Summary {
     /// Changes beyond what was asked for, worth a second look.
     fn needs_review(&self) -> bool {
-        !self.remove.is_empty() || !self.downgrade.is_empty() || !self.other.is_empty()
+        !self.remove.is_empty() || !self.downgrade.is_empty() || !self.other.is_empty() || !self.vendor.is_empty()
     }
 
-    fn groups(&self) -> [(&'static str, &[String]); 5] {
-        [("remove", &self.remove), ("downgrade", &self.downgrade), ("change", &self.other), ("install", &self.install), ("upgrade", &self.upgrade)]
+    fn groups(&self) -> [(&'static str, &[String]); 6] {
+        [
+            ("remove", &self.remove),
+            ("downgrade", &self.downgrade),
+            ("change", &self.other),
+            ("switch vendor", &self.vendor),
+            ("install", &self.install),
+            ("upgrade", &self.upgrade),
+        ]
     }
 
     /// One line with the packages named, for the plan card once done:
@@ -334,6 +344,7 @@ impl Summary {
             "downgrade" => "downgraded",
             "change" => "changed",
             "install" => "installed",
+            "switch vendor" => "switched vendor",
             _ => "upgraded",
         }
     }
@@ -418,6 +429,7 @@ fn items(chunk: &str) -> Result<Vec<Item>> {
                         "to-upgrade" => s.upgrade.extend(names),
                         "to-downgrade" | "to-downgrade-change-arch" => s.downgrade.extend(names),
                         "to-upgrade-change-arch" | "to-reinstall" | "to-change-arch" => s.other.extend(names),
+                        "to-change-vendor" => s.vendor.extend(names),
                         _ => {}
                     }
                 }
@@ -826,6 +838,30 @@ calls sendmail...</description></solvable>
         assert!(sum.needs_review());
         assert_eq!(sum.brief(), "1 removed (postfix), 2 installed (sendmail, procmail)");
         assert_eq!(sum.describe(), "Remove 1: postfix\nInstall 2: sendmail, procmail\nDownload: 2.0 MiB");
+    }
+
+    /// Shortened from `zypper --xmlout dup --from repo-oss --allow-vendor-change`
+    /// on Tumbleweed with Packman's ffmpeg installed.
+    const VENDOR_SUMMARY: &str = "<install-summary download-size=\"0\" packages-to-change=\"2\" need-restart=\"0\" need-reboot=\"0\">
+<to-downgrade>
+<solvable type=\"package\" name=\"libavcodec62\" edition=\"8.1.3-4.2\" arch=\"x86_64\" repository=\"repo-oss\" edition-old=\"8.1.3-1699.10.pm.28\" arch-old=\"x86_64\" summary=\"FFmpeg codec library\"/>
+<solvable type=\"package\" name=\"libavutil60\" edition=\"8.1.3-4.2\" arch=\"x86_64\" repository=\"repo-oss\" edition-old=\"8.1.3-1699.10.pm.28\" arch-old=\"x86_64\" summary=\"FFmpeg&apos;s utility library\"/>
+</to-downgrade>
+<to-change-vendor>
+<solvable type=\"package\" name=\"libavcodec62\" edition=\"8.1.3-4.2\" arch=\"x86_64\" repository=\"repo-oss\" edition-old=\"8.1.3-1699.10.pm.28\" arch-old=\"x86_64\" summary=\"FFmpeg codec library\"/>
+<solvable type=\"package\" name=\"libavutil60\" edition=\"8.1.3-4.2\" arch=\"x86_64\" repository=\"repo-oss\" edition-old=\"8.1.3-1699.10.pm.28\" arch-old=\"x86_64\" summary=\"FFmpeg&apos;s utility library\"/>
+</to-change-vendor>
+</install-summary>";
+
+    #[test]
+    fn vendor_changes_are_shown_before_they_happen() {
+        let Some(Item::Summary(sum)) = items(VENDOR_SUMMARY).unwrap().into_iter().find(|i| matches!(i, Item::Summary(_))) else { panic!() };
+        assert_eq!(sum.vendor, ["libavcodec62", "libavutil60"]);
+        assert!(sum.needs_review());
+        assert_eq!(sum.describe(), "Downgrade 2: libavcodec62, libavutil60\nSwitch vendor 2: libavcodec62, libavutil60");
+        // Upgrades with a vendor change alone are worth a look too.
+        let only = Summary { upgrade: vec!["vlc".into()], vendor: vec!["vlc".into()], ..Default::default() };
+        assert!(only.needs_review());
     }
 
     #[tokio::test]

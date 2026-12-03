@@ -58,6 +58,15 @@ pub fn name(s: &str) -> R {
     Ok(())
 }
 
+/// A zypper repository alias as zypper lists it: like [`name`], plus ':'
+/// for the aliases a repository service gives (`openSUSE:repo-oss`).
+pub fn repo_alias(s: &str) -> R {
+    if s.is_empty() || s.len() > 128 || s.starts_with('-') || !chars_ok(s, "_.+-:") {
+        return Err("a repository alias: letters, digits, '_', '.', '+', '-' or ':'".into());
+    }
+    Ok(())
+}
+
 /// Repository aliases, space separated (may be empty).
 pub fn names(s: &str) -> R {
     s.split_whitespace().try_for_each(name)
@@ -680,6 +689,21 @@ mod mirror_tests {
         }
         for bad in ["", "cz;rm", "a/b", "1"] {
             assert!(country(bad).is_err(), "{bad}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod repo_alias_tests {
+    use super::*;
+
+    #[test]
+    fn repo_aliases() {
+        for ok in ["repo-oss", "openSUSE:repo-oss", "packman", "home_alice_games", "NVIDIA:repo-non-free"] {
+            assert!(repo_alias(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "-r", "--from", "repo oss", "a;b", "a/b", "$(id)"] {
+            assert!(repo_alias(bad).is_err(), "{bad}");
         }
     }
 }
