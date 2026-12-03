@@ -19,6 +19,16 @@ Threads: [isv:Rancher:dev on the Open Build Service](https://build.opensuse.org/
 
 Confidence: high (checked with zypper on Leap 16.1 and Tumbleweed, December 2026); reviewed: no
 
+## How do I try Rancher itself on my computer?
+
+Run Rancher as a single container on Rancher Desktop: `docker run --privileged -d --restart=always -p 8080:80 -p 8443:443 rancher/rancher` (`nerdctl` instead of `docker` with the containerd engine), then open https://localhost:8443 and log in with the bootstrap password from `docker logs <container> 2>&1 | grep "Bootstrap Password:"`. It takes a few minutes to start. This is for testing, not production; the guide also shows a Helm install. More: https://docs.rancherdesktop.io/
+
+In YAiST: "Containers → Run Rancher (single node)" (fixes): pulls the latest Rancher, starts it and shows the address and the bootstrap password.
+
+Threads: [Rancher on Rancher Desktop](https://docs.rancherdesktop.io/how-to-guides/rancher-on-rancher-desktop/)
+
+Confidence: high (official Rancher Desktop documentation, 2026); reviewed: no
+
 ## Is Rancher Desktop a desktop version of Rancher?
 
 No. Rancher manages many Kubernetes clusters across an organisation's infrastructure; Rancher Desktop gives one developer containers and a local Kubernetes cluster on their own computer. More: https://docs.rancherdesktop.io/

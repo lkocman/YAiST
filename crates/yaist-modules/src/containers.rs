@@ -22,6 +22,23 @@ const RPMS: &[&str] = &["distrobox", "podman"];
 const RANCHER_REPO: &str = "https://download.opensuse.org/repositories/isv:/Rancher:/dev/rpm/";
 const RANCHER_ALIAS: &str = "isv_Rancher_dev";
 const RANCHER_DOCS: &str = "https://docs.rancherdesktop.io/";
+/// Rancher itself as one container on Rancher Desktop, to try it out
+/// (docs.rancherdesktop.io/how-to-guides/rancher-on-rancher-desktop).
+const RANCHER_IMAGE: &str = "rancher/rancher:latest";
+const RANCHER_CONTAINER: &str = "rancher";
+const RANCHER_URL: &str = "https://localhost:8443";
+
+/// Rancher Desktop's container command line, from ~/.rd/bin: docker with
+/// the dockerd engine, nerdctl with containerd.
+fn rd_cli() -> Option<String> {
+    let bin = std::path::PathBuf::from(std::env::var_os("HOME")?).join(".rd/bin");
+    ["docker", "nerdctl"].iter().map(|c| bin.join(c)).find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// The bootstrap password in Rancher's log ("Bootstrap Password: …").
+fn bootstrap_password(log: &str) -> Option<String> {
+    log.lines().rev().find_map(|l| l.split("Bootstrap Password:").nth(1)).map(|p| p.trim().to_owned()).filter(|p| !p.is_empty())
+}
 
 /// The package for a channel: stable is Rancher Desktop 1.x, development
 /// the 2.0 preview.
@@ -133,6 +150,14 @@ const RANCHER: ActionSpec = ActionSpec {
     params: &[Param::choice("channel", &["stable", "development"], "stable: Rancher Desktop 1.x; development: the 2.0 preview").default("stable")],
 };
 
+const RUN_RANCHER: ActionSpec = ActionSpec {
+    id: "containers.run_rancher",
+    title: "Run Rancher (single node)",
+    description: "Run Rancher, the Kubernetes management server, as a single container on Rancher Desktop, to try it out: pulls the latest rancher/rancher, starts it on https://localhost:8443 and tells the bootstrap password to log in with. Needs Rancher Desktop installed and running; runs as your user. Not for production.",
+    risk: Risk::Change,
+    params: &[],
+};
+
 const REMOVE: ActionSpec = ActionSpec {
     id: "containers.remove",
     title: "Remove",
@@ -145,7 +170,7 @@ pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "containers",
         title: "Containers",
-        tagline: "Other distributions with distrobox, Rancher Desktop",
+        tagline: "Distrobox, Rancher Desktop and a test Rancher",
         overview: OVERVIEW.id,
         row_actions: &[ENTER.id, EXPORT_APP.id, UPGRADE.id, REMOVE.id],
         overview_needs_admin: false,
@@ -199,6 +224,60 @@ pub fn register(reg: &mut Registry) {
             format!("sudo zypper --gpg-auto-import-keys refresh --repo {RANCHER_ALIAS}"),
             install,
             format!("sudo zypper addlock '{package}>=9'   # keeps updates on releases"),
+        ]
+    });
+    reg.action(RUN_RANCHER, |ctx, _| async move {
+        let Some(cli) = rd_cli() else {
+            bail!("Rancher runs on Rancher Desktop: install it first (Containers → Install Rancher Desktop), start it once, then try again");
+        };
+        if ctx.run(&[&cli, "info"]).await.is_err() {
+            bail!("Rancher Desktop isn't running: start it from your applications menu, wait until it says it's ready, then try again");
+        }
+        // Always the latest Rancher, then the container as the guide runs it.
+        ctx.run(&[&cli, "pull", RANCHER_IMAGE]).await?;
+        let exists = ctx.read_ok(&[&cli, "ps", "-a", "--filter", &format!("name=^{RANCHER_CONTAINER}$"), "--format", "{{.Names}}"], &[0]).await?;
+        if exists.trim().is_empty() {
+            ctx.run(&[
+                &cli, "run", "--privileged", "-d", "--restart=always", "--name", RANCHER_CONTAINER, "-p", "8080:80", "-p", "8443:443", RANCHER_IMAGE,
+            ])
+            .await?;
+        } else {
+            ctx.run(&[&cli, "start", RANCHER_CONTAINER]).await?;
+        }
+        // Rancher prints the password once it is up: a minute or two.
+        let mut password = None;
+        for _ in 0..60 {
+            let log = ctx.read_ok(&[&cli, "logs", RANCHER_CONTAINER], &[0]).await.unwrap_or_default();
+            password = bootstrap_password(&log);
+            if password.is_some() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
+        let login = match password {
+            Some(p) => format!("log in with the bootstrap password {p}"),
+            None => format!("it's still starting; the bootstrap password appears in `{cli} logs {RANCHER_CONTAINER}` (Bootstrap Password:)"),
+        };
+        Ok(Output::Done(format!(
+            "Rancher runs on Rancher Desktop: open {RANCHER_URL} (accept the self-signed certificate) and {login}. For testing only. Rancher's docs: https://ranchermanager.docs.rancher.com/"
+        )))
+    });
+    reg.already_done(RUN_RANCHER.id, |ctx, _| async move {
+        let cli = rd_cli()?;
+        let running = ctx.read_ok(&[&cli, "ps", "--filter", &format!("name=^{RANCHER_CONTAINER}$"), "--format", "{{.Names}}"], &[0]).await.ok()?;
+        if running.trim().is_empty() {
+            return None;
+        }
+        let log = ctx.read_ok(&[&cli, "logs", RANCHER_CONTAINER], &[0]).await.unwrap_or_default();
+        let login = bootstrap_password(&log).map(|p| format!("; bootstrap password {p}")).unwrap_or_default();
+        Some(format!("Rancher is already running: {RANCHER_URL}{login}"))
+    });
+    reg.shell(RUN_RANCHER.id, |_, _| {
+        vec![
+            format!("docker pull {RANCHER_IMAGE}   # nerdctl with the containerd engine"),
+            format!("docker run --privileged -d --restart=always --name {RANCHER_CONTAINER} -p 8080:80 -p 8443:443 {RANCHER_IMAGE}"),
+            format!("docker logs {RANCHER_CONTAINER} 2>&1 | grep 'Bootstrap Password:'"),
+            format!("xdg-open {RANCHER_URL}"),
         ]
     });
     reg.action(CREATE, |ctx, args| async move {
@@ -389,6 +468,14 @@ async fn enter(ctx: &Context, name: &str) -> Result<Output> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn rancher_bootstrap_password() {
+        let log = "2026/12/03 14:01:02 [INFO] Rancher version v2.13.1\n2026/12/03 14:01:40 [INFO] Bootstrap Password: k8s-pw-1234abcd\n";
+        assert_eq!(super::bootstrap_password(log).as_deref(), Some("k8s-pw-1234abcd"));
+        assert_eq!(super::bootstrap_password("starting..."), None);
+    }
+
     use super::*;
 
     #[test]

@@ -137,10 +137,10 @@ fn every_action_teaches_its_terminal_command() {
             let cmds = reg.shell_for(spec.id, &args, d);
             assert!(!cmds.is_empty(), "{} has no terminal equivalent", spec.id);
             if spec.risk != Risk::Read {
-                // Root changes show sudo; per-user Flatpak changes need none.
                 // Root changes show sudo; per-user ones (Flatpak, printing
-                // your own jobs, distrobox) need none.
-                let user_level = ["flatpak ", "# ", "lp ", "cancel ", "distrobox "];
+                // your own jobs, distrobox, Rancher Desktop's docker and
+                // nerdctl, which talk to its virtual machine) need none.
+                let user_level = ["flatpak ", "# ", "lp ", "cancel ", "distrobox ", "docker ", "nerdctl "];
                 let shows = cmds.iter().any(|c| c.starts_with("sudo ") || user_level.iter().any(|p| c.starts_with(p)));
                 assert!(shows, "{}: a change should show the sudo (or flatpak --user) command", spec.id);
             }
