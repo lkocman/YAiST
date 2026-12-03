@@ -104,6 +104,34 @@ const LABEL_PATH: ActionSpec = ActionSpec {
     ],
 };
 
+const CHECK_LABELS: ActionSpec = ActionSpec {
+    id: "selinux.check_labels",
+    title: "Check labels",
+    description: "Look for files with the wrong SELinux label in the usual places: /etc, /srv, /var/www, ~/.ssh, ~/public_html and the home folder itself. Files copied or moved into place keep the label of where they came from, the most common reason SELinux blocks something. Only reads (restorecon -n), as the user, so folders the user can't read are left out; each file found can get its label back with Restore labels.",
+    risk: Risk::Read,
+    params: &[],
+};
+
+const REPORT_PROBLEM: ActionSpec = ActionSpec {
+    id: "selinux.report_problem",
+    title: "Report an SELinux problem",
+    description: "Report a problem with SELinux, such as a denial that blocks a program openSUSE ships: collects today's denials, what audit2why says, the mode and the policy packages (as troubleshoot.collect kind=selinux; asks for the administrator password to read the audit log), saves them to ~/yaist-report-<date>.txt and opens a prefilled openSUSE Bugzilla report, component SELinux. Nothing is sent until the user submits it. Check Recent denials and Check labels first: a wrong label or a boolean is fixed here, not by a report.",
+    // Like troubleshoot.report: it reads, saves the file for the user and opens a page.
+    risk: Risk::Read,
+    params: &[
+        Param::text("title", "One line saying what is blocked; default: the newest denial").optional(),
+        Param::text("observation", "What you did and what went wrong").optional().multiline(),
+    ],
+};
+
+const RELABEL: ActionSpec = ActionSpec {
+    id: "selinux.relabel_at_boot",
+    title: "Relabel everything",
+    description: "Give every file the SELinux label the policy expects, at the next boot (selinux-autorelabel, /etc/selinux/.autorelabel). For a system that ran without SELinux for a while, or with many wrongly labelled files; for a few, Restore labels is enough. The next boot takes long, many minutes on a big disk: don't switch the computer off while it runs.",
+    risk: Risk::Dangerous,
+    params: &[],
+};
+
 pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "selinux",
@@ -117,6 +145,10 @@ pub fn register(reg: &mut Registry) {
     reg.action(BOOLEANS, |_, args| async move { booleans(args.opt_str("filter")) });
     reg.action(STATUS, |_, _| async move { Ok(status()) });
     reg.action(DENIALS, |ctx, args| async move { denials(&ctx, args.int("limit").clamp(1, 50) as usize).await });
+    reg.action(REPORT_PROBLEM, |ctx, args| async move {
+        crate::troubleshoot::collect_and_report(&ctx, "selinux", args.opt_str("title"), args.opt_str("observation")).await
+    });
+    reg.action(CHECK_LABELS, |ctx, _| async move { check_labels(&ctx).await });
 
     reg.action(SET_BOOLEAN, |ctx, args| async move {
         require_enabled()?;
@@ -204,6 +236,41 @@ pub fn register(reg: &mut Registry) {
         }))
     });
 
+    reg.action(RELABEL, |ctx, _| async move {
+        require_enabled()?;
+        // openSUSE's selinux-autorelabel (required by the SELinux pattern)
+        // does the work: in the initrd for /, /etc and /var, making a
+        // read-only root writable for it on immutable systems, then a
+        // restorecon per mounted file system.
+        if ctx.exit_code(&["/usr/bin/rpm", "--query", "--quiet", "selinux-autorelabel"]).await.ok() != Some(0) {
+            bail!("selinux-autorelabel, which relabels at boot, is not installed: install it (it comes with the SELinux pattern, patterns-base-selinux), then ask again");
+        }
+        // The flag goes into the running system's /etc; a snapshot that
+        // waits for a reboot was copied before it and would boot without it.
+        if ctx.distro.transactional && Path::new("/run/reboot-needed").exists() {
+            bail!("a new snapshot is waiting for a reboot, and it wouldn't see the request: reboot first, then ask again");
+        }
+        ctx.run_privileged(&["/usr/bin/touch", RELABEL_FLAG]).await?;
+        Ok(Output::Done(
+            "Every file gets its SELinux label at the next boot. That boot takes long, many minutes on a big disk: don't switch the computer off while it runs.".into(),
+        ))
+    });
+    reg.already_done(RELABEL.id, |_, _| async move {
+        (Path::new(RELABEL_FLAG).exists() || Path::new("/.autorelabel").exists())
+            .then(|| "A full relabel is already requested for the next boot".to_owned())
+    });
+    reg.shell(RELABEL.id, |_, _| {
+        vec![format!("sudo touch {RELABEL_FLAG}"), "sudo reboot   # the first boot relabels every file and takes long".into()]
+    });
+    reg.shell(CHECK_LABELS.id, |_, _| vec!["restorecon -R -n -v /etc /srv /var/www ~/.ssh ~/public_html".into(), "restorecon -n -v ~".into()]);
+    reg.shell(REPORT_PROBLEM.id, |_, d| {
+        vec![
+            "sudo ausearch -m avc,user_avc -ts today | audit2why".into(),
+            "sestatus; rpm -qa 'selinux-policy*'".into(),
+            format!("xdg-open '{}'", crate::report::bugzilla_page(d, Some("SELinux"))),
+        ]
+    });
+
     reg.action(ALLOW_PORT, |ctx, args| async move {
         require_enabled()?;
         let (kind, port, proto) = (args.str("type"), args.str("port"), args.str("proto"));
@@ -271,7 +338,7 @@ pub fn register(reg: &mut Registry) {
     });
 }
 
-fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     Path::new(SELINUXFS).join("enforce").exists()
 }
 
@@ -508,10 +575,15 @@ async fn denials(ctx: &Context, limit: usize) -> Result<Output> {
 /// (policycoreutils-python-utils, not there by default). It reads the policy
 /// file, which everyone may read, so this needs no root.
 async fn audit2why_booleans(ctx: &Context, lines: &[&str]) -> HashMap<String, Vec<String>> {
-    let mut found = HashMap::new();
-    let Some(policy) = policy_file() else { return found };
-    if !Path::new(AUDIT2WHY).exists() {
-        return found;
+    audit2why_text(ctx, lines).await.map(|out| parse_audit2why(&out)).unwrap_or_default()
+}
+
+/// What audit2why says about denial lines; `None` when it isn't installed
+/// or can't run.
+pub(crate) async fn audit2why_text(ctx: &Context, lines: &[&str]) -> Option<String> {
+    let policy = policy_file()?;
+    if !Path::new(AUDIT2WHY).exists() || lines.is_empty() {
+        return None;
     }
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let input = dir.join(format!("yaist-avc-{}.log", std::process::id()));
@@ -520,15 +592,105 @@ async fn audit2why_booleans(ctx: &Context, lines: &[&str]) -> HashMap<String, Ve
         .create_new(true)
         .open(&input)
         .and_then(|mut f| std::io::Write::write_all(&mut f, (lines.join("\n") + "\n").as_bytes()));
+    let mut found = None;
     if written.is_ok() {
         if let (Some(p), Some(i)) = (policy.to_str(), input.to_str()) {
-            if let Ok(out) = ctx.read_ok(&[AUDIT2WHY, "-p", p, "-i", i], &[0]).await {
-                found = parse_audit2why(&out);
-            }
+            found = ctx.read_ok(&[AUDIT2WHY, "-p", p, "-i", i], &[0]).await.ok();
         }
     }
     let _ = std::fs::remove_file(&input);
     found
+}
+
+/// The AVC denial lines in a log (ausearch's raw records or the journal).
+pub(crate) fn denial_lines(log: &str) -> Vec<&str> {
+    log.lines().filter(|l| l.contains("avc:") && l.contains("denied")).collect()
+}
+
+/// A report title from the newest denial: "SELinux denies httpd read on
+/// index.html (user_home_t)".
+pub(crate) fn denial_title(log: &str) -> Option<String> {
+    let a = parse_avc(denial_lines(log).last()?);
+    if a.comm.is_empty() || a.perms.is_empty() {
+        return None;
+    }
+    let on = match (a.path.is_empty(), a.name.is_empty()) {
+        (false, _) => format!(" on {}", a.path),
+        (true, false) => format!(" on {}", a.name),
+        _ => String::new(),
+    };
+    let kind = if a.target.is_empty() { String::new() } else { format!(" ({})", a.target) };
+    Some(format!("SELinux denies {} {}{on}{kind}", a.comm, a.perms))
+}
+
+/// The status as text, for Troubleshoot's report.
+pub(crate) fn status_text() -> String {
+    match status() {
+        Output::Facts(f) => f.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n"),
+        other => other.to_llm_text(10),
+    }
+}
+
+/// Where wrongly labelled files usually are: (path, recursive). The home
+/// folder itself only, not all of it, to stay quick.
+fn label_places() -> Vec<(String, bool)> {
+    let mut v: Vec<(String, bool)> = ["/etc", "/srv", "/var/www"].iter().map(|p| (p.to_string(), true)).collect();
+    if let Ok(home) = std::env::var("HOME") {
+        if validate::selinux_path(&home).is_ok() && home != "/root" {
+            v.push((format!("{home}/.ssh"), true));
+            v.push((format!("{home}/public_html"), true));
+            v.push((home, false));
+        }
+    }
+    v.retain(|(p, _)| Path::new(p).exists());
+    v
+}
+
+/// `Would relabel <path> from <context> to <context>` (restorecon -n -v):
+/// the path, the type it has and the one it should have.
+fn parse_relabel(out: &str) -> Vec<(String, String, String)> {
+    let kind = |ctx: &str| ctx.split(':').nth(2).unwrap_or(ctx).to_owned();
+    out.lines()
+        .filter_map(|l| {
+            let rest = l.trim().strip_prefix("Would relabel ")?;
+            let (path, contexts) = rest.rsplit_once(" from ")?;
+            let (from, to) = contexts.split_once(" to ")?;
+            Some((path.to_owned(), kind(from.trim()), kind(to.trim())))
+        })
+        .collect()
+}
+
+async fn check_labels(ctx: &Context) -> Result<Output> {
+    require_enabled()?;
+    let places = label_places();
+    let mut found = Vec::new();
+    for recursive in [true, false] {
+        let paths: Vec<&str> = places.iter().filter(|(_, r)| *r == recursive).map(|(p, _)| p.as_str()).collect();
+        if paths.is_empty() {
+            continue;
+        }
+        let mut argv = vec!["/usr/sbin/restorecon", "-n", "-v"];
+        if recursive {
+            argv.push("-R");
+        }
+        argv.push("--");
+        argv.extend(paths);
+        // Folders the user can't read make it exit non-zero; what it could
+        // read is still on stdout.
+        let out = ctx.read_ok(&argv, &[0, 1, 255]).await?;
+        found.extend(parse_relabel(&out));
+    }
+    let checked = places.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", ");
+    if found.is_empty() {
+        return Ok(Output::Text(format!(
+            "All files in {checked} have the labels the policy expects (folders you can't read were left out). If SELinux still blocks something, see Recent denials."
+        )));
+    }
+    let mut t = Table::new(&[("path", "File"), ("now", "Label now"), ("expected", "Should be")]);
+    for (path, now, expected) in found.into_iter().take(300) {
+        t.push(vec![path, now, expected]);
+    }
+    Ok(Output::Table(t))
 }
 
 /// The newest compiled policy of the configured type.
@@ -708,6 +870,31 @@ mod tests {
         assert_eq!(likely_fix(&parse_avc(&with_path), &[]), "/selinux restore-labels /srv/www");
         let unknown = BIND.replace("httpd_t", "game_t");
         assert!(likely_fix(&parse_avc(&unknown), &[]).starts_with("/selinux allow-port TYPE 8081 tcp"));
+    }
+
+    /// ausearch's raw records, as the helper's `avc` section prints them.
+    const AUSEARCH: &str = "----\ntype=PROCTITLE msg=audit(1764755000.123:456): proctitle=2F7573722F7362696E2F6874747064\ntype=SYSCALL msg=audit(1764755000.123:456): arch=c000003e syscall=257 success=no exit=-13 comm=\"httpd\" exe=\"/usr/sbin/httpd\"\ntype=AVC msg=audit(1764755000.123:456): avc:  denied  { read } for  pid=1234 comm=\"httpd\" name=\"index.html\" dev=\"vda2\" ino=1 scontext=system_u:system_r:httpd_t:s0 tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0\n";
+
+    #[test]
+    fn denials_for_a_report() {
+        assert_eq!(denial_lines(AUSEARCH).len(), 1);
+        assert_eq!(denial_title(AUSEARCH).as_deref(), Some("SELinux denies httpd read on index.html (user_home_t)"));
+        let log = format!("{HOME_FILE}\n{BIND}");
+        assert_eq!(denial_title(&log).as_deref(), Some("SELinux denies httpd name_bind (unreserved_port_t)"));
+        assert_eq!(denial_title("<no matches>"), None);
+    }
+
+    #[test]
+    fn wrong_labels_from_restorecon() {
+        let out = "Would relabel /etc/nginx/nginx.conf from unconfined_u:object_r:user_home_t:s0 to system_u:object_r:httpd_config_t:s0\n\
+Would relabel /home/tux/.ssh/authorized_keys from unconfined_u:object_r:user_tmp_t:s0 to unconfined_u:object_r:ssh_home_t:s0\n\
+restorecon: Could not set context for /etc/sudoers.d: Permission denied\n\
+Would relabel /srv/my files from a to b from system_u:object_r:default_t:s0 to system_u:object_r:var_t:s0";
+        let found = parse_relabel(out);
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[0], ("/etc/nginx/nginx.conf".into(), "user_home_t".into(), "httpd_config_t".into()));
+        assert_eq!(found[1].2, "ssh_home_t");
+        assert_eq!(found[2].0, "/srv/my files from a to b");
     }
 
     #[test]

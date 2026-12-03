@@ -780,6 +780,7 @@ fn logs(sections: &[String]) -> R {
             "boots" => print_output("/usr/bin/journalctl", &["--no-pager", "--list-boots", "--lines", "15"], &all, 15),
             "zypp-history" => print_tail("/var/log/zypp/history", 150, |_| true),
             "zypper-errors" => print_tail("/var/log/zypper.log", 60, |l| l.contains(" <3> ")),
+            "avc" => avc_denials(),
             "kdump" => match std::fs::read_dir("/var/crash") {
                 Ok(dir) => {
                     let mut names: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
@@ -795,6 +796,32 @@ fn logs(sections: &[String]) -> R {
         }
     }
     Ok(())
+}
+
+/// Today's SELinux denials: ausearch's records when auditd keeps the audit
+/// log, else the journal's (without auditd the kernel logs them there).
+fn avc_denials() {
+    let ausearch = ["/usr/sbin/ausearch", "/sbin/ausearch"].into_iter().find(|p| Path::new(p).exists());
+    if let Some(prog) = ausearch {
+        // --input-logs: read the logs even with stdin not a terminal.
+        let out = Command::new(prog)
+            .args(["--message", "avc,user_avc", "--start", "today", "--input-logs"])
+            .env_clear()
+            .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+            .env("LC_ALL", "C.UTF-8")
+            .output();
+        if let Ok(o) = out {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let lines: Vec<&str> = text.lines().collect();
+            if lines.iter().any(|l| l.contains("avc:")) {
+                lines[lines.len().saturating_sub(400)..].iter().for_each(|l| println!("{l}"));
+                return;
+            }
+        }
+    }
+    let denied = |l: &str| l.contains("avc:") && l.contains("denied");
+    let args = ["--no-pager", "--quiet", "--output", "short-iso", "--no-hostname", "--since", "today", "_TRANSPORT=audit", "_TRANSPORT=kernel"];
+    print_output("/usr/bin/journalctl", &args, &denied, 200);
 }
 
 /// Lines about suspending and resuming, from the kernel and systemd.

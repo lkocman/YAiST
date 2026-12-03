@@ -91,7 +91,14 @@ no `enum` for them.
 - `Facts([(key, value)])`: a short key/value list.
 - `Table`: columns (key and title) and rows. A module's overview table
   feeds its panel. Its row actions take their parameters from the row's
-  columns of the same name.
+  columns of the same name. A column whose key starts with `_` is for row
+  actions only and not shown: `_boot` fills the parameter `boot`. In the
+  hidden column `_offers` (`yaist_core::OFFERS`) a row names the actions
+  it offers, space-separated; an action named there on any row fits only
+  the rows that name it. Troubleshoot's health check uses it to give each
+  row its next step, also from other modules (Enable crash dumps on the
+  freeze row). Result tables in the conversation get row actions per
+  producing action (`yaist_ui::RESULT_ROW_ACTIONS`).
 
 **Questions**: a running action can ask the user something (a package
 conflict, a license) with `yaist_core::ask::ask(Question)`. A question has

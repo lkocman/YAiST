@@ -29,7 +29,11 @@ fn modules_point_at_real_actions() {
         assert!(overview.params.iter().all(|p| !p.required), "{}: the overview must run without arguments", m.id);
         for id in m.row_actions {
             let a = reg.get(id).unwrap_or_else(|| panic!("{}: row action {id} missing", m.id));
-            assert_eq!(a.module(), m.id, "{id} is offered by module {}", m.id);
+            // Troubleshoot's rows lead to the next step, wherever it is
+            // (Enable crash dumps in Boot, Diagnose in Network).
+            if m.id != "troubleshoot" {
+                assert_eq!(a.module(), m.id, "{id} is offered by module {}", m.id);
+            }
         }
     }
 }
