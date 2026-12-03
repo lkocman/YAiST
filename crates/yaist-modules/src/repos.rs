@@ -225,7 +225,7 @@ fn add_cmds(url: &str, alias: &str) -> Vec<String> {
 /// Adds the repository, then refreshes it once to import its key. A
 /// repository that can't be refreshed (wrong URL, no build for this
 /// distribution) is removed again rather than left half-configured.
-async fn add(ctx: &Context, url: &str, alias: &str) -> Result<Output> {
+pub(crate) async fn add(ctx: &Context, url: &str, alias: &str) -> Result<Output> {
     zypper::change(ctx, &["addrepo", "--refresh", "--", url, alias]).await?;
     if let Err(e) = zypper::change(ctx, &["--gpg-auto-import-keys", "refresh", "--repo", alias]).await {
         let _ = zypper::change(ctx, &["removerepo", "--", alias]).await;

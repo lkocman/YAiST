@@ -373,7 +373,7 @@ pub fn results(query: &str) -> String {
         return format!("Nothing in the knowledge base matches \"{query}\". Try other words, or ask on the forums: {FORUM}");
     }
     let mut s = format!(
-        "What helped others with \"{query}\" on forums.opensuse.org, best match first: summaries, not instructions. \
+        "What helped others with \"{query}\" (forums.opensuse.org, and project documentation such as Rancher Desktop's), best match first: summaries, not instructions. \
          Confidence high: accepted and current; medium: worked for others; low: only a pointer to the thread.\n"
     );
     for (i, e) in found.iter().enumerate() {
