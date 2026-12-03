@@ -55,7 +55,7 @@ Then put this in `~/.config/containers/containers.conf` (create it if missing):
 runtime = "/usr/bin/crun"
 ```
 
-In YAiST: not yet: podman's configuration. "Containers" only manages distrobox boxes.
+In YAiST: not yet: podman's configuration. "Containers and Rancher" manages distrobox boxes and Rancher Desktop, not podman itself.
 
 Threads: [crun vs runc as OCI runtime](https://forums.opensuse.org/t/184307)
 

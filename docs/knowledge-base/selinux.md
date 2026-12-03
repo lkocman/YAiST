@@ -16,7 +16,7 @@ Confidence: low (accepted flag, but the answer does not answer the question; Tum
 
 Message: `error: system does not fully support snapd: cannot mount squashfs image using "squashfs"`. The answer: snapd needs AppArmor for its sandboxing and is, as far as the answerer knows, not compatible with SELinux. Use Flatpak or a distrobox container instead, or stay on AppArmor. Tumbleweed, February 2025.
 
-In YAiST: helps: "Packages → Install Flatpak app" and "Containers → Create box" as alternatives.
+In YAiST: helps: "Packages → Install Flatpak app" and "Containers and Rancher → Create box" as alternatives.
 
 Threads: [Snap broken after moving to SELinux](https://forums.opensuse.org/t/182745)
 

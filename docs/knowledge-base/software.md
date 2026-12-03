@@ -34,7 +34,7 @@ Confidence: high (accepted, 2 likes, asker confirmed, Tumbleweed 2026); reviewed
 
 Tumbleweed removes old library versions. `libnsl.so.1` needs an old glibc, so `libnsl1` cannot be installed cleanly. A suggested hack is a symlink from `libnsl.so.3` to `libnsl.so.1`, which can break things. For RStudio the repository package failed with `nothing provides 'libboost_filesystem.so.1.86.0()(64bit)'`; the user installed Posit's official RPM, which then needed `libssl.so.1.1`, supplied from a third-party download. Both routes are risky: do not use zypper's "break the package" solution, and prefer a Flatpak or a container with a distribution that still has the library.
 
-In YAiST: "Packages → Search Flatpak apps" and "Packages → Install Flatpak app", or "Containers → Create box" (helps; neither fixes the missing library itself).
+In YAiST: "Packages → Search Flatpak apps" and "Packages → Install Flatpak app", or "Containers and Rancher → Create box" (helps; neither fixes the missing library itself).
 
 Threads: [How to install libnsl.so.1 in Tumbleweed](https://forums.opensuse.org/t/183885), [How to install RStudio desktop?](https://forums.opensuse.org/t/184125)
 
