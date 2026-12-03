@@ -2,6 +2,31 @@
 
 Network questions (Wi-Fi, VMs without internet, VPN clients, firewall) came up in 317 topics over the past two years.
 
+## No Wi-Fi icon and no Wi-Fi networks, although the Wi-Fi card works
+
+The desktop shows no network icon (or "No available connections") and no Wi-Fi list, yet the Wi-Fi card is there and its driver is loaded. The usual cause on Leap 16 is that NetworkManager, which the icon and the Wi-Fi list belong to, isn't running: after upgrading a system that used wicked it may not even be installed, and an image or installation can leave it disabled. Check in this order:
+
+```sh
+systemctl status NetworkManager            # running? enabled at boot?
+lspci -nn -k | grep -iA3 'network\|wireless'  # the Wi-Fi card and "Kernel driver in use"
+rpm -qa 'kernel-firmware-*'                # the firmware for that driver, e.g. kernel-firmware-iwlwifi for Intel
+rfkill list                                # "Soft blocked: yes" is airplane mode, "Hard blocked: yes" a switch or key
+```
+
+If the card has a driver and firmware but NetworkManager isn't running, start it now and at every boot:
+
+```sh
+sudo systemctl enable --now NetworkManager
+```
+
+If it isn't installed (after an upgrade from wicked), install the package NetworkManager, from a cable or a local repository when there is no network at all, then enable it. If instead the card has no driver ("Kernel driver in use" is missing), the driver is the problem: one upgraded system needed Realtek's r8168 driver instead of r8169 for its wired card.
+
+In YAiST: "Network → Diagnose" checks NetworkManager first, then the Wi-Fi card, its driver, firmware and radio switch, and "Network → Start NetworkManager" (fixes) enables and starts it.
+
+Threads: [No networking after upgrade Leap 15.3 to Leap 16.0](https://forums.opensuse.org/t/193826), [Migrated to Leap 16.0, no network](https://forums.opensuse.org/t/189528)
+
+Confidence: medium (accepted, answered by a regular member, 1 like, Leap 16.0, 2026; confirmed on a ThinkPad T495s with Intel Wi-Fi (iwlwifi), where an image left NetworkManager disabled); reviewed: no
+
 ## A KVM/QEMU virtual machine has no internet (NAT network) on Tumbleweed
 
 The VM's packets reach the host's `virbr0` but are not forwarded. firewalld uses nftables by default while libvirt's NAT rules still went through iptables. Two people fixed it by switching the backend:

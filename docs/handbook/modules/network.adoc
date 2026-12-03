@@ -58,7 +58,9 @@ minute and try again.
 [[network-overview]]
 === Connections
 
-Open *Network* in the sidebar. The table has a row for each device: its
+Open *Network* in the sidebar. If NetworkManager isn't running, the panel
+says so instead, with what to do (see <<network-diagnose>>). Otherwise the
+table has a row for each device: its
 type, its state, the connection it uses, the addresses it has, the gateway
 and the DNS servers. The *Addressing* column says whether the addresses
 come from DHCP (from your router, the usual case) or are fixed, and the DNS
@@ -90,9 +92,20 @@ nmcli device show
 [[network-diagnose]]
 === Diagnose
 
-When "the internet doesn't work", the problem can sit in five places, and
-the check goes through them in order:
+When "the internet doesn't work", or there is no network icon and no
+Wi-Fi list at all, the check goes through these steps in order:
 
+. *NetworkManager*: is it installed and running? The network icon and the
+  Wi-Fi list belong to it, so without it there is no network even when the
+  network card is fine. This can happen after upgrading a system that used
+  wicked, or on an image that left it disabled. *Start NetworkManager*
+  turns it on now and at every boot; if it isn't installed, install the
+  package `NetworkManager` first.
+. *Wi-Fi card*, when there is no Wi-Fi at all: the card, the driver it
+  uses (as `lspci -nn -k` shows), whether the firmware package for that
+  driver is installed (`kernel-firmware-iwlwifi` for Intel cards, for
+  example), and whether the radio is switched off (airplane mode, or a
+  key or switch on the laptop).
 . *Link*: is a cable plugged in, is the Wi-Fi connected?
 . *Address*: did the router hand out an address?
 . *Router*: does the router answer? Some routers ignore this check (a
@@ -105,14 +118,14 @@ The first line, *Result*, names the first step that fails and what to do
 about it, in plain words. When only the name lookup fails, the network
 itself is fine: try other DNS servers, or *Fix DNS* below.
 
-Ask the assistant _"why doesn't my internet work?"_ and it runs the same
-check.
+Ask the assistant _"why doesn't my internet work?"_ or _"why can't I
+see any Wi-Fi?"_ and it runs the same check.
 
 // BEGIN GENERATED network.diagnose -- written by `yaist docs` from the module's code; edit the code, not this block
 [[network.diagnose]]
 [.operation]
 ****
-Find out why the network or the internet doesn't work. Checks, in order: the link (cable or Wi-Fi), the address, the router (ping), name lookups (DNS) and the internet, and says in plain words which step fails.
+Find out why the network or the internet doesn't work, for example no Wi-Fi icon or no Wi-Fi networks. Checks, in order: that NetworkManager runs, the Wi-Fi card (its driver, firmware and radio switch) when there is no Wi-Fi, the link (cable or Wi-Fi), the address, the router (ping), name lookups (DNS) and the internet, and says in plain words which step fails.
 
 *Runs:* straight away; it only reads the system.
 
@@ -360,6 +373,26 @@ sudo nmcli connection up '<old connection of the port>'
 ****
 // END GENERATED
 
+=== Start NetworkManager
+
+// TODO(handbook): when and why to use this, then how it looks in YAiST.
+
+// BEGIN GENERATED network.start_networkmanager -- written by `yaist docs` from the module's code; edit the code, not this block
+[[network.start_networkmanager]]
+[.operation]
+****
+Start NetworkManager now and at every boot (systemctl enable --now NetworkManager.service). Without it there is no network icon, no Wi-Fi list and no connection, even when the network card and its driver are fine.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+sudo systemctl enable --now NetworkManager.service
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED network -- written by `yaist docs` from the module's code; edit the code, not this block
 [[network-at-a-glance]]
 === Network at a glance
@@ -370,6 +403,7 @@ sudo nmcli connection up '<old connection of the port>'
 |Operation |Runs
 |<<network.overview,Connections>> |straight away
 |<<network.diagnose,Diagnose>> |straight away
+|<<network.start_networkmanager,Start NetworkManager>> |after you confirm
 |<<network.set_static_ip,Fixed address>> |after you confirm (hard to undo)
 |<<network.set_dhcp,Use DHCP>> |after you confirm
 |<<network.set_dns,Set DNS servers>> |after you confirm

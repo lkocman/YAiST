@@ -77,10 +77,21 @@ const OVERVIEW: ActionSpec = ActionSpec {
 const DIAGNOSE: ActionSpec = ActionSpec {
     id: "network.diagnose",
     title: "Diagnose",
-    description: "Find out why the network or the internet doesn't work. Checks, in order: the link (cable or Wi-Fi), the address, the router (ping), name lookups (DNS) and the internet, and says in plain words which step fails.",
+    description: "Find out why the network or the internet doesn't work, for example no Wi-Fi icon or no Wi-Fi networks. Checks, in order: that NetworkManager runs, the Wi-Fi card (its driver, firmware and radio switch) when there is no Wi-Fi, the link (cable or Wi-Fi), the address, the router (ping), name lookups (DNS) and the internet, and says in plain words which step fails.",
     risk: Risk::Read,
     params: &[],
 };
+
+const START_NM: ActionSpec = ActionSpec {
+    id: "network.start_networkmanager",
+    title: "Start NetworkManager",
+    description: "Start NetworkManager now and at every boot (systemctl enable --now NetworkManager.service). Without it there is no network icon, no Wi-Fi list and no connection, even when the network card and its driver are fine.",
+    risk: Risk::Change,
+    params: &[],
+};
+
+/// The service everything here talks to.
+const NM_UNIT: &str = "NetworkManager.service";
 
 const SET_STATIC_IP: ActionSpec = ActionSpec {
     id: "network.set_static_ip",
@@ -158,6 +169,18 @@ pub fn register(reg: &mut Registry) {
 
     reg.action(OVERVIEW, |ctx, _| async move { overview(&ctx).await });
     reg.action(DIAGNOSE, |ctx, _| async move { diagnose(&ctx).await });
+    reg.action(START_NM, |ctx, _| async move {
+        crate::systemd::enable(&ctx, NM_UNIT, true).await?;
+        Ok(Output::Done("NetworkManager runs now and starts at every boot: the network icon and the Wi-Fi list come back".into()))
+    });
+    reg.already_done(START_NM.id, |ctx, _| async move {
+        match nm_service(&ctx).await {
+            NmService::Running { enabled: true } => Some("NetworkManager is already running and starts at boot".to_owned()),
+            NmService::Missing => Some("NetworkManager isn't installed: install the package NetworkManager first".to_owned()),
+            _ => None,
+        }
+    });
+    reg.shell(START_NM.id, |_, _| vec![format!("sudo systemctl enable --now {NM_UNIT}")]);
 
     reg.action(SET_STATIC_IP, |ctx, args| async move {
         let (conn, addr) = (args.str("connection").to_owned(), args.str("ip").to_owned());
@@ -601,6 +624,9 @@ fn dns_source(s: &HashMap<String, String>) -> &'static str {
 }
 
 async fn overview(ctx: &Context) -> Result<Output> {
+    if let Some(why) = nm_service(ctx).await.problem() {
+        return Ok(Output::Text(why));
+    }
     let mut t = Table::new(&[
         ("device", "Device"),
         ("kind", "Type"),
@@ -698,8 +724,23 @@ async fn diagnose(ctx: &Context) -> Result<Output> {
         verdict.get_or_insert(words);
     };
 
+    // 0. NetworkManager: without it there is no network icon, and every
+    // step below asks it.
+    let service = nm_service(ctx).await;
+    if let Some(why) = service.problem() {
+        facts.push(("Result".into(), why.clone()));
+        facts.push(("0. NetworkManager".into(), format!("FAILED: {}", service.describe())));
+        facts.extend(wifi_facts(ctx).await);
+        return Ok(Output::Facts(facts));
+    }
+    facts.push(("0. NetworkManager".into(), format!("OK: {}", service.describe())));
+
     // 1. Link.
     let devs = devices(ctx).await?;
+    // No Wi-Fi device at all: the card, its driver, firmware or radio.
+    if !devs.iter().any(|d| d.kind == "wifi") {
+        facts.extend(wifi_facts(ctx).await);
+    }
     let up: Vec<&Device> = devs.iter().filter(|d| d.connected()).collect();
     if up.is_empty() {
         let words = if devs.is_empty() {
@@ -805,6 +846,154 @@ async fn diagnose(ctx: &Context) -> Result<Output> {
     let verdict = verdict.unwrap_or_else(|| "Everything works: the network and the internet are reachable.".into());
     facts.insert(0, ("Result".into(), verdict));
     Ok(Output::Facts(facts))
+}
+
+/// Whether NetworkManager is there and runs.
+#[derive(Debug, PartialEq)]
+enum NmService {
+    Missing,
+    Stopped { enabled: bool },
+    Running { enabled: bool },
+}
+
+impl NmService {
+    /// What's wrong, in words, with the next step; None when it runs.
+    fn problem(&self) -> Option<String> {
+        match self {
+            NmService::Running { .. } => None,
+            NmService::Missing => Some(
+                "NetworkManager isn't installed, so nothing manages the network: no network icon, no Wi-Fi list. \
+This happens after upgrading a system that used wicked. Install the package NetworkManager (from a USB stick or a cable \
+if there is no network at all), then Start NetworkManager."
+                    .into(),
+            ),
+            NmService::Stopped { enabled } => Some(format!(
+                "NetworkManager isn't running{}, so there is no network icon and no Wi-Fi list, even if the network card works. \
+Start NetworkManager turns it on now and at every boot.",
+                if *enabled { "" } else { " and doesn't start at boot" }
+            )),
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            NmService::Missing => "not installed".into(),
+            NmService::Stopped { enabled } => format!("installed, not running, {}", if *enabled { "starts at boot" } else { "disabled at boot" }),
+            NmService::Running { enabled } => format!("running, {}", if *enabled { "starts at boot" } else { "not enabled at boot" }),
+        }
+    }
+}
+
+/// NetworkManager's service state, read without a password.
+async fn nm_service(ctx: &Context) -> NmService {
+    let systemctl = |verb| async move { ctx.read_ok(&["/usr/bin/systemctl", verb, NM_UNIT], &[0, 1, 3, 4]).await.unwrap_or_default() };
+    let enabled = systemctl("is-enabled").await;
+    let active = systemctl("is-active").await;
+    nm_service_from(enabled.trim(), active.trim())
+}
+
+/// From `systemctl is-enabled` and `is-active`.
+fn nm_service_from(enabled: &str, active: &str) -> NmService {
+    if enabled.is_empty() || enabled == "not-found" {
+        return NmService::Missing;
+    }
+    let enabled = matches!(enabled, "enabled" | "enabled-runtime" | "alias");
+    if matches!(active, "active" | "reloading" | "activating") {
+        NmService::Running { enabled }
+    } else {
+        NmService::Stopped { enabled }
+    }
+}
+
+/// A Wi-Fi card on the PCI bus, as /sys tells.
+#[derive(Debug, PartialEq)]
+struct WifiCard {
+    /// vendor:device, as `lspci -nn` shows it.
+    id: String,
+    /// The kernel driver bound to it, if any.
+    driver: Option<String>,
+}
+
+/// The firmware package a Wi-Fi driver needs on openSUSE.
+fn firmware_package(driver: &str) -> Option<&'static str> {
+    Some(match driver {
+        "iwlwifi" => "kernel-firmware-iwlwifi",
+        "ath10k_pci" => "kernel-firmware-ath10k",
+        "ath11k_pci" => "kernel-firmware-ath11k",
+        "ath12k_pci" => "kernel-firmware-ath12k",
+        "ath9k" => return None,
+        "mt7921e" | "mt7925e" | "mt7915e" | "mt7996e" => "kernel-firmware-mediatek",
+        d if d.starts_with("rtw88") || d.starts_with("rtw89") => "kernel-firmware-realtek",
+        "brcmfmac" => "kernel-firmware-brcm",
+        "wl" => "broadcom-wl",
+        _ => return None,
+    })
+}
+
+/// Wi-Fi cards from /sys/bus/pci: class 0x0280xx is a wireless network
+/// controller.
+fn wifi_cards() -> Vec<WifiCard> {
+    let Ok(dir) = std::fs::read_dir("/sys/bus/pci/devices") else { return Vec::new() };
+    let read = |p: std::path::PathBuf| std::fs::read_to_string(p).unwrap_or_default().trim().trim_start_matches("0x").to_owned();
+    let mut cards: Vec<WifiCard> = dir
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| read(p.join("class")).starts_with("0280"))
+        .map(|p| WifiCard {
+            id: format!("{}:{}", read(p.join("vendor")), read(p.join("device"))),
+            driver: std::fs::read_link(p.join("driver")).ok().and_then(|l| l.file_name().map(|n| n.to_string_lossy().into_owned())),
+        })
+        .collect();
+    cards.sort_by(|a, b| a.id.cmp(&b.id));
+    cards
+}
+
+/// Whether a Wi-Fi radio is switched off: (soft, hard), from /sys/class/rfkill.
+fn wifi_blocked() -> (bool, bool) {
+    let Ok(dir) = std::fs::read_dir("/sys/class/rfkill") else { return (false, false) };
+    let read = |p: std::path::PathBuf| std::fs::read_to_string(p).unwrap_or_default().trim().to_owned();
+    dir.flatten()
+        .map(|e| e.path())
+        .filter(|p| read(p.join("type")) == "wlan")
+        .fold((false, false), |(s, h), p| (s || read(p.join("soft")) == "1", h || read(p.join("hard")) == "1"))
+}
+
+/// The Wi-Fi card, its driver, firmware and radio switch, for Diagnose.
+async fn wifi_facts(ctx: &Context) -> Vec<(String, String)> {
+    let cards = wifi_cards();
+    let mut facts = Vec::new();
+    if cards.is_empty() {
+        facts.push(("Wi-Fi card".into(), "none found on the PCI bus (a USB Wi-Fi stick doesn't show here)".into()));
+        return facts;
+    }
+    for c in &cards {
+        let Some(driver) = &c.driver else {
+            facts.push((
+                "Wi-Fi card".into(),
+                format!("FAILED: {} has no driver. Its driver may need a package (for Broadcom: broadcom-wl) or a newer kernel.", c.id),
+            ));
+            continue;
+        };
+        facts.push(("Wi-Fi card".into(), format!("OK: {} uses the driver {driver}", c.id)));
+        if let Some(pkg) = firmware_package(driver) {
+            let installed = |p: &'static str| async move { ctx.exit_code(&["/usr/bin/rpm", "-q", "--quiet", p]).await.is_ok_and(|c| c == 0) };
+            let fw = if installed(pkg).await || installed("kernel-firmware-all").await {
+                format!("OK: {pkg} is installed")
+            } else {
+                format!("FAILED: {pkg} isn't installed; without it {driver} can't start the card. Install it, then reboot.")
+            };
+            facts.push(("Wi-Fi firmware".into(), fw));
+        }
+    }
+    let radio = match wifi_blocked() {
+        (_, true) => "FAILED: switched off by a hardware switch or key (airplane mode on the laptop): turn it on there".to_owned(),
+        (true, false) => {
+            "FAILED: switched off in software (airplane mode): turn Wi-Fi on in the desktop's network menu, or run rfkill unblock wifi".to_owned()
+        }
+        _ => "OK: on".to_owned(),
+    };
+    facts.push(("Wi-Fi radio".into(), radio));
+    facts
 }
 
 /// Runs a change that may cut the connection inside a checkpoint, then asks
@@ -1042,6 +1231,27 @@ async fn remove_bridge(ctx: &Context, name: &str) -> Result<Output> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn networkmanager_service_states() {
+        assert_eq!(nm_service_from("enabled", "active"), NmService::Running { enabled: true });
+        assert_eq!(nm_service_from("disabled", "inactive"), NmService::Stopped { enabled: false });
+        assert_eq!(nm_service_from("", ""), NmService::Missing);
+        assert_eq!(nm_service_from("not-found", "inactive"), NmService::Missing);
+        // The image that booted without it: installed, never enabled.
+        let why = nm_service_from("disabled", "inactive").problem().unwrap();
+        assert!(why.contains("no network icon") && why.contains("Start NetworkManager"), "{why}");
+        assert_eq!(nm_service_from("enabled", "active").problem(), None);
+    }
+
+    #[test]
+    fn wifi_firmware_packages() {
+        assert_eq!(firmware_package("iwlwifi"), Some("kernel-firmware-iwlwifi"));
+        assert_eq!(firmware_package("rtw89_8852be"), Some("kernel-firmware-realtek"));
+        assert_eq!(firmware_package("mt7921e"), Some("kernel-firmware-mediatek"));
+        assert_eq!(firmware_package("ath9k"), None);
+    }
+
     use super::*;
     use serde_json::json;
 
