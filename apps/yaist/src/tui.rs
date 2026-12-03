@@ -1010,12 +1010,14 @@ impl App {
                     out.push(Line::from(Span::styled(clip(&format!("     $ {c}"), width), self.style(t.faint))));
                 }
             }
-            Entry::Assistant { text: s, elapsed } => {
+            Entry::Assistant { text: s, elapsed, .. } => {
                 let mut spans = vec![Span::raw(" ")];
                 spans.extend(self.wordmark());
-                spans.push(Span::styled(format!("  {:.1} s", elapsed.as_secs_f32()), self.style(t.faint)));
+                spans.push(Span::styled(format!("  {}", yaist_ui::took(*elapsed)), self.style(t.faint)));
                 out.push(Line::from(spans));
-                text(out, s, t.ink, 1);
+                if !s.is_empty() {
+                    text(out, s, t.ink, 1);
+                }
             }
             Entry::Plan(p) => {
                 let risk = t.risk(p.spec.risk);
