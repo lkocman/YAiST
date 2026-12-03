@@ -210,6 +210,16 @@ pub fn description(s: &str) -> R {
     Ok(())
 }
 
+/// Words to look up in the knowledge base: one line of up to 200
+/// characters, with at least one letter or digit. It never reaches a
+/// command; the check keeps out pasted logs and control characters.
+pub fn knowledge_query(s: &str) -> R {
+    if s.len() > 200 || s.chars().any(char::is_control) || !s.chars().any(char::is_alphanumeric) {
+        return Err("a few words on one line, up to 200 characters".into());
+    }
+    Ok(())
+}
+
 // --- Troubleshoot -------------------------------------------------------
 
 /// A boot as journalctl counts them: `0` is this boot, `-1` the one before,
@@ -704,6 +714,22 @@ mod repo_alias_tests {
         }
         for bad in ["", "-r", "--from", "repo oss", "a;b", "a/b", "$(id)"] {
             assert!(repo_alias(bad).is_err(), "{bad}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod knowledge_tests {
+    use super::*;
+
+    #[test]
+    fn knowledge_queries() {
+        for ok in ["black screen nvidia", "zypper: nothing provides 'libfoo'", "Bildschirm schwarz", "7.0"] {
+            assert!(knowledge_query(ok).is_ok(), "{ok}");
+        }
+        let long = "x".repeat(201);
+        for bad in ["", "   ", "?!", "line\nbreak", long.as_str()] {
+            assert!(knowledge_query(bad).is_err(), "{bad:?}");
         }
     }
 }

@@ -206,6 +206,7 @@ const PICK_FROM: &[&str] = &[
     "packages",
     "media",
     "troubleshoot",
+    "knowledge",
     "snapshots",
     "firewall",
     "upgrade",
@@ -274,6 +275,12 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
     match module {
         "system" => vec!["What time zone am I in?", "Change the hostname", "Keep the clock in sync", "Reboot the computer"],
         "troubleshoot" => vec!["My computer froze, what happened?", "An app keeps crashing", "I have no sound", "Help me report a bug"],
+        "knowledge" => vec![
+            "My screen went black after an NVIDIA update",
+            "zypper dup says nothing provides a package",
+            "Wi-Fi stopped working after an update",
+            "How do I boot an older kernel?",
+        ],
         "packages" => vec!["Is my system up to date?", "Install VLC", "Find a PDF editor", "Which Flatpak apps do I have?"],
         "repos" => vec!["Which repositories do I have?", "Add Flathub", "Enable the non-OSS repository", "Add the games repository from OBS"],
         "snapshots" => vec![

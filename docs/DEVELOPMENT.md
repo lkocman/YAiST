@@ -135,6 +135,7 @@ screenshots, without the bar; changes don't run there either.
 | `codecs` | full codecs from Packman, waiting for the user's yes |
 | `forum-themes` | the ten most asked themes on forums.opensuse.org and the module for each |
 | `gaming` | everything for gaming in one plan, waiting for the user's yes |
+| `knowledge` | a problem others had: the knowledge base's real answers for "black screen after nvidia update" and an assistant reply that keeps to their confidence |
 | `packagekit-lock` | PackageKit holds the zypper lock: stop it, or Retry |
 | `report-disk-full` | a Leap upgrade that ran out of disk space: "Probably not a bug", free space and continue |
 | `report-distro` | a package's `%post` script fails: "Report a Tumbleweed bug" suggested |
@@ -175,6 +176,17 @@ The GUI takes one shot and quits when told:
 | `YAIST_DEMO_KIOSK` | `1` starts `/demo` at launch and loops it, for a kiosk |
 | `YAIST_DEMO_LIVE` | `1` lets changes confirmed in the demo run; only inside a container (`scripts/demo.sh --live`) |
 | `YAIST_DEMO_TYPE` | types this into the conversation input at start, without sending it; each tab presses Tab (e.g. `$'/demo \t\t'` shows the completion) |
+
+## The knowledge base
+
+`docs/knowledge-base/*.md` (what users ask on forums.opensuse.org and what
+fixed it) is compiled into YAiST: `crates/yaist-modules/build.rs` turns
+every page into an `include_str!`, `crates/yaist-modules/src/knowledge.rs`
+parses and searches them. It works offline and needs nothing installed,
+but **a changed page needs a rebuild**. `cargo test` fails on a page whose
+answer lacks its `In YAiST:`, `Threads:` or `Confidence:` line, or has an
+unknown confidence level. The layout and the confidence rules are in
+[docs/knowledge-base/README.md](knowledge-base/README.md).
 
 ## The openSUSE Handbook
 

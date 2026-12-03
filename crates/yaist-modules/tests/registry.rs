@@ -126,6 +126,7 @@ fn every_action_teaches_its_terminal_command() {
                     "ip" => "192.168.1.20/24",
                     "servers" => "9.9.9.9 1.1.1.1",
                     "mirror" => "https://ftp.linux.cz/pub/linux/opensuse",
+                    "theme" => "nvidia",
                     _ => "example",
                 },
             };

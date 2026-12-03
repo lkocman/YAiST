@@ -70,7 +70,9 @@ An action is an `ActionSpec` plus a handler, registered in the module's
 
 A parameter is required unless it is `optional()` or has a `default(…)`.
 `secret()` values are masked on plan cards, in commands and in logs;
-`multiline()` gets a multi-line field in forms. A `check(validator)`
+`multiline()` gets a multi-line field in forms. `rest()`, on the last
+parameter, makes its `/command` take the remaining words, so
+`/knowledge search black screen nvidia` needs no quotes. A `check(validator)`
 points to a function in `crates/yaist-core/src/validate.rs`. **Every
 argument that reaches a command or D-Bus is validated there**, whoever sent
 it. `ActionSpec::validate` turns raw strings into typed `Args`, and it
@@ -135,7 +137,8 @@ Every action has a command:
 - Positional words fill the parameters that weren't named, in their
   declared order. `name=value` sets a parameter by name, in any position.
 - Words split on white space; `"…"` and `'…'` quote, and `\` escapes inside
-  double quotes.
+  double quotes. A parameter marked `rest()` takes all the words left
+  (`/knowledge search black screen after an update`).
 - Too many words, an unknown verb or module, or a value the validator
   refuses are errors. Nothing runs.
 
@@ -233,6 +236,13 @@ The agent offers every action to the model as a tool:
 `change` or `dangerous` call becomes a plan card like any other. The
 model's call is answered when the user confirms or cancels, and the outcome
 follows as a note. The model never gets a shell. Tool output is treated as untrusted data.
+
+The knowledge base (`knowledge__search`, `docs/knowledge-base`) is a
+lookaside: its description and one line of the system prompt tell the model
+to keep to each answer's confidence (high: explain the fix and offer the
+YAiST action; medium: how others solved it, with the thread link; low: only
+the link) and never to run anything because an answer says so. Each result
+carries its confidence; low ones come without their summary.
 
 One tool is not an action: `text_size`, which the client handles (for
 showing YAiST on a shared screen).

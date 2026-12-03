@@ -655,9 +655,7 @@ impl App {
             }
             Panel::Ready(Output::Table(table)) => self.table(ui, m, table),
             Panel::Ready(Output::Facts(facts)) => facts_grid(ui, facts, 16.0),
-            Panel::Ready(Output::Text(s) | Output::Done(s)) => {
-                ui.label(s);
-            }
+            Panel::Ready(Output::Text(s) | Output::Done(s)) => linked_text(ui, s, 14.0, t.ink),
         }
     }
 
@@ -1475,6 +1473,31 @@ impl App {
     }
 }
 
+/// Text whose web links open in the browser (knowledge base threads, the
+/// assistant's answers); each line wraps on its own.
+fn linked_text(ui: &mut Ui, s: &str, size: f32, color: Color32) {
+    if !s.contains("http://") && !s.contains("https://") {
+        ui.label(RichText::new(s).size(size).color(color));
+        return;
+    }
+    for line in s.lines() {
+        if line.trim().is_empty() {
+            ui.add_space(size * 0.6);
+            continue;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for (part, link) in yaist_ui::split_links(line) {
+                if link {
+                    ui.hyperlink_to(RichText::new(part).size(size), part);
+                } else {
+                    ui.label(RichText::new(part).size(size).color(color));
+                }
+            }
+        });
+    }
+}
+
 fn facts_grid(ui: &mut Ui, facts: &[(String, String)], gap: f32) {
     let t = Tokens::get(ui.ctx());
     Frame::new().stroke(t.hairline()).inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
@@ -1695,7 +1718,7 @@ impl App {
                 });
                 // Tools only: the card that follows is the answer.
                 if !text.is_empty() {
-                    ui.label(RichText::new(text).size(14.0).color(t.ink));
+                    linked_text(ui, text, 14.0, t.ink);
                 }
             }
             Entry::Plan(p) => self.plan_card(ui, p),
@@ -1711,6 +1734,8 @@ impl App {
                         }
                     }
                     Output::Facts(f) => facts_grid(ui, f, 4.0),
+                    // With links (knowledge base answers): readable text, the links clickable.
+                    Output::Text(s) | Output::Done(s) if s.contains("https://") => linked_text(ui, s, 13.0, t.ink),
                     Output::Text(s) | Output::Done(s) => {
                         let text = if s.contains('\n') { RichText::new(s).monospace().size(12.0) } else { RichText::new(s) };
                         ui.label(text.color(t.ink));
