@@ -153,6 +153,11 @@ impl Shared {
         self.set_activity(|a| a.1 = what);
     }
 
+    /// The change running now ("Upgrade to Leap 16.1…"), if any.
+    fn running_change(&self) -> Option<String> {
+        self.activity.lock().unwrap_or_else(|e| e.into_inner()).1.clone()
+    }
+
     fn set_activity(&self, f: impl FnOnce(&mut (Option<String>, Option<String>))) {
         let shown = {
             let mut a = self.activity.lock().unwrap_or_else(|e| e.into_inner());
@@ -524,6 +529,13 @@ async fn watch_llm(sh: Shared, llm: LlmClient, warm: impl std::future::Future<Ou
     loop {
         let status = match llm.model_info().await {
             Ok(m) => LlmStatus::Ready { name: m.name, cpu: m.cpu },
+            // A change (an upgrade, zypper and rpm) can keep the processor so
+            // busy that the server misses the 3-second check, in CPU mode
+            // above all: that isn't "offline", so the badge stays.
+            Err(_) if sh.running_change().is_some() && matches!(sh.state.lock().map(|s| s.llm.clone()), Ok(LlmStatus::Ready { .. })) => {
+                tokio::time::sleep(Duration::from_secs(15)).await;
+                continue;
+            }
             Err(_) => LlmStatus::Offline,
         };
         let ready = matches!(status, LlmStatus::Ready { .. });
@@ -540,6 +552,36 @@ async fn watch_llm(sh: Shared, llm: LlmClient, warm: impl std::future::Future<Ou
             sh.update(|s| s.llm = status);
         }
         tokio::time::sleep(Duration::from_secs(if ready { 15 } else { 3 })).await;
+    }
+}
+
+/// Before asking the assistant while `change` runs in CPU mode.
+fn busy_note(change: &str) -> String {
+    format!(
+        "{change} is still running, and in CPU mode the assistant shares the processor with it: an answer may take minutes, \
+or not come until it is done. Best wait for it to finish; the panels and /commands work meanwhile."
+    )
+}
+
+/// Why the assistant gave no answer, in words: the server down, a change
+/// keeping the processor busy (it goes on), or a request that took too long.
+fn no_answer(error: &str, waited: Duration, running: Option<&str>, cpu: bool) -> String {
+    let after = format!("after {:.0} s", waited.as_secs_f32());
+    let timed_out = error.contains("timed out") || error.contains("timeout");
+    match running {
+        Some(change) if timed_out || cpu => format!(
+            "The assistant didn't answer ({after}): {change} keeps the processor busy{}. {change} goes on, nothing is lost; \
+ask again once it is done. The panels and /commands work meanwhile.",
+            if cpu { ", and in CPU mode the model runs on the processor too" } else { "" }
+        ),
+        _ if timed_out => format!(
+            "The assistant took too long to answer ({after}){}. Ask again, or with fewer words; the panels and /commands work meanwhile.",
+            if cpu { ": in CPU mode a long request can take that long" } else { "" }
+        ),
+        _ => format!(
+            "The local model is not reachable ({error}, {after}). Start it with {}; the panels and /commands work without it.",
+            crate::llm_start_hint()
+        ),
     }
 }
 
@@ -1031,6 +1073,12 @@ impl Jobs {
 
     async fn agent_turn(&mut self, text: &str) {
         let started = Instant::now();
+        let cpu = matches!(self.sh.state.lock().map(|s| s.llm.clone()), Ok(LlmStatus::Ready { cpu: true, .. }));
+        // A change keeps the processor busy (an upgrade for many minutes):
+        // in CPU mode the model shares it, so say so before asking.
+        if let (Some((_, spec)), true) = (self.running, cpu) {
+            self.sh.push(Entry::Notice(busy_note(spec.title)));
+        }
         self.agent.push_user(text);
         self.sh.busy(Some("Thinking…".into()));
         // Whether this turn showed its time yet: a turn of tools only (a
@@ -1041,11 +1089,8 @@ impl Jobs {
             let reply = match self.agent.step().await {
                 Ok(r) => r,
                 Err(e) => {
-                    self.sh.push(Entry::Error(format!(
-                        "The local model is not reachable ({e:#}, after {:.1} s). Start it with {}; /commands and panels work without it.",
-                        started.elapsed().as_secs_f32(),
-                        crate::llm_start_hint()
-                    )));
+                    let running = self.running.map(|(_, spec)| spec.title);
+                    self.sh.push(Entry::Error(no_answer(&format!("{e:#}"), started.elapsed(), running, cpu)));
                     break;
                 }
             };
@@ -1380,5 +1425,17 @@ mod tests {
         assert_eq!(state.lock().unwrap().demo.as_ref().and_then(|d| d.step), Some((1, crate::demo::TOUR.len())));
         // No "/demo pause" line in the conversation.
         assert!(!state.lock().unwrap().conversation.iter().any(|e| matches!(e, Entry::Command(c) if c.starts_with("/demo"))));
+    }
+
+    #[test]
+    fn no_answer_says_why() {
+        let t = Duration::from_secs(180);
+        let upgrade = no_answer("operation timed out", t, Some("Upgrade"), true);
+        assert!(upgrade.contains("Upgrade goes on") && upgrade.contains("CPU mode") && !upgrade.contains("not reachable"), "{upgrade}");
+        let slow = no_answer("error sending request: operation timed out", t, None, true);
+        assert!(slow.contains("took too long") && slow.contains("CPU mode"), "{slow}");
+        let down = no_answer("Connection refused", Duration::from_millis(20), None, false);
+        assert!(down.contains("not reachable"), "{down}");
+        assert!(busy_note("Upgrade to Leap 16.1").starts_with("Upgrade to Leap 16.1 is still running"));
     }
 }
