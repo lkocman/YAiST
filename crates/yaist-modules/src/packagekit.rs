@@ -16,10 +16,14 @@ use crate::{packages, systemd, zypper};
 pub const UNIT: &str = "packagekit.service";
 const PACKAGE: &str = "PackageKit";
 
+/// How long PackageKit gets to quit before it is killed. The user asked for
+/// it to go; waiting minutes for its refresh to finish makes no sense.
+const GRACE: std::time::Duration = std::time::Duration::from_secs(3);
+
 pub const STOP: ActionSpec = ActionSpec {
     id: "packages.packagekit_stop",
     title: "Stop PackageKit",
-    description: "Stop PackageKit and keep it from starting again (systemctl mask), so it no longer holds the zypper lock. It stays installed. The software centre (GNOME Software, Discover) and the desktop's update notifications stop working until it is allowed again, so updates are up to you, with YAiST or zypper. Undo with Allow PackageKit.",
+    description: "Stop PackageKit now and keep it from starting again (systemctl mask), so it no longer holds the zypper lock: it gets 3 seconds to quit, then it is killed, whatever it was doing (a refresh is simply lost). It stays installed. The software centre (GNOME Software, Discover) and the desktop's update notifications stop working until it is allowed again, so updates are up to you, with YAiST or zypper. Undo with Allow PackageKit.",
     risk: Risk::Change,
     params: &[],
 };
@@ -35,15 +39,14 @@ pub const ALLOW: ActionSpec = ActionSpec {
 pub const REMOVE: ActionSpec = ActionSpec {
     id: "packages.packagekit_remove",
     title: "Remove PackageKit",
-    description: "Remove PackageKit, with the software centre plugins that need it, and add a zypper lock so updates don't bring it back. It can no longer hold the zypper lock; updates are up to you, with YAiST or zypper. To undo: zypper removelock PackageKit, then install it again.",
+    description: "Stop PackageKit at once (3 seconds to quit, then killed) and remove it, with the software centre plugins that need it, and add a zypper lock so updates don't bring it back. It can no longer hold the zypper lock; updates are up to you, with YAiST or zypper. To undo: zypper removelock PackageKit, then install it again.",
     risk: Risk::Dangerous,
     params: &[],
 };
 
 pub fn register(reg: &mut Registry) {
     reg.action(STOP, |ctx, _| async move {
-        systemd::stop(&ctx, UNIT).await?;
-        systemd::mask(&ctx, UNIT).await?;
+        systemd::stop_now(&ctx, UNIT, GRACE).await?;
         Ok(Output::Done("Stopped PackageKit; it won't start again until you allow it (Allow PackageKit). Updates are now up to you.".into()))
     });
     reg.already_done(STOP.id, |ctx, _| async move {
@@ -65,6 +68,12 @@ pub fn register(reg: &mut Registry) {
         }
     });
     reg.action(REMOVE, |ctx, _| async move {
+        // Out of the way first, or zypper waits for PackageKit's lock. On an
+        // immutable system the running one goes too: the removal only takes
+        // effect after a reboot.
+        if systemd::file_state(&ctx, UNIT).await.is_ok() {
+            systemd::stop_now(&ctx, UNIT, GRACE).await?;
+        }
         let out = packages::pkg_op(&ctx, "remove", &[PACKAGE]).await?;
         // After the removal: zypper won't remove a locked package. On an
         // immutable system the lock goes into the same new snapshot; added
@@ -80,20 +89,32 @@ pub fn register(reg: &mut Registry) {
         packages::rpm_installed(&ctx, &[PACKAGE]).await?.iter().all(|&i| !i).then(|| "PackageKit isn't installed".to_owned())
     });
 
-    reg.shell(STOP.id, |_, _| vec![format!("sudo systemctl stop {UNIT}"), format!("sudo systemctl mask {UNIT}")]);
+    reg.shell(STOP.id, |_, _| stop_shell());
     reg.shell(ALLOW.id, |_, _| vec![format!("sudo systemctl unmask {UNIT}")]);
     reg.shell(REMOVE.id, |_, d| remove_shell(d));
 }
 
+/// Mask, ask to quit, kill what's left: as [`systemd::stop_now`] does.
+fn stop_shell() -> Vec<String> {
+    vec![
+        format!("sudo systemctl mask {UNIT}"),
+        format!("sudo systemctl kill -s TERM {UNIT}; sleep 3"),
+        format!("sudo systemctl kill -s KILL {UNIT}"),
+        format!("sudo systemctl stop {UNIT}"),
+    ]
+}
+
 fn remove_shell(d: &Distro) -> Vec<String> {
+    let mut cmds = stop_shell();
     if d.transactional {
-        return vec![
+        cmds.extend([
             format!("sudo transactional-update --continue pkg remove {PACKAGE}"),
             format!("sudo transactional-update --continue run zypper addlock {PACKAGE}"),
             "sudo reboot".into(),
-        ];
+        ]);
+        return cmds;
     }
-    let mut cmds = packages::pkg_cmd("remove", PACKAGE, d);
+    cmds.extend(packages::pkg_cmd("remove", PACKAGE, d));
     cmds.push(format!("sudo zypper addlock {PACKAGE}"));
     cmds
 }

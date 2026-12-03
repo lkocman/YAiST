@@ -1,5 +1,5 @@
-//! The bit of systemd other modules need: enabling, stopping and masking a
-//! unit over D-Bus.
+//! The bit of systemd other modules need: enabling, stopping (gently or at
+//! once) and masking a unit over D-Bus.
 //! systemd checks polkit itself, so this asks for authentication through
 //! the desktop's polkit agent.
 
@@ -32,6 +32,30 @@ pub(crate) async fn stop(ctx: &Context, unit: &str) -> Result<()> {
 /// soft-reboot.target the way systemctl does.
 pub(crate) async fn soft_reboot(ctx: &Context) -> Result<()> {
     ctx.call::<_, OwnedObjectPath>(SYSTEMD, SYSTEMD_PATH, MANAGER, "StartUnit", &("soft-reboot.target", "replace-irreversibly"), true).await?;
+    Ok(())
+}
+
+/// Stops a unit at once, without waiting for it to finish its work: masks
+/// it first (nothing starts it again, D-Bus activation included), asks it
+/// to quit (SIGTERM), and after `grace` kills what's left (SIGKILL), then
+/// lets systemd tidy up. For services that otherwise make the user wait,
+/// like PackageKit finishing a refresh.
+pub(crate) async fn stop_now(ctx: &Context, unit: &str, grace: std::time::Duration) -> Result<()> {
+    mask(ctx, unit).await?;
+    // Not running is fine: there is nothing to signal then.
+    if kill(ctx, unit, SIGTERM).await.is_ok() {
+        tokio::time::sleep(grace).await;
+        let _ = kill(ctx, unit, SIGKILL).await;
+    }
+    stop(ctx, unit).await
+}
+
+const SIGTERM: i32 = 15;
+const SIGKILL: i32 = 9;
+
+/// Sends `signal` to all of a unit's processes (`systemctl kill -s`).
+async fn kill(ctx: &Context, unit: &str, signal: i32) -> Result<()> {
+    ctx.call::<_, ()>(SYSTEMD, SYSTEMD_PATH, MANAGER, "KillUnit", &(unit, "all", signal), true).await?;
     Ok(())
 }
 

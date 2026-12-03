@@ -458,19 +458,27 @@ then up to you, with YAiST (the updates banner) or zypper.
   need it, and adds a zypper lock so a later update doesn't bring it
   back. Choose this on a server, or if you never use the software centre.
 
+Both stop PackageKit at once: it gets three seconds to quit, and is then
+killed, whatever it was doing. Asked politely, a busy PackageKit can keep
+you waiting for minutes, and you chose to have it gone. What it was in
+the middle of, usually a background refresh, is simply lost; the next
+refresh or update does it again.
+
 // BEGIN GENERATED packages.packagekit_stop -- written by `yaist docs` from the module's code; edit the code, not this block
 [[packages.packagekit_stop]]
 [.operation]
 ****
-Stop PackageKit and keep it from starting again (systemctl mask), so it no longer holds the zypper lock. It stays installed. The software centre (GNOME Software, Discover) and the desktop's update notifications stop working until it is allowed again, so updates are up to you, with YAiST or zypper. Undo with Allow PackageKit.
+Stop PackageKit now and keep it from starting again (systemctl mask), so it no longer holds the zypper lock: it gets 3 seconds to quit, then it is killed, whatever it was doing (a refresh is simply lost). It stays installed. The software centre (GNOME Software, Discover) and the desktop's update notifications stop working until it is allowed again, so updates are up to you, with YAiST or zypper. Undo with Allow PackageKit.
 
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
 .In the terminal
 [source,shell]
 ----
-sudo systemctl stop packagekit.service
 sudo systemctl mask packagekit.service
+sudo systemctl kill -s TERM packagekit.service; sleep 3
+sudo systemctl kill -s KILL packagekit.service
+sudo systemctl stop packagekit.service
 ----
 ****
 // END GENERATED
@@ -506,13 +514,17 @@ then install PackageKit (and the software centre's plugin) again.
 [[packages.packagekit_remove]]
 [.operation]
 ****
-Remove PackageKit, with the software centre plugins that need it, and add a zypper lock so updates don't bring it back. It can no longer hold the zypper lock; updates are up to you, with YAiST or zypper. To undo: zypper removelock PackageKit, then install it again.
+Stop PackageKit at once (3 seconds to quit, then killed) and remove it, with the software centre plugins that need it, and add a zypper lock so updates don't bring it back. It can no longer hold the zypper lock; updates are up to you, with YAiST or zypper. To undo: zypper removelock PackageKit, then install it again.
 
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 .In the terminal, on Tumbleweed and Leap 16.0
 [source,shell]
 ----
+sudo systemctl mask packagekit.service
+sudo systemctl kill -s TERM packagekit.service; sleep 3
+sudo systemctl kill -s KILL packagekit.service
+sudo systemctl stop packagekit.service
 sudo zypper remove PackageKit
 sudo zypper addlock PackageKit
 ----
@@ -520,6 +532,10 @@ sudo zypper addlock PackageKit
 .In the terminal, on Leap 16.1 Immutable
 [source,shell]
 ----
+sudo systemctl mask packagekit.service
+sudo systemctl kill -s TERM packagekit.service; sleep 3
+sudo systemctl kill -s KILL packagekit.service
+sudo systemctl stop packagekit.service
 sudo transactional-update --continue pkg remove PackageKit
 sudo transactional-update --continue run zypper addlock PackageKit
 sudo reboot
