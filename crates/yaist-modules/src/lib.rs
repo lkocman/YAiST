@@ -45,25 +45,28 @@ pub fn registry() -> Registry {
         row_actions: &[],
         overview_needs_admin: false,
     });
-    community::register(&mut reg);
-    report::register(&mut reg);
-    system::register(&mut reg);
+    // The rest follows what people ask about most on forums.opensuse.org
+    // (docs/forums/README.md): fixing problems and updates first, then
+    // hardware, security and the system itself; Community last.
     troubleshoot::register(&mut reg);
-    users::register(&mut reg);
-    // Network (NetworkManager)
-    network::register(&mut reg);
-    firewall::register(&mut reg);
-    selinux::register(&mut reg);
     packages::register(&mut reg);
     packagekit::register(&mut reg);
     repos::register(&mut reg);
-    containers::register(&mut reg);
-    media::register(&mut reg);
-    assistant::register(&mut reg);
-    printers::register(&mut reg);
-    snapshots::register(&mut reg);
-    boot::register(&mut reg);
     upgrade::register(&mut reg);
     release_notes::register(&mut reg);
+    boot::register(&mut reg);
+    snapshots::register(&mut reg);
+    // Network (NetworkManager)
+    network::register(&mut reg);
+    printers::register(&mut reg);
+    media::register(&mut reg);
+    users::register(&mut reg);
+    firewall::register(&mut reg);
+    selinux::register(&mut reg);
+    system::register(&mut reg);
+    containers::register(&mut reg);
+    assistant::register(&mut reg);
+    community::register(&mut reg);
+    report::register(&mut reg);
     reg
 }

@@ -24,42 +24,43 @@ include::preface.adoc[]
 
 include::modules/welcome.adoc[]
 
-include::modules/system.adoc[]
+include::modules/troubleshoot.adoc[]
 
-= Software
+= Software and updates
 
 include::modules/packages.adoc[]
 
 include::modules/repos.adoc[]
 
-include::modules/containers.adoc[]
-
 include::modules/upgrade.adoc[]
+
+= Boot and recovery
+
+include::modules/boot.adoc[]
+
+include::modules/snapshots.adoc[]
+
+= Network and hardware
+
+include::modules/network.adoc[]
+
+include::modules/printers.adoc[]
+
+include::modules/media.adoc[]
 
 = Users and security
 
 include::modules/users.adoc[]
 
-include::modules/network.adoc[]
-
 include::modules/firewall.adoc[]
 
 include::modules/selinux.adoc[]
 
-= Keeping the system healthy
+= The system
 
+include::modules/system.adoc[]
 
-include::modules/troubleshoot.adoc[]
-
-include::modules/snapshots.adoc[]
-
-include::modules/boot.adoc[]
-
-include::modules/printers.adoc[]
-
-= Desktop and hardware
-
-include::modules/media.adoc[]
+include::modules/containers.adoc[]
 
 include::modules/assistant.adoc[]
 

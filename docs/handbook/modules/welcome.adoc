@@ -29,7 +29,10 @@ image::welcome.png[The YAiST window: modules on the left; in the middle the bann
 The window has three columns, as in <<fig-welcome>>:
 
 The sidebar:: One entry, or *module*, for each part of the system. Each
-chapter of this handbook covers one module, under the same name.
+chapter of this handbook covers one module, under the same name. The
+modules most people need come first: *Troubleshoot* when something is
+wrong, then updates, upgrades, booting and snapshots; *Community* is at
+the bottom.
 The panel:: What the selected module shows: a table of users, snapshots or
 firewall rules, with buttons for what you can do. Buttons on a row act on
 that row. A long table, such as the list of updates, scrolls with the rest
