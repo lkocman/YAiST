@@ -28,6 +28,13 @@ pub(crate) async fn stop(ctx: &Context, unit: &str) -> Result<()> {
     Ok(())
 }
 
+/// Restarts everything above the kernel (`systemctl soft-reboot`): starts
+/// soft-reboot.target the way systemctl does.
+pub(crate) async fn soft_reboot(ctx: &Context) -> Result<()> {
+    ctx.call::<_, OwnedObjectPath>(SYSTEMD, SYSTEMD_PATH, MANAGER, "StartUnit", &("soft-reboot.target", "replace-irreversibly"), true).await?;
+    Ok(())
+}
+
 /// Masks a unit (`systemctl mask`): nothing can start it, D-Bus activation
 /// included, until it is unmasked.
 pub(crate) async fn mask(ctx: &Context, unit: &str) -> Result<()> {

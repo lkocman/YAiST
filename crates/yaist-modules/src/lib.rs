@@ -21,6 +21,7 @@ pub mod report;
 mod repos;
 pub mod selinux;
 mod snapshots;
+mod softreboot;
 mod system;
 mod systemd;
 mod troubleshoot;
@@ -57,6 +58,7 @@ pub fn registry() -> Registry {
     upgrade::register(&mut reg);
     release_notes::register(&mut reg);
     boot::register(&mut reg);
+    softreboot::register(&mut reg);
     snapshots::register(&mut reg);
     // Network (NetworkManager)
     network::register(&mut reg);
