@@ -1,5 +1,5 @@
 [[containers]]
-== Containers
+== Containers and Rancher
 
 Sometimes you need a program that openSUSE doesn't package, a tool that
 only runs on Ubuntu, or an older Leap to build something for. A *box*
@@ -8,6 +8,10 @@ own, without touching your system. YAiST makes boxes with
 https://distrobox.it[distrobox], which runs them with podman as your own
 user: you never need the administrator password for a box, and what you
 install in one stays in it.
+
+For containers and Kubernetes the way developers use them, this module
+also installs Rancher Desktop and starts a single-node Rancher on it to
+try out (<<containers-rancher>>, <<containers-run-rancher>>).
 
 A box shares your home directory with openSUSE. Files you save inside the
 box are your normal files, programs in the box see your documents, and
@@ -29,7 +33,7 @@ In this chapter you will learn:
 
 === Boxes
 
-Open *Containers* in the sidebar. The table lists your boxes with the
+Open *Containers and Rancher* in the sidebar. The table lists your boxes with the
 distribution they run, whether they are running or stopped, and the
 container image they were made from. A stopped box is fine: it starts when
 you open it. Each row has buttons to open a terminal, add an app to the
@@ -331,9 +335,9 @@ xdg-open https://localhost:8443
 
 // BEGIN GENERATED containers -- written by `yaist docs` from the module's code; edit the code, not this block
 [[containers-at-a-glance]]
-=== Containers at a glance
+=== Containers and Rancher at a glance
 
-.Containers: every operation
+.Containers and Rancher: every operation
 [cols="3,2",options="header"]
 |===
 |Operation |Runs

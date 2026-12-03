@@ -195,7 +195,7 @@ const REMOVE: ActionSpec = ActionSpec {
 pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "containers",
-        title: "Containers",
+        title: "Containers and Rancher",
         tagline: "Distrobox, Rancher Desktop and a test Rancher",
         overview: OVERVIEW.id,
         row_actions: &[ENTER.id, EXPORT_APP.id, UPGRADE.id, REMOVE.id],
@@ -254,7 +254,7 @@ pub fn register(reg: &mut Registry) {
     });
     reg.action(RUN_RANCHER, |ctx, _| async move {
         let Some(cli) = rd_cli() else {
-            bail!("Rancher runs on Rancher Desktop: install it first (Containers → Install Rancher Desktop), start it once, then try again");
+            bail!("Rancher runs on Rancher Desktop: install it first (Containers and Rancher → Install Rancher Desktop), start it once, then try again");
         };
         if rd(&ctx, &cli, &["info"], false).await.is_err() {
             bail!("Rancher Desktop isn't running: start it from your applications menu, wait until it says it's ready, then try again");
