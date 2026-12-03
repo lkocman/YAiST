@@ -39,7 +39,9 @@ that row. A long table, such as the list of updates, scrolls with the rest
 of the panel.
 The conversation:: Where you ask the assistant, in your own words, and
 where YAiST shows plans, progress and results. Not sure what to ask? Type
-*help* for examples. Next to each answer, a faint *took 8.2 s* says how
+*help* for examples. Answers show their formatting: bold words, package
+names and commands in a typewriter font, lists and clickable links.
+Next to each answer, a faint *took 8.2 s* says how
 long the assistant needed; in the window, pointing at it shows how fast
 the model read your request and wrote its answer (tokens per second),
 which helps when it feels slow.
