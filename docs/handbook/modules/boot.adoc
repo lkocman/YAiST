@@ -417,7 +417,7 @@ sudo reboot
 // END GENERATED
 
 [[boot-soft-reboot]]
-=== Quick restarts
+=== Soft reboot
 
 Most updates don't need a full reboot through the firmware, the boot
 loader and the kernel. After updating core libraries such as glibc or
@@ -433,18 +433,18 @@ reboot (a new kernel or boot loader) is needed. Immutable openSUSE Leap
 has it already, and there `transactional-update` uses soft reboots by
 itself. On other installations it isn't installed.
 
-*Turn on quick restarts* installs `zypp-boot-plugin`. *Restart quickly*
-then does a soft reboot (`systemctl soft-reboot`) whenever the last
+*Turn on soft reboot* installs `zypp-boot-plugin`. *Soft reboot*
+then does one (`systemctl soft-reboot`) whenever the last
 update allows it. When the update brought a new kernel or boot loader,
 YAiST says so and leaves it to *System → Reboot*: a soft reboot keeps
-the running kernel. Before you turned quick restarts on, YAiST can't
-tell, and asks you to turn them on first.
+the running kernel. Before you turned soft reboot on, YAiST can't
+tell, and asks you to turn it on first.
 
 // BEGIN GENERATED boot.enable_soft_reboot -- written by `yaist docs` from the module's code; edit the code, not this block
 [[boot.enable_soft_reboot]]
 [.operation]
 ****
-Install zypp-boot-plugin, so that after every package change the system knows whether a quick restart (soft reboot: everything restarts except the kernel, in seconds) is enough or the new kernel or boot loader needs a full reboot. Restart quickly then uses it. Immutable systems have it already.
+Install zypp-boot-plugin, so that after every package change the system knows whether a soft reboot (everything restarts except the kernel, in seconds) is enough or the new kernel or boot loader needs a full reboot. Soft reboot then uses it. Immutable systems have it already.
 
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
@@ -467,14 +467,14 @@ sudo reboot
 [[boot.soft_reboot]]
 [.operation]
 ****
-Soft reboot (systemctl soft-reboot): restart everything except the kernel, in seconds, to start using updated libraries and services. Running programs are closed, like a reboot. Refused when the last update installed a new kernel or boot loader, which need a full reboot (System → Reboot), and when YAiST can't tell (Turn on quick restarts first).
+Soft reboot (systemctl soft-reboot): restart everything except the kernel, in seconds, to start using updated libraries and services. Running programs are closed, like a reboot. Refused when the last update installed a new kernel or boot loader, which need a full reboot (System → Reboot), and when YAiST can't tell (Turn on soft reboot first).
 
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
 .In the terminal, on Tumbleweed and Leap 16.0
 [source,shell]
 ----
-cat /run/reboot-needed   # soft-reboot or nothing: a quick restart is enough
+cat /run/reboot-needed   # soft-reboot or nothing: a soft reboot is enough
 sudo systemctl soft-reboot
 ----
 
@@ -503,7 +503,7 @@ sudo tukit reboot auto
 |<<boot.remove_kernel,Remove kernel>> |after you confirm (hard to undo)
 |<<boot.enable_kdump,Enable crash dumps>> |after you confirm
 |<<boot.repair,Repair boot files>> |after you confirm (hard to undo)
-|<<boot.enable_soft_reboot,Turn on quick restarts>> |after you confirm
-|<<boot.soft_reboot,Restart quickly>> |after you confirm (hard to undo)
+|<<boot.enable_soft_reboot,Turn on soft reboot>> |after you confirm
+|<<boot.soft_reboot,Soft reboot>> |after you confirm (hard to undo)
 |===
 // END GENERATED
