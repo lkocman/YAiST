@@ -301,7 +301,8 @@ To try Rancher itself, the server that manages Kubernetes clusters, *Run
 Rancher (single node)* starts it as one container on Rancher Desktop. It
 pulls the latest `rancher/rancher` image, starts it, waits for it to come
 up (a minute or two) and tells you where to open it,
-https://localhost:8443, and the *bootstrap password* to log in with.
+https://localhost:8443, and the *bootstrap password* to log in with,
+with a *Copy* button next to it.
 Your browser warns about the certificate the first time: Rancher made it
 itself. Run it again later to see the address and password again.
 

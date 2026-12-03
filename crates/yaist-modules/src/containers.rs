@@ -285,7 +285,7 @@ pub fn register(reg: &mut Registry) {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         }
         let login = match password {
-            Some(p) => format!("log in with the bootstrap password {p}"),
+            Some(p) => format!("log in with the bootstrap password `{p}`"),
             None => format!("it's still starting; the bootstrap password appears in `{cli} logs {RANCHER_CONTAINER}` (Bootstrap Password:)"),
         };
         Ok(Output::Done(format!(
@@ -300,7 +300,7 @@ pub fn register(reg: &mut Registry) {
             return None;
         }
         let log = rd(&ctx, &cli, &["logs", RANCHER_CONTAINER], false).await.unwrap_or_default();
-        let login = bootstrap_password(&log).map(|p| format!("; bootstrap password {p}")).unwrap_or_default();
+        let login = bootstrap_password(&log).map(|p| format!("; bootstrap password `{p}`")).unwrap_or_default();
         Some(format!("Rancher is already running: {RANCHER_URL}{login}"))
     });
     reg.shell(RUN_RANCHER.id, |_, _| {
