@@ -120,8 +120,8 @@ gap = "Virtualization set-up (libvirt, virt-manager), VirtualBox kernel modules"
 
 [kernel]
 level = "helps"
-yaist = "Boot: kernels and options; Troubleshoot: kernel log"
-gap = "Kernel modules and firmware state"
+yaist = "Boot: kernels and options, kdump; Troubleshoot: the kernel log explained (missing firmware, disk and file system errors, OOM, segfaults, GPU hangs, oopses and lockups, tainted kernel, overheating, USB resets), each with a next step; kdump offered after a freeze"
+gap = "Kernel modules and firmware state beyond what the log says"
 
 [software]
 level = "fixes"
@@ -145,7 +145,7 @@ gap = "Touchpad, webcam, fingerprint state"
 
 [selinux]
 level = "helps"
-yaist = "SELinux: the switch (permissive until reboot, enforcing for good), set up from AppArmor with the pattern, mode, booleans, denials, labels, ports"
+yaist = "SELinux: the switch (permissive until reboot, enforcing for good), set up from AppArmor with the pattern, mode, booleans, denials, labels (check for wrong ones, restore, full relabel at boot), ports; report an SELinux problem (denials, audit2why, policy versions, Bugzilla component SELinux)"
 gap = "A targeted allow for a blocked service"
 
 [immutable]
@@ -155,8 +155,8 @@ gap = "Knowledge base: immutable Leap, Aeon, MicroOS"
 
 [gpu]
 level = "helps"
-yaist = "Gaming & media: Vulkan for AMD and Intel; Troubleshoot: kernel log"
-gap = "Mesa from openSUSE vs third-party, GPU hangs"
+yaist = "Gaming & media: Vulkan for AMD and Intel; Troubleshoot: GPU hangs and resets in the kernel log explained, with updates or the NVIDIA driver as next step"
+gap = "Mesa from openSUSE vs third-party"
 
 [updates]
 level = "helps"

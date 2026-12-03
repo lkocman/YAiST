@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use anyhow::{anyhow, Context as _, Result};
 use serde_json::Value;
 use yaist_core::date::local_minute as local_time;
-use yaist_core::{validate, ActionSpec, Context, ModuleSpec, Output, Param, Registry, Risk, Table};
+use yaist_core::{validate, ActionSpec, Context, ModuleSpec, Output, Param, Registry, Risk, Table, OFFERS};
 
 use crate::helper;
 use crate::report::{self, Report, Target};
@@ -55,6 +55,7 @@ kinds! {
     "boot" => "Won't boot or boots slowly", "the list of boots, failed services, this boot's errors, what took long to start", "Bootloader";
     "suspend" => "Suspend or resume", "the journal around suspending and resuming, this boot and the one before", "Kernel";
     "updates" => "Updates or packages", "the end of the zypper history, zypper's last errors, recently installed packages", "libzypp";
+    "selinux" => "SELinux blocks something", "today's SELinux denials (the audit log, else the journal), what audit2why says about them, the SELinux mode and the policy packages", "SELinux";
     "other" => "Something else", "errors from this boot, failed services, disk space", "Other";
 }
 
@@ -71,7 +72,7 @@ const WHY_PASSWORD: &str = "the system logs are readable by administrators only;
 const OVERVIEW: ActionSpec = ActionSpec {
     id: "troubleshoot.overview",
     title: "Health check",
-    description: "A health check by kind of problem: whether the last shutdown was clean, recent app crashes and kernel dumps, graphics and sound driver errors, the network, failed services, suspends, the last package change, errors since boot and disk space. Asks for the administrator password, as the system logs are readable by administrators only; nothing is changed.",
+    description: "A health check: first what the kernel log of this boot and the one before says went wrong (missing firmware, disk errors, out of memory, crashing programs, graphics card hangs, out-of-tree modules, overheating, USB resets, file system errors), each with what it means and what to do; then the newest app crashes; then each kind of problem: whether the last shutdown was clean and whether kernel crash dumps (kdump) are on, graphics and sound driver errors, the network, failed services, suspends, the last package change, SELinux denials, errors since boot and disk space. Asks for the administrator password, as the system logs are readable by administrators only; nothing is changed.",
     risk: Risk::Read,
     params: &[],
 };
@@ -82,6 +83,14 @@ const COLLECT: ActionSpec = ActionSpec {
     description: COLLECT_DESCRIPTION,
     risk: Risk::Read,
     params: &[KIND, Param::boolean("hide_hostname", "Also replace this computer's name in the saved file")],
+};
+
+const EXPLAIN: ActionSpec = ActionSpec {
+    id: "troubleshoot.explain_kernel_log",
+    title: "What went wrong?",
+    description: "Read the kernel log of this boot, and of the one before when it didn't end with a clean shutdown (a freeze), and explain in plain words what known problems it shows: missing firmware, disk read/write errors, the out-of-memory killer, crashing programs (segfaults), graphics card hangs and resets (amdgpu, i915, xe, nouveau, nvidia), kernel errors and lockups, the kernel tainted by an out-of-tree module, overheating, USB devices resetting, file system errors. Each with what to do next. Also says whether kernel crash dumps (kdump) are on. Asks for the administrator password, as the kernel log is readable by administrators only; nothing is changed.",
+    risk: Risk::Read,
+    params: &[],
 };
 
 const CRASHES: ActionSpec = ActionSpec {
@@ -95,7 +104,7 @@ const CRASHES: ActionSpec = ActionSpec {
 const CRASH_INFO: ActionSpec = ActionSpec {
     id: "troubleshoot.crash_info",
     title: "Crash details",
-    description: "Show one app crash: the stack trace coredumpctl kept and the package the program belongs to.",
+    description: "Show one app crash: the stack trace coredumpctl kept and the package the program belongs to. People open it from a crash's row in the health check or the Crashes list; nobody needs to type the process id.",
     risk: Risk::Read,
     params: &[Param::text("id", "Process id of the crash, as listed by troubleshoot.crashes").check(validate::pid)],
 };
@@ -136,12 +145,32 @@ pub fn register(reg: &mut Registry) {
         title: "Troubleshoot",
         tagline: "Find out what's wrong and report it",
         overview: OVERVIEW.id,
-        row_actions: &[COLLECT.id, REPORT.id],
+        // The health check's rows lead somewhere: the next step a row
+        // offers (its `_offers`, or a crash's id) comes first, then the logs,
+        // Collect and Report. What isn't here is a button above the table.
+        row_actions: &[
+            CRASH_INFO.id,
+            "boot.enable_kdump",
+            "media.set_up",
+            "packages.update_system",
+            "network.diagnose",
+            "selinux.denials",
+            "selinux.check_labels",
+            KERNEL_LOG.id,
+            BOOT_LOG.id,
+            COLLECT.id,
+            REPORT.id,
+            crate::report::REPORT.id,
+        ],
         overview_needs_admin: true,
     });
 
     reg.action(OVERVIEW, |ctx, _| async move { overview(&ctx).await });
-    reg.action(COLLECT, |ctx, args| async move { collect(&ctx, kind(args.str("kind")), args.bool("hide_hostname")).await });
+    reg.action(COLLECT, |ctx, args| async move {
+        let (text, _) = collect(&ctx, kind(args.str("kind")), args.bool("hide_hostname")).await?;
+        Ok(Output::Text(text))
+    });
+    reg.action(EXPLAIN, |ctx, _| async move { explain(&ctx).await });
     reg.action(CRASHES, |ctx, _| async move { crashes(&ctx).await });
     reg.action(CRASH_INFO, |ctx, args| async move { crash_info(&ctx, args.str("id")).await });
     reg.action(KERNEL_LOG, |ctx, args| async move {
@@ -163,26 +192,7 @@ pub fn register(reg: &mut Registry) {
     });
     reg.action(REPORT, |ctx, args| async move {
         let k = kind(args.str("kind"));
-        let file = report_path()?;
-        let collected =
-            file.is_file() && file.metadata().ok().and_then(|m| m.modified().ok()).is_some_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() < 86_400));
-        let observation = observation(k, args.opt_str("observation"), &shown_path(&file), collected);
-        let r = Report {
-            target: Target::OpenSuse,
-            title: args.str("title").to_owned(),
-            observation,
-            expected: String::new(),
-            reproducible: args.str("reproducible").to_owned(),
-            environment: report::environment(&ctx).await,
-            component: Some(component_for(k).to_owned()),
-        };
-        let opened = report::open(&ctx, &r).await?;
-        let attach = if collected {
-            format!("Attach {} to the report: Bugzilla can't take files through a link.", shown_path(&file))
-        } else {
-            format!("No logs collected today: run /troubleshoot collect {} and attach the file it saves.", k.id)
-        };
-        Ok(Output::Text(format!("{opened}\n{attach}")))
+        open_report(&ctx, k, args.str("title"), args.opt_str("observation"), args.str("reproducible")).await.map(Output::Text)
     });
 
     reg.shell(OVERVIEW.id, |_, _| {
@@ -202,6 +212,13 @@ pub fn register(reg: &mut Registry) {
         cmds.push("# save the output, remove MAC addresses and Wi-Fi names, attach it to the bug".into());
         cmds
     });
+    reg.shell(EXPLAIN.id, |_, _| {
+        vec![
+            "sudo journalctl -k -b 0 | grep -iE 'firmware|I/O error|oom|segfault|hang|reset|taint|temperature|btrfs'".into(),
+            "sudo journalctl -k -b -1   # after a freeze: the boot before".into(),
+            "systemctl is-enabled kdump".into(),
+        ]
+    });
     reg.shell(CRASHES.id, |_, _| vec!["coredumpctl list --since=-7d".into(), "ls /var/crash".into()]);
     reg.shell(CRASH_INFO.id, |a, _| vec![format!("coredumpctl info {}", a.str("id")), "rpm -qf <the Executable it shows>".into()]);
     reg.shell(KERNEL_LOG.id, |a, _| vec![format!("sudo journalctl -k -b {}", a.str("boot"))]);
@@ -216,6 +233,42 @@ pub fn register(reg: &mut Registry) {
             "# and attach ~/yaist-report-<date>.txt by hand".into(),
         ]
     });
+}
+
+/// Opens the prefilled Bugzilla report for a kind, through report.rs (the
+/// product and version for this system, the component for the kind), and
+/// says which file to attach.
+async fn open_report(ctx: &Context, k: &Kind, title: &str, text: Option<&str>, reproducible: &str) -> Result<String> {
+    let file = report_path()?;
+    let collected =
+        file.is_file() && file.metadata().ok().and_then(|m| m.modified().ok()).is_some_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() < 86_400));
+    let r = Report {
+        target: Target::OpenSuse,
+        title: title.to_owned(),
+        observation: observation(k, text, &shown_path(&file), collected),
+        expected: String::new(),
+        reproducible: reproducible.to_owned(),
+        environment: report::environment(ctx).await,
+        component: Some(component_for(k).to_owned()),
+    };
+    let opened = report::open(ctx, &r).await?;
+    let attach = if collected {
+        format!("Attach {} to the report: Bugzilla can't take files through a link.", shown_path(&file))
+    } else {
+        format!("No logs collected today: run /troubleshoot collect {} and attach the file it saves.", k.id)
+    };
+    Ok(format!("{opened}\n{attach}"))
+}
+
+/// Collect for a kind, then open its report: one step for modules that
+/// offer "Report a … problem" (SELinux). `title` defaults to what the
+/// collected logs suggest, else the kind's title.
+pub(crate) async fn collect_and_report(ctx: &Context, kind_id: &str, title: Option<&str>, text: Option<&str>) -> Result<Output> {
+    let k = kind(kind_id);
+    let (collected, suggested) = collect(ctx, k, false).await?;
+    let title = title.map(str::to_owned).or(suggested).unwrap_or_else(|| k.title.to_owned());
+    let opened = open_report(ctx, k, &title, text, "unknown").await?;
+    Ok(Output::Text(format!("{opened}\n\n{collected}")))
 }
 
 /// The terminal commands behind Collect, for the shell recipe.
@@ -248,6 +301,12 @@ fn kind_commands(kind: &str) -> Vec<String> {
             "sudo journalctl -b -1 -n 80",
         ],
         "updates" => &["sudo tail -n 150 /var/log/zypp/history", "sudo grep ' <3> ' /var/log/zypper.log | tail -n 60", "rpm -qa --last | head -n 30"],
+        "selinux" => &[
+            "sudo ausearch -m avc,user_avc -ts today",
+            "sudo ausearch -m avc,user_avc -ts today | audit2why",
+            "sestatus",
+            "rpm -qa 'selinux-policy*'",
+        ],
         _ => &["sudo journalctl -b -p err", "systemctl --failed", "df -h"],
     };
     v.iter().map(|s| s.to_string()).collect()
@@ -512,16 +571,475 @@ async fn disk_space(ctx: &Context) -> Vec<(String, u32)> {
     seen
 }
 
+// --- the kernel log in plain words ----------------------------------------
+
+/// The helper's section with the SELinux denials.
+const AVC: &str = "avc";
+const DENIALS_TITLE: &str = "SELinux denials, today";
+/// Why to turn on kernel crash dumps, wherever they are offered.
+const KDUMP_WHY: &str = "Turning them on makes the next kernel crash leave a dump in /var/crash for the bug report. It needs a reboot, and keeps some memory (usually 200 to 400 MB) set aside for it.";
+
+/// A known problem the kernel log shows, and what to do about it.
+struct Pattern {
+    title: &'static str,
+    /// Gets the line in ASCII lowercase.
+    matches: fn(&str) -> bool,
+    /// What it means, in plain words.
+    meaning: &'static str,
+    /// What to do next.
+    todo: &'static str,
+    kind: &'static str,
+    /// "critical" (data or the whole system at risk), "check" or "note"
+    /// (often harmless).
+    status: &'static str,
+    /// Action ids its row offers besides the kernel log, Collect and Report.
+    offers: &'static [&'static str],
+    /// How often it must show before it counts (USB resets happen once).
+    at_least: usize,
+}
+
+const GPU_DRIVERS: [&str; 6] = ["amdgpu", "i915", " xe ", "nouveau", "nvrm", "radeon"];
+
+fn any(l: &str, words: &[&str]) -> bool {
+    words.iter().any(|w| l.contains(w))
+}
+
+static PATTERNS: &[Pattern] = &[
+    Pattern {
+        title: "The kernel ran into an error",
+        matches: |l| {
+            !l.contains("traps:")
+                && any(l, &["kernel bug at", "bug: unable to handle", "oops:", "general protection fault", "kernel panic", "soft lockup", "hard lockup", "self-detected stall"])
+                || (l.contains("task ") && l.contains("blocked for more than"))
+        },
+        meaning: "The kernel itself hit a bug or got stuck. This is what freezes a computer or makes it crawl.",
+        todo: "Install updates: a newer kernel may fix it. Turn on crash dumps, so that the next time leaves a dump, and report it.",
+        kind: "freeze",
+        status: "critical",
+        offers: &["boot.enable_kdump", "packages.update_system"],
+        at_least: 1,
+    },
+    Pattern {
+        title: "The graphics card hung",
+        matches: |l| any(l, &GPU_DRIVERS) && any(l, &["hang", "timeout", "timed out", "gpu reset", "resetting", "xid", "fault", "wedged"]),
+        meaning: "The graphics card stopped responding and its driver reset it: the screen froze, flickered or went black for a moment, and apps may have closed.",
+        todo: "Install updates: newer kernels and Mesa fix many hangs. If it keeps happening, collect the graphics logs and report it.",
+        kind: "graphics",
+        status: "check",
+        offers: &["packages.update_system"],
+        at_least: 1,
+    },
+    Pattern {
+        title: "Disk read or write errors",
+        matches: |l| {
+            (l.contains("i/o error") && !any(l, &[" sr0", " fd0", " loop"]))
+                || any(l, &["critical medium error", "unrecovered read error"])
+                || (l.contains("ata") && l.contains("failed command"))
+                || (l.contains("nvme") && l.contains("i/o") && l.contains("timeout"))
+        },
+        meaning: "The disk failed to read or write data. Disks often warn like this before they fail; a loose cable does it too.",
+        todo: "Back up your files now. Then check the disk's health (sudo smartctl -a /dev/<disk>, from smartmontools) and, in a desktop, its cable.",
+        kind: "other",
+        status: "critical",
+        offers: &[],
+        at_least: 1,
+    },
+    Pattern {
+        title: "File system errors",
+        matches: |l| {
+            any(l, &["btrfs error", "btrfs critical", "btrfs: error", "ext4-fs error"])
+                || (l.contains("btrfs") && any(l, &["csum failed", "checksum error", "transid verify failed", "errs: wr", "corrupt"]))
+                || (l.contains("xfs") && any(l, &["corruption", "metadata i/o error"]))
+        },
+        meaning: "The file system found damaged data. Some files may be unreadable, and the disk itself may be failing.",
+        todo: "Back up your files now. On btrfs, sudo btrfs scrub start -B / checks every file and sudo btrfs device stats / counts the errors. Report it if it keeps happening.",
+        kind: "other",
+        status: "critical",
+        offers: &[],
+        at_least: 1,
+    },
+    Pattern {
+        title: "Memory ran out",
+        matches: |l| l.contains("out of memory: kill"),
+        meaning: "The computer ran out of memory, and the kernel stopped a program to free some: it closed without warning.",
+        todo: "Close programs you don't need, or add memory or swap. If one program keeps growing, that program has a bug: report it for its package.",
+        kind: "other",
+        status: "check",
+        offers: &[],
+        at_least: 1,
+    },
+    Pattern {
+        title: "Programs crashed",
+        matches: |l| l.contains(" segfault at ") || (l.contains("traps:") && any(l, &["general protection", "invalid opcode", "divide error"])),
+        meaning: "A program used memory it may not use, or ran an invalid instruction, and was stopped: it crashed.",
+        todo: "Open Crash details on the crash's row (or look at Crashes) to see the program's package, then report it there.",
+        kind: "crash",
+        status: "check",
+        offers: &[],
+        at_least: 1,
+    },
+    Pattern {
+        title: "Firmware is missing",
+        matches: |l| (l.contains("direct firmware load for") && l.contains("failed")) || any(l, &["firmware: failed to load", "failed to load firmware"]),
+        meaning: "A device asked for firmware (a small program it runs itself) that isn't installed. Often harmless when the device works anyway; when it doesn't (Wi-Fi, Bluetooth, graphics), this is why.",
+        todo: "If the device works, nothing. If it doesn't, install updates: the kernel-firmware packages carry the firmware. Still missing after that: report it.",
+        kind: "other",
+        status: "note",
+        offers: &["packages.update_system"],
+        at_least: 1,
+    },
+    Pattern {
+        title: "A module from outside openSUSE is loaded",
+        matches: |l| l.contains("taints kernel") || l.contains("tainting kernel"),
+        meaning: "The kernel runs a module openSUSE didn't build, such as NVIDIA's driver or VirtualBox's. Fine by itself, but kernel developers may ask you to try a kernel problem without it.",
+        todo: "Nothing, unless the kernel has problems. Then report them to the module's maker first, or try without the module.",
+        kind: "freeze",
+        status: "note",
+        offers: &[],
+        at_least: 1,
+    },
+    Pattern {
+        title: "The processor got too hot",
+        matches: |l| any(l, &["temperature above threshold", "cpu clock throttled", "critical temperature", "thermal throttling"]),
+        meaning: "The processor got so hot that it slowed itself down, or the computer switched off to protect itself. Dust in the fans or a blocked air vent are the usual reasons.",
+        todo: "Clean the fans and air vents and keep them free (not on a bed or a lap). If it happens with light work, the fan or the cooling paste needs service.",
+        kind: "other",
+        status: "check",
+        offers: &[],
+        at_least: 1,
+    },
+    Pattern {
+        title: "A USB device keeps resetting",
+        matches: |l| {
+            l.contains("usb")
+                && any(l, &["reset high-speed", "reset full-speed", "reset low-speed", "reset superspeed", "reset super-speed", "device descriptor read", "device not accepting address", "unable to enumerate"])
+        },
+        meaning: "A USB device disconnected and came back, or failed to start. It stops working for a moment, or for good.",
+        todo: "Try another USB port or cable, and plug the device in directly rather than through a hub. A device that needs more power may need a powered hub.",
+        kind: "other",
+        status: "check",
+        offers: &[],
+        at_least: 3,
+    },
+];
+
+/// One known problem found in a boot's kernel log.
+struct Finding {
+    pattern: &'static Pattern,
+    /// "0" or "-1".
+    boot: &'static str,
+    count: usize,
+    /// The newest line that showed it, without the time.
+    example: String,
+    /// The program, module, firmware or driver it is about.
+    subject: Option<String>,
+}
+
+impl std::fmt::Debug for Finding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({}x, boot {}): {}", self.title(), self.count, self.boot, self.example)
+    }
+}
+
+impl Finding {
+    fn title(&self) -> String {
+        let mut t = match &self.subject {
+            Some(s) if self.pattern.kind == "crash" || self.pattern.title.starts_with("Memory") => format!("{} ({s})", self.pattern.title),
+            Some(s) => format!("{}: {s}", self.pattern.title),
+            None => self.pattern.title.to_owned(),
+        };
+        if self.boot != "0" {
+            t.push_str(", the boot before");
+        }
+        t
+    }
+
+    fn nvidia(&self) -> bool {
+        matches!(self.subject.as_deref(), Some("nvidia" | "nouveau"))
+    }
+
+    fn todo(&self) -> String {
+        if self.pattern.kind == "graphics" && self.nvidia() {
+            return format!("With an NVIDIA card, the NVIDIA driver often helps (Gaming & media: Set up graphics). {}", self.pattern.todo);
+        }
+        if self.pattern.kind == "freeze" && self.pattern.status == "critical" && self.boot != "0" {
+            return format!("This is likely why the computer froze. {}", self.pattern.todo);
+        }
+        self.pattern.todo.to_owned()
+    }
+
+    /// The actions its row offers: the pattern's, NVIDIA's driver for an
+    /// NVIDIA card's hang, crash dumps only while they are off, and the
+    /// kernel log of the boot it was found in.
+    fn offers(&self, kdump_ready: bool) -> Vec<&'static str> {
+        let mut v: Vec<&'static str> = Vec::new();
+        if self.pattern.kind == "graphics" && self.nvidia() {
+            v.push("media.set_up");
+        }
+        v.extend(self.pattern.offers.iter().filter(|a| !(kdump_ready && **a == "boot.enable_kdump")));
+        v.push(KERNEL_LOG.id);
+        v
+    }
+}
+
+/// The line without the journal's time and "kernel: " prefix.
+fn message(line: &str) -> &str {
+    match line.find("kernel: ") {
+        Some(i) => &line[i + 8..],
+        None => line.trim(),
+    }
+}
+
+/// The known problems in a kernel log, in the order of [`PATTERNS`].
+fn scan(log: &str, boot: &'static str) -> Vec<Finding> {
+    let mut found: Vec<Finding> = Vec::new();
+    for line in log.lines().filter(|l| !l.starts_with('(')) {
+        let lower = line.to_ascii_lowercase();
+        for p in PATTERNS {
+            if !(p.matches)(&lower) {
+                continue;
+            }
+            let example: String = message(line).chars().take(200).collect();
+            let subject = subject(p, line, &lower);
+            match found.iter_mut().find(|f| std::ptr::eq(f.pattern, p)) {
+                Some(f) => {
+                    f.count += 1;
+                    f.example = example;
+                    f.subject = subject.or(f.subject.take());
+                }
+                None => found.push(Finding { pattern: p, boot, count: 1, example, subject }),
+            }
+            // One line, one problem: the first pattern that fits.
+            break;
+        }
+    }
+    found.retain(|f| f.count >= f.pattern.at_least);
+    found.sort_by_key(|f| PATTERNS.iter().position(|p| std::ptr::eq(p, f.pattern)));
+    found
+}
+
+/// What a finding is about, from its line (`lower` is the line in ASCII
+/// lowercase, so the positions match).
+fn subject(p: &Pattern, line: &str, lower: &str) -> Option<String> {
+    let word_before = |at: usize| line[..at].split_whitespace().next_back().map(|w| w.trim_end_matches(':').to_owned());
+    let s = match p.kind {
+        "crash" => {
+            if let Some(at) = lower.find(": segfault at") {
+                word_before(at).map(|w| w.split('[').next().unwrap_or("").to_owned())
+            } else {
+                let at = lower.find("traps: ")? + 7;
+                line[at..].split_whitespace().next().map(|w| w.split('[').next().unwrap_or("").to_owned())
+            }
+        }
+        "graphics" => {
+            GPU_DRIVERS.iter().find(|d| lower.contains(*d)).map(|d| if d.trim() == "nvrm" { "nvidia".to_owned() } else { d.trim().to_owned() })
+        }
+        _ if p.title.starts_with("Memory") => {
+            let at = lower.find("killed process ")? + 15;
+            let rest = &line[at..];
+            Some(rest[rest.find('(')? + 1..rest.find(')')?].to_owned())
+        }
+        _ if p.title.starts_with("Firmware") => {
+            let at = lower.find("firmware load for ")? + 18;
+            line[at..].split_whitespace().next().map(str::to_owned)
+        }
+        _ if p.title.starts_with("A module") => {
+            let at = [": loading out-of-tree", ": module license", ": module verification failed"].iter().find_map(|m| lower.find(m))?;
+            word_before(at + 1)
+        }
+        _ => None,
+    };
+    s.filter(|s| !s.is_empty() && s.len() <= 80)
+}
+
+/// The kind missing firmware belongs to, from its file name.
+fn firmware_kind(name: &str) -> &'static str {
+    let n = name.to_ascii_lowercase();
+    if ["i915/", "amdgpu/", "nvidia/", "radeon/", "xe/"].iter().any(|p| n.starts_with(p)) {
+        "graphics"
+    } else if ["iwlwifi", "rtw", "ath", "mt7", "brcm", "rtl", "ibt-", "intel/ibt"].iter().any(|p| n.contains(p)) {
+        "network"
+    } else if ["sof", "cs35l", "tas2"].iter().any(|p| n.contains(p)) {
+        "sound"
+    } else {
+        "other"
+    }
+}
+
+impl Finding {
+    fn kind(&self) -> &'static str {
+        match (&self.subject, self.pattern.title.starts_with("Firmware")) {
+            (Some(name), true) => firmware_kind(name),
+            _ => self.pattern.kind,
+        }
+    }
+
+    fn detail(&self) -> String {
+        let times = if self.count == 1 { "once".to_owned() } else { format!("{} times", self.count) };
+        format!("{} Seen {times}: {}", self.pattern.meaning, self.example)
+    }
+}
+
+/// The findings of this boot, and of the one before when it didn't end
+/// cleanly (a freeze leaves its reason there).
+fn findings(logs: &BTreeMap<String, String>) -> Vec<Finding> {
+    let get = |k: &str| logs.get(k).map(String::as_str).unwrap_or("");
+    let mut v = scan(get("kernel@0"), "0");
+    if shutdown_clean(get("end@-1")) == Some(false) {
+        v.extend(scan(get("kernel@-1"), "-1"));
+    }
+    v
+}
+
+/// `/module verb` for an action id, for the explanation's next steps.
+fn as_command(id: &str, item: &str) -> String {
+    let cmd = format!("/{}", id.replacen('.', " ", 1).replace('_', "-"));
+    if item.is_empty() {
+        cmd
+    } else {
+        format!("{cmd} {item}")
+    }
+}
+
+async fn explain(ctx: &Context) -> Result<Output> {
+    let logs = read_logs(ctx, &["kernel@0", "end@-1", "kernel@-1"]).await?;
+    let (kdump_ready, kdump_state) = crate::boot::kdump(ctx).await;
+    let found = findings(&logs);
+    let clean = shutdown_clean(logs.get("end@-1").map(String::as_str).unwrap_or(""));
+    let mut text = String::new();
+    if found.is_empty() {
+        text.push_str("Nothing in the kernel log of this boot points to a known problem");
+        text.push_str(if clean == Some(false) { ", nor in the boot before.\n" } else { ".\n" });
+    } else {
+        text.push_str(&format!("The kernel log shows {} known problems:\n", found.len()));
+        for f in &found {
+            let item = if f.offers(kdump_ready).contains(&"media.set_up") { "graphics" } else { "" };
+            let next: Vec<String> = f.offers(kdump_ready).iter().map(|a| as_command(a, if *a == "media.set_up" { item } else { "" })).collect();
+            text.push_str(&format!(
+                "\n* {}\n  What it means: {}\n  What to do: {}\n  Seen {} time(s), the last: {}\n  Next: {}, or /troubleshoot collect {} and /troubleshoot report {} \"<what is wrong>\"\n",
+                f.title(),
+                f.pattern.meaning,
+                f.todo(),
+                f.count,
+                f.example,
+                next.join(", "),
+                f.kind(),
+                f.kind()
+            ));
+        }
+    }
+    text.push_str(&format!("\n{}\n", shutdown_verdict(clean)));
+    text.push_str(&format!("Kernel crash dumps (kdump): {kdump_state}."));
+    if !kdump_ready {
+        text.push_str(&format!(" {KDUMP_WHY} (/boot enable-kdump)"));
+    }
+    Ok(Output::Text(text))
+}
+
 // --- the health check ----------------------------------------------------
 
+/// One row of the health check. `boot`, `item`, `id` and `offers` are hidden
+/// columns: they fill and pick the row's actions.
+#[derive(Default)]
+struct Row {
+    problem: String,
+    status: String,
+    detail: String,
+    next: String,
+    kind: &'static str,
+    id: String,
+    boot: &'static str,
+    item: &'static str,
+    offers: Vec<&'static str>,
+}
+
+impl Row {
+    fn push(self, t: &mut Table) {
+        t.push(vec![
+            self.problem,
+            self.status,
+            self.detail,
+            self.next,
+            self.kind.into(),
+            self.id,
+            self.boot.into(),
+            self.item.into(),
+            self.offers.join(" "),
+        ]);
+    }
+}
+
+fn signal_words(n: i64) -> String {
+    match n {
+        11 => "a bad memory access (SIGSEGV)".into(),
+        6 => "it stopped itself (SIGABRT)".into(),
+        7 => "a bad memory access (SIGBUS)".into(),
+        4 => "an invalid instruction (SIGILL)".into(),
+        8 => "a calculation error (SIGFPE)".into(),
+        n => signal_name(n),
+    }
+}
+
 async fn overview(ctx: &Context) -> Result<Output> {
-    let logs = read_logs(ctx, &["errors@0", "end@-1", "kernel@0", "kdump", "zypp-history"]).await?;
+    let selinux = crate::selinux::enabled();
+    let mut sections = vec!["errors@0", "end@-1", "kernel@0", "kernel@-1", "kdump", "zypp-history"];
+    if selinux {
+        sections.push(AVC);
+    }
+    let logs = read_logs(ctx, &sections).await?;
     let get = |k: &str| logs.get(k).map(String::as_str).unwrap_or("");
     let kernel = get("kernel@0");
-    let mut t = Table::new(&[("problem", "Problem"), ("status", "Status"), ("detail", "What YAiST sees"), ("kind", "Kind")])
-        .essential(&["problem", "status", "detail"]);
+    let (kdump_ready, kdump_state) = crate::boot::kdump(ctx).await;
+    let mut t = Table::new(&[
+        ("problem", "Problem"),
+        ("status", "Status"),
+        ("detail", "What YAiST sees"),
+        ("next", "What to do"),
+        ("kind", "Kind"),
+        ("_id", ""),
+        ("_boot", ""),
+        ("_item", ""),
+        (OFFERS, ""),
+    ])
+    .essential(&["problem", "status", "detail", "next"]);
+
+    // What went wrong, from the kernel log.
+    for f in findings(&logs) {
+        let offers = f.offers(kdump_ready);
+        let item = if offers.contains(&"media.set_up") { "graphics" } else { "" };
+        Row {
+            problem: f.title(),
+            status: f.pattern.status.into(),
+            detail: f.detail(),
+            next: f.todo(),
+            kind: f.kind(),
+            boot: f.boot,
+            item,
+            offers,
+            ..Default::default()
+        }
+        .push(&mut t);
+    }
+
+    // The newest app crashes, each with its details.
+    let crashes = recent_crashes(ctx).await;
+    for c in crashes.iter().flatten().take(5) {
+        let name = c.exe.rsplit('/').next().unwrap_or("?");
+        Row {
+            problem: format!("{name} crashed"),
+            status: "check".into(),
+            detail: format!("{}: {}.", local_time(c.time), signal_words(c.signal)),
+            next: "Crash details shows where it stopped and the package it belongs to; then Report.".into(),
+            kind: "crash",
+            id: c.pid.to_string(),
+            ..Default::default()
+        }
+        .push(&mut t);
+    }
+
     let ok = |b: bool| if b { "ok" } else { "check" }.to_owned();
     for k in KINDS {
+        let mut row = Row { problem: k.title.into(), kind: k.id, ..Default::default() };
         let (status, detail) = match k.id {
             "freeze" => {
                 let clean = shutdown_clean(get("end@-1"));
@@ -537,13 +1055,23 @@ async fn overview(ctx: &Context) -> Result<Output> {
                 if dumps > 0 {
                     d.push_str(&format!(" {dumps} kernel dumps in /var/crash."));
                 }
+                d.push_str(&format!(" Kernel crash dumps: {kdump_state}."));
+                row.boot = "-1";
+                row.offers = vec![BOOT_LOG.id, KERNEL_LOG.id];
+                if kdump_ready {
+                    row.next = "Boot log shows how the boot before ended, Kernel log what the kernel said; Collect logs, then Report.".into();
+                } else {
+                    row.offers.insert(0, "boot.enable_kdump");
+                    row.next = format!("Enable crash dumps if it freezes again. {KDUMP_WHY}");
+                }
                 (status, d)
             }
-            "crash" => match recent_crashes(ctx).await {
+            "crash" => match &crashes {
                 None => ("-".into(), "coredumpctl is not installed".into()),
                 Some(c) if c.is_empty() => ("ok".into(), "No app crashed in the last 7 days.".into()),
                 Some(c) => {
                     let name = c[0].exe.rsplit('/').next().unwrap_or("?").to_owned();
+                    row.next = "The newest crashes are listed above, each with Crash details; Crashes shows all of them.".into();
                     ("check".into(), format!("{} crashes in the last 7 days; the newest: {name}.", c.len()))
                 }
             },
@@ -555,10 +1083,14 @@ async fn overview(ctx: &Context) -> Result<Output> {
                     "x11" => "X11 session. ",
                     _ => "",
                 };
+                (row.boot, row.offers) = ("0", vec![KERNEL_LOG.id]);
+                row.next = "Kernel log shows the driver's messages; Collect logs adds the graphics cards and drivers.".into();
                 (ok(n == 0), format!("{session}{n} graphics driver problems in the kernel log of this boot."))
             }
             "sound" => {
                 let n = lines_about(kernel, &SOUND_WORDS).into_iter().filter(|l| is_problem(l)).count();
+                (row.boot, row.offers) = ("0", vec![KERNEL_LOG.id]);
+                row.next = "Collect logs adds PipeWire's view and the sound cards.".into();
                 (ok(n == 0), format!("{n} sound driver problems in the kernel log of this boot."))
             }
             "network" => {
@@ -567,14 +1099,20 @@ async fn overview(ctx: &Context) -> Result<Output> {
                 } else {
                     let out = ctx.read_ok(&["nmcli", "-t", "-f", "STATE,CONNECTIVITY", "general"], &[0]).await.unwrap_or_default();
                     let (state, conn) = out.trim().split_once(':').unwrap_or(("unknown", "unknown"));
+                    row.offers = vec!["network.diagnose"];
+                    row.next = "Diagnose checks the link, the router, name lookups and the internet, step by step.".into();
                     (ok(conn == "full"), format!("NetworkManager: {state}, internet: {conn}."))
                 }
             }
-            "boot" => match failed_units(ctx).await {
-                None => ("-".into(), "Could not ask systemd for failed services.".into()),
-                Some(u) if u.is_empty() => ("ok".into(), "No failed services.".into()),
-                Some(u) => ("check".into(), format!("{} failed services: {}.", u.len(), u.join(", "))),
-            },
+            "boot" => {
+                (row.boot, row.offers) = ("0", vec![BOOT_LOG.id]);
+                row.next = "Boot log shows this boot's errors.".into();
+                match failed_units(ctx).await {
+                    None => ("-".into(), "Could not ask systemd for failed services.".into()),
+                    Some(u) if u.is_empty() => ("ok".into(), "No failed services.".into()),
+                    Some(u) => ("check".into(), format!("{} failed services: {}.", u.len(), u.join(", "))),
+                }
+            }
             "suspend" => {
                 let n = kernel.lines().filter(|l| l.contains("PM: suspend entry")).count();
                 ("-".into(), if n == 0 { "Not suspended since this boot.".into() } else { format!("Suspended {n} times since this boot.") })
@@ -586,15 +1124,30 @@ async fn overview(ctx: &Context) -> Result<Output> {
                     None => ("-".into(), "No package history found.".into()),
                 }
             }
+            "selinux" => {
+                if selinux {
+                    let n = crate::selinux::denial_lines(get(AVC)).len();
+                    row.offers = vec!["selinux.denials", "selinux.check_labels"];
+                    row.next =
+                        "Recent denials explains each with a likely fix; Check labels finds files with the wrong label, the usual cause.".into();
+                    (ok(n == 0), format!("SELinux {}: {n} denials today.", crate::selinux::lsm_summary().trim_start_matches("SELinux ")))
+                } else {
+                    ("-".into(), format!("SELinux is not in use (security module: {}).", crate::selinux::lsm_summary()))
+                }
+            }
             _ => {
                 let errors = count_entries(get("errors@0"));
                 let disks = disk_space(ctx).await;
                 let low = disks.iter().any(|(_, free)| *free < 10);
                 let space = disks.iter().map(|(m, f)| format!("{m} {f}% free")).collect::<Vec<_>>().join(", ");
+                (row.boot, row.offers) = ("0", vec![BOOT_LOG.id, crate::report::REPORT.id]);
+                row.next = "Boot log shows this boot's errors. When YAiST itself got something wrong, Report a problem opens a YAiST issue.".into();
                 (ok(!low), format!("{errors} errors in the journal since boot. Disk space: {space}."))
             }
         };
-        t.push(vec![k.title.into(), status, detail, k.id.into()]);
+        row.status = status;
+        row.detail = detail;
+        row.push(&mut t);
     }
     Ok(Output::Table(t))
 }
@@ -672,6 +1225,7 @@ fn kind_logs(kind: &str) -> &'static [(&'static str, &'static str, &'static str)
             ("zypp-history", "Zypper history (the end)", "tail -n 150 /var/log/zypp/history"),
             ("zypper-errors", "Zypper's last errors", "grep ' <3> ' /var/log/zypper.log | tail -n 60"),
         ],
+        "selinux" => &[(AVC, DENIALS_TITLE, "ausearch -m avc,user_avc -ts today")],
         "other" => &[("errors@0", "Errors in this boot", "journalctl -b -p err")],
         _ => &[],
     }
@@ -767,6 +1321,21 @@ async fn gather(ctx: &Context, k: &Kind) -> Result<Vec<Section>> {
             let last = try_run(ctx, &["rpm", "-qa", "--last"]).await;
             out.push(section("Recently installed packages", "rpm -qa --last", last.lines().take(30).collect::<Vec<_>>().join("\n")));
         }
+        "selinux" => {
+            let avc = out.iter().find(|s| s.title == DENIALS_TITLE).map(|s| s.text.clone()).unwrap_or_default();
+            let lines = crate::selinux::denial_lines(&avc);
+            let why = match crate::selinux::audit2why_text(ctx, &lines).await {
+                _ if lines.is_empty() => "(no denials to explain)".to_owned(),
+                Some(t) => t,
+                None => "(audit2why is not installed: it comes with policycoreutils-python-utils)".to_owned(),
+            };
+            out.push(section("What audit2why says", "ausearch -m avc,user_avc -ts today | audit2why", why));
+            out.push(section("SELinux", "sestatus", crate::selinux::status_text()));
+            let packages =
+                try_run(ctx, &["rpm", "-q", "selinux-policy", "selinux-policy-targeted", "policycoreutils", "libselinux1", "container-selinux"])
+                    .await;
+            out.push(section("SELinux packages", "rpm -qa 'selinux-policy*'", packages));
+        }
         "other" => {
             out.push(section("Failed services", "systemctl --failed", try_run(ctx, &["systemctl", "--failed", "--no-pager"]).await));
             out.push(section("Disk space", "df -h", try_run(ctx, &["df", "-h", "-x", "tmpfs", "-x", "devtmpfs"]).await));
@@ -847,8 +1416,14 @@ fn split_terse(line: &str) -> Option<(String, String)> {
     None
 }
 
-async fn collect(ctx: &Context, k: &Kind, hide_hostname: bool) -> Result<Output> {
+/// Collects and saves the logs for a kind: what to show, and a title the
+/// logs suggest for the report (the newest SELinux denial).
+async fn collect(ctx: &Context, k: &Kind, hide_hostname: bool) -> Result<(String, Option<String>)> {
     let sections = gather(ctx, k).await?;
+    let suggested = match k.id {
+        "selinux" => sections.iter().find(|s| s.title == DENIALS_TITLE).and_then(|s| crate::selinux::denial_title(&s.text)),
+        _ => None,
+    };
     let d = &ctx.distro;
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
@@ -883,10 +1458,14 @@ Saved to {}. MAC addresses and Wi-Fi network names are masked; read the file bef
     if k.id == "freeze" {
         let end = sections.iter().find(|s| s.title == "How the previous boot ended").map(|s| s.text.as_str()).unwrap_or("");
         shown.push_str(&format!("\n{}\n", shutdown_verdict(shutdown_clean(end))));
+        let (ready, state) = crate::boot::kdump(ctx).await;
+        if !ready {
+            shown.push_str(&format!("Kernel crash dumps: {state}. {KDUMP_WHY} (/boot enable-kdump)\n"));
+        }
     }
     shown.push_str(&format!("\nTo report it: /troubleshoot report {} \"<what is wrong>\" (component {}).\n\n", k.id, component_for(k)));
     shown.push_str(&last_lines_head(&masked, 250));
-    Ok(Output::Text(shown))
+    Ok((shown, suggested))
 }
 
 /// The first `n` lines, saying how many more there are.
@@ -1049,8 +1628,21 @@ mod tests {
     fn components_are_bugzilla_components() {
         // Active in both "openSUSE Distribution" and "openSUSE Tumbleweed"
         // (Bugzilla REST API, 2026-11-30).
-        let known =
-            ["Kernel", "GNOME", "KDE Applications", "Xfce", "Other", "X.Org", "X11 3rd Party Driver", "Sound", "Network", "Bootloader", "libzypp"];
+        // SELinux: in both too (2026-12-03).
+        let known = [
+            "Kernel",
+            "GNOME",
+            "KDE Applications",
+            "Xfce",
+            "Other",
+            "X.Org",
+            "X11 3rd Party Driver",
+            "Sound",
+            "Network",
+            "Bootloader",
+            "libzypp",
+            "SELinux",
+        ];
         for k in KINDS {
             assert!(known.contains(&component_for(k)), "{}: {}", k.id, component_for(k));
         }
@@ -1153,6 +1745,102 @@ mod tests {
         let lspci = "00:02.0 VGA compatible controller: Intel Corporation UHD Graphics\n\tKernel driver in use: i915\n00:1f.3 Audio device: Intel\n\tKernel driver in use: snd_hda_intel\n01:00.0 3D controller: NVIDIA\n\tKernel modules: nouveau";
         let g = graphics_devices(lspci);
         assert!(g.contains("i915") && g.contains("NVIDIA") && !g.contains("snd_hda_intel"), "{g}");
+    }
+
+    /// Kernel log lines as `yaist-helper logs kernel@0` prints them, from
+    /// real reports (names and addresses changed).
+    const SAMPLE_KERNEL_LOG: &str = "\
+2026-12-03T08:00:01+0100 kernel: Linux version 6.12.0-160100.9-default
+2026-12-03T08:00:02+0100 kernel: iwlwifi 0000:00:14.3: Direct firmware load for iwlwifi-so-a0-gf-a0-89.ucode failed with error -2
+2026-12-03T08:00:02+0100 kernel: nvidia: loading out-of-tree module taints kernel.
+2026-12-03T08:00:02+0100 kernel: amdgpu 0000:03:00.0: amdgpu: ring gfx_0.0.0 uses VM inv eng 0 on hub 0
+2026-12-03T09:12:44+0100 kernel: amdgpu 0000:03:00.0: [drm:amdgpu_job_timedout [amdgpu]] *ERROR* ring gfx_0.0.0 timeout, signaled seq=1234, emitted seq=1236
+2026-12-03T09:12:45+0100 kernel: amdgpu 0000:03:00.0: amdgpu: GPU reset begin!
+2026-12-03T09:20:00+0100 kernel: firefox[4242]: segfault at 0 ip 00007f1e2a3b4c5d sp 00007ffd1e2f3a40 error 4 in libxul.so[7f1e28000000+5a00000]
+2026-12-03T09:30:00+0100 kernel: Out of memory: Killed process 5151 (chromium) total-vm:12345678kB, anon-rss:8000000kB
+2026-12-03T09:31:00+0100 kernel: blk_update_request: I/O error, dev sda, sector 123456 op 0x0:(READ) flags 0x0
+2026-12-03T09:31:01+0100 kernel: blk_update_request: I/O error, dev sr0, sector 0 op 0x0:(READ)
+2026-12-03T09:32:00+0100 kernel: BTRFS error (device nvme0n1p2): bdev /dev/nvme0n1p2 errs: wr 0, rd 0, flush 0, corrupt 3, gen 0
+2026-12-03T09:40:00+0100 kernel: CPU3: Package temperature above threshold, cpu clock throttled (total events = 12)
+2026-12-03T09:50:00+0100 kernel: usb 1-2: reset high-speed USB device number 3 using xhci_hcd
+2026-12-03T09:50:10+0100 kernel: usb 1-2: reset high-speed USB device number 3 using xhci_hcd
+2026-12-03T10:00:00+0100 kernel: watchdog: BUG: soft lockup - CPU#2 stuck for 26s! [kworker/2:1:123]";
+
+    fn titles(found: &[Finding]) -> Vec<String> {
+        found.iter().map(Finding::title).collect()
+    }
+
+    #[test]
+    fn the_kernel_log_in_plain_words() {
+        let found = scan(SAMPLE_KERNEL_LOG, "0");
+        assert_eq!(
+            titles(&found),
+            [
+                "The kernel ran into an error",
+                "The graphics card hung: amdgpu",
+                "Disk read or write errors",
+                "File system errors",
+                "Memory ran out (chromium)",
+                "Programs crashed (firefox)",
+                "Firmware is missing: iwlwifi-so-a0-gf-a0-89.ucode",
+                "A module from outside openSUSE is loaded: nvidia",
+                "The processor got too hot",
+            ],
+            "{found:#?}"
+        );
+        let gpu = &found[1];
+        // The ring set-up line at boot is not a hang; the timeout and the reset are.
+        assert_eq!(gpu.count, 2);
+        assert!(gpu.example.contains("GPU reset begin"), "{}", gpu.example);
+        assert!(!gpu.example.starts_with("2026"), "{}", gpu.example);
+        // The CD drive without a disc is not a failing disk.
+        assert_eq!(found[2].count, 1);
+        assert_eq!(found[6].kind(), "network");
+        // USB resets count from three on.
+        assert!(found.iter().all(|f| !f.pattern.title.starts_with("A USB")));
+        let more = format!("{SAMPLE_KERNEL_LOG}\n2026-12-03T09:51:00+0100 kernel: usb 1-2: reset high-speed USB device number 3 using xhci_hcd");
+        assert!(titles(&scan(&more, "0")).contains(&"A USB device keeps resetting".to_owned()));
+        assert!(scan("(no entries)", "0").is_empty());
+        assert!(scan("2026-12-03T08:00:01+0100 kernel: Linux version 6.12.0", "0").is_empty());
+    }
+
+    #[test]
+    fn findings_lead_somewhere() {
+        let found = scan(SAMPLE_KERNEL_LOG, "-1");
+        let kernel = &found[0];
+        assert_eq!(kernel.title(), "The kernel ran into an error, the boot before");
+        assert!(kernel.todo().starts_with("This is likely why the computer froze."));
+        assert_eq!(kernel.offers(false), ["boot.enable_kdump", "packages.update_system", "troubleshoot.kernel_log"]);
+        assert_eq!(kernel.offers(true), ["packages.update_system", "troubleshoot.kernel_log"]);
+        let nv = "2026-12-03T09:00:00+0100 kernel: NVRM: Xid (PCI:0000:01:00): 79, pid=1234, name=Xorg, GPU has fallen off the bus.";
+        let f = &scan(nv, "0")[0];
+        assert_eq!((f.title(), f.offers(true)[0]), ("The graphics card hung: nvidia".to_owned(), "media.set_up"));
+        assert!(f.todo().contains("NVIDIA driver"));
+        assert_eq!(as_command("media.set_up", "graphics"), "/media set-up graphics");
+        assert_eq!(as_command("boot.enable_kdump", ""), "/boot enable-kdump");
+        // The previous boot counts only after a freeze.
+        let mut logs = BTreeMap::new();
+        logs.insert("kernel@-1".to_owned(), SAMPLE_KERNEL_LOG.to_owned());
+        logs.insert("end@-1".to_owned(), "2026-12-02T22:10:01+0100 systemd[1]: Reached target System Shutdown.".to_owned());
+        assert!(findings(&logs).is_empty());
+        logs.insert("end@-1".to_owned(), "2026-12-02T22:10:01+0100 kernel: usb 1-2: new device".to_owned());
+        assert!(findings(&logs).iter().all(|f| f.boot == "-1") && !findings(&logs).is_empty());
+    }
+
+    #[test]
+    fn row_actions_offered_exist() {
+        let reg = crate::registry();
+        let m = reg.find_module("troubleshoot").unwrap();
+        for p in PATTERNS {
+            for a in p.offers {
+                assert!(m.row_actions.contains(a), "{a} is offered but not a row action");
+            }
+        }
+        for a in ["boot.enable_kdump", "media.set_up", "network.diagnose", "selinux.denials", "selinux.check_labels", crate::report::REPORT.id] {
+            assert!(m.row_actions.contains(&a) && reg.get(a).is_some(), "{a}");
+        }
+        // Nobody types an id: Crash details is on the crash rows only.
+        assert!(m.row_actions.contains(&CRASH_INFO.id));
     }
 
     #[test]

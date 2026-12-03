@@ -634,6 +634,14 @@ async fn kdump_state(ctx: &Context) -> Kdump {
     Kdump { installed, enabled, reserved, loaded }
 }
 
+/// For Troubleshoot: whether crash dumps are set up (installed, enabled,
+/// memory reserved; boot.enable_kdump has nothing left to do), and the
+/// state in words.
+pub(crate) async fn kdump(ctx: &Context) -> (bool, String) {
+    let k = kdump_state(ctx).await;
+    (k.installed && k.enabled && k.reserved, kdump_summary(&k))
+}
+
 fn kdump_summary(k: &Kdump) -> String {
     match (k.installed, k.enabled, k.reserved, k.loaded) {
         (_, _, _, true) => "on: a crash leaves a dump in /var/crash".into(),

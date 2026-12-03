@@ -16,5 +16,5 @@ pub mod validate;
 
 pub use action::{ActionSpec, Args, Param, ParamKind, Risk, Suggest, Validator};
 pub use context::{last_lines, logged, shell_quote, total_memory_kib, Context, Distro, TtyProcess, UPGRADED_MARKER};
-pub use output::{Column, Output, Table};
+pub use output::{Column, Output, Table, OFFERS};
 pub use registry::{BoxFuture, ModuleSpec, Registry, ShellFn};

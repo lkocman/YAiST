@@ -86,6 +86,7 @@ fn cli_run(args: &[String]) -> Result<()> {
     let out = rt.block_on(yaist_core::ask::asking(Arc::new(ask_on_terminal), reg.run(ctx, spec.id, args)))?;
     match out {
         Output::Table(t) => {
+            let t = t.visible();
             let widths: Vec<usize> = (0..t.columns.len())
                 .map(|i| t.rows.iter().map(|r| r[i].chars().count()).chain([t.columns[i].title.len()]).max().unwrap_or(0).min(40))
                 .collect();

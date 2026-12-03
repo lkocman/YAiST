@@ -430,8 +430,11 @@ impl App {
             (Panel::Ready(Output::Table(t)), true) => self.table.selected().and_then(|i| t.rows.get(i)).cloned(),
             _ => None,
         };
-        let row_actions = match &m.panel {
-            Panel::Ready(Output::Table(t)) => yaist_ui::row_actions_for(&m.row_actions, t),
+        // Only those this row has the values for, or offers.
+        let row_actions = match (&m.panel, &row) {
+            (Panel::Ready(Output::Table(t)), Some(r)) => {
+                yaist_ui::row_actions_for(&m.row_actions, t).into_iter().filter(|a| yaist_ui::row_action_fits(a, t, r)).collect()
+            }
             _ => Vec::new(),
         };
         let on_rows = row.is_some() && !row_actions.is_empty();
@@ -717,6 +720,9 @@ impl App {
             }
             Panel::Failed(e) => f.render_widget(Paragraph::new(Line::from(Span::styled(format!(" {e}"), self.style(t.bad)))), content),
             Panel::Ready(Output::Table(table)) => {
+                // Columns for row actions only (`_offers`) aren't shown; the
+                // rows stay the same, so the selection still matches.
+                let table = &table.visible();
                 let header = Row::new(table.columns.iter().map(|col| Cell::from(col.title.to_uppercase()).style(self.style(t.faint)))).height(1);
                 let rows = table.rows.iter().map(|r| {
                     Row::new(r.iter().zip(&table.columns).map(|(v, col)| {
@@ -1122,6 +1128,7 @@ impl App {
                 }
                 match output {
                     Output::Table(table) => {
+                        let table = &table.visible();
                         let widths: Vec<usize> = (0..table.columns.len())
                             .map(|i| {
                                 table

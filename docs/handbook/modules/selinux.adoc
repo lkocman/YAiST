@@ -15,6 +15,8 @@ In this chapter you will learn:
 * how to see whether SELinux is on and in which mode,
 * how to find out what SELinux blocked, and the likely fix for it,
 * how to fix the three common causes: a boolean, a file label, a port,
+* how to find files with the wrong label, and relabel everything,
+* how to report an SELinux problem to openSUSE,
 * how to switch between enforcing and permissive, or turn SELinux on.
 
 .Before you start
@@ -166,6 +168,57 @@ sudo ausearch --message avc --start recent | audit2why
 ****
 // END GENERATED
 
+[[selinux-report]]
+=== Report an SELinux problem
+
+When a program openSUSE ships is blocked although you use it as intended,
+and neither a boolean nor *Restore labels* helps, the SELinux policy needs
+a fix. *Report an SELinux problem*, next to *Recent denials*, prepares the
+report:
+
+. It asks for the administrator password, to read today's denials from
+  the audit log (or the journal, when the audit daemon isn't running).
+. It saves them, with what `audit2why` says about them, the SELinux mode
+  and the versions of the policy packages, to `~/yaist-report-<date>.txt`.
+. It opens a new openSUSE Bugzilla report in your browser, for the SELinux
+  component of your product, with the newest denial as the title unless
+  you give one.
+
+Attach the file to the report (Bugzilla can't take it through a link),
+complete what happened, and submit it. Nothing is sent before that. It is
+the same as Troubleshoot's *SELinux blocks something* row, Collect logs
+and Report, in one step; see <<troubleshoot-selinux>>.
+
+// BEGIN GENERATED selinux.report_problem -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.report_problem]]
+[.operation]
+****
+Report a problem with SELinux, such as a denial that blocks a program openSUSE ships: collects today's denials, what audit2why says, the mode and the policy packages (as <<troubleshoot.collect,Collect logs>> kind=selinux; asks for the administrator password to read the audit log), saves them to ~/yaist-report-<date>.txt and opens a prefilled openSUSE Bugzilla report, component SELinux. Nothing is sent until the user submits it. Check Recent denials and Check labels first: a wrong label or a boolean is fixed here, not by a report.
+
+*Runs:* straight away; it only reads the system.
+
+[horizontal]
+`title`:: One line saying what is blocked; default: the newest denial (optional)
+`observation`:: What you did and what went wrong (optional)
+
+.In the terminal, on Tumbleweed
+[source,shell]
+----
+sudo ausearch -m avc,user_avc -ts today | audit2why
+sestatus; rpm -qa 'selinux-policy*'
+xdg-open 'https://bugzilla.opensuse.org/enter_bug.cgi?product=openSUSE%20Tumbleweed&component=SELinux'
+----
+
+.In the terminal, on Leap 16.0 and Leap 16.1 Immutable
+[source,shell]
+----
+sudo ausearch -m avc,user_avc -ts today | audit2why
+sestatus; rpm -qa 'selinux-policy*'
+xdg-open 'https://bugzilla.opensuse.org/enter_bug.cgi?product=openSUSE%20Distribution&component=SELinux'
+----
+****
+// END GENERATED
+
 === Set boolean
 
 Pick a boolean in the SELinux panel and press *Set boolean*, or ask the
@@ -199,6 +252,37 @@ sudo setsebool -P BOOLEAN off
 ****
 // END GENERATED
 
+[[selinux-labels]]
+=== Check labels
+
+Wrong labels are the most common reason SELinux blocks something. *Check
+labels* looks for them where they usually are: `/etc`, `/srv`, `/var/www`,
+your `~/.ssh` and `~/public_html`, and your home folder itself (not
+everything in it, which would take long). It only reads, as you, so it
+needs no password; folders you can't read are left out.
+
+It lists each file with its label now and the one it should have, for
+example an `authorized_keys` copied into `~/.ssh` that still has the label
+of where it came from, so SSH can't read it. Press *Restore labels* on a
+file's row to fix it. When nothing is wrong, YAiST says so.
+
+// BEGIN GENERATED selinux.check_labels -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.check_labels]]
+[.operation]
+****
+Look for files with the wrong SELinux label in the usual places: /etc, /srv, /var/www, ~/.ssh, ~/public_html and the home folder itself. Files copied or moved into place keep the label of where they came from, the most common reason SELinux blocks something. Only reads (restorecon -n), as the user, so folders the user can't read are left out; each file found can get its label back with Restore labels.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+restorecon -R -n -v /etc /srv /var/www ~/.ssh ~/public_html
+restorecon -n -v ~
+----
+****
+// END GENERATED
+
 === Restore labels
 
 Files get their label when they are created. A file moved with `mv` keeps
@@ -209,7 +293,7 @@ directory the label the policy expects there. It is safe to run at any
 time; YAiST tells you how many files it fixed.
 
 YAiST won't relabel the whole file system (`/`) this way. That is what the
-first boot after turning SELinux on does.
+first boot after turning SELinux on does, and *Relabel everything*.
 
 // BEGIN GENERATED selinux.restore_labels -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux.restore_labels]]
@@ -226,6 +310,48 @@ Give the files under a directory the SELinux labels the policy expects (restorec
 [source,shell]
 ----
 sudo restorecon -R -v PATH
+----
+****
+// END GENERATED
+
+=== Relabel everything
+
+After a system ran without SELinux for a while, or was moved from AppArmor,
+many files have no label or the wrong one. Fixing them one directory at a
+time is no use then: *Relabel everything* asks for every file to get its
+label at the next boot. openSUSE's `selinux-autorelabel` (part of the
+SELinux pattern) does the work early in the boot, before anything else
+starts.
+
+[WARNING]
+====
+That boot takes long: many minutes on a big disk, and the screen may stay
+black or show only the boot messages meanwhile. Don't switch the computer
+off while it runs.
+====
+
+YAiST asks you to confirm first, as for any change, and does nothing when
+a relabel is already requested. *Set up SELinux* and turning a disabled
+SELinux on request one themselves.
+
+On immutable systems the relabel works the same way: the boot makes the
+read-only system writable for it. If a new snapshot is waiting for a
+reboot (after updates), YAiST asks you to reboot first, because that
+snapshot was copied before the request and would boot without it.
+
+// BEGIN GENERATED selinux.relabel_at_boot -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.relabel_at_boot]]
+[.operation]
+****
+Give every file the SELinux label the policy expects, at the next boot (selinux-autorelabel, /etc/selinux/.autorelabel). For a system that ran without SELinux for a while, or with many wrongly labelled files; for a few, Restore labels is enough. The next boot takes long, many minutes on a big disk: don't switch the computer off while it runs.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+.In the terminal
+[source,shell]
+----
+sudo touch /etc/selinux/.autorelabel
+sudo reboot   # the first boot relabels every file and takes long
 ----
 ****
 // END GENERATED
@@ -408,10 +534,13 @@ sudo reboot   # the first boot relabels every file
 |<<selinux.booleans,Booleans>> |straight away
 |<<selinux.status,Status>> |straight away
 |<<selinux.denials,Recent denials>> |straight away
+|<<selinux.report_problem,Report an SELinux problem>> |straight away
+|<<selinux.check_labels,Check labels>> |straight away
 |<<selinux.set_boolean,Set boolean>> |after you confirm
 |<<selinux.set_mode,Set mode>> |after you confirm (hard to undo)
 |<<selinux.set_up,Set up SELinux>> |after you confirm (hard to undo)
 |<<selinux.restore_labels,Restore labels>> |after you confirm
+|<<selinux.relabel_at_boot,Relabel everything>> |after you confirm (hard to undo)
 |<<selinux.allow_port,Allow port>> |after you confirm
 |<<selinux.label_path,Label directory>> |after you confirm
 |===

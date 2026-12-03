@@ -9,15 +9,21 @@ hard, and so is knowing where to report them. Troubleshoot does both: it
 looks in the right places for the kind of problem you have, saves what it
 found in one file, and opens a bug report for the right part of openSUSE.
 
-Troubleshoot only reads. Nothing on your system changes, whichever
-button you press.
+Troubleshoot itself only reads. Some rows offer a fix from another part
+of YAiST, such as turning on kernel crash dumps or installing updates;
+those show what they will change and wait for you to confirm, like
+everywhere else in YAiST.
+
+You never have to type a number such as a crash's process ID: every row
+has the buttons that fit it.
 
 In this chapter you will learn:
 
-* how to read the health check,
+* how to read the health check, and what the kernel log says went wrong,
 * how to collect the logs for one kind of problem, and what is in the file,
 * how to look at app crashes, the kernel log and earlier boots,
-* how to report the problem to openSUSE.
+* how to turn on kernel crash dumps, and why,
+* how to report the problem to openSUSE, or to YAiST.
 
 .Before you start
 * The administrator password, for most of it. On openSUSE the kernel log
@@ -32,15 +38,23 @@ In this chapter you will learn:
 === Health check
 
 Open *Troubleshoot* in the sidebar and press *Show Troubleshoot*. YAiST
-asks for the administrator password once, and the panel lists the kinds of
-problem it knows, each with what it sees right now:
+asks for the administrator password once, and the panel shows, from the
+top:
+
+. *What went wrong*, from the kernel log: each known problem YAiST found
+  in this boot's kernel log, and in the one before when that boot didn't
+  end with a clean shutdown (after a freeze). Each row says what the
+  problem means and what to do; see <<troubleshoot-explain>>.
+. *The newest app crashes*, up to five, each with *Crash details*.
+. *The kinds of problem* YAiST knows, each with what it sees right now:
 
 [cols="1,3"]
 |===
 |Problem |What YAiST checks
 
 |Freezes or hangs |whether the previous boot ended with a clean shutdown,
-and kernel dumps in `/var/crash`
+kernel dumps in `/var/crash`, and whether kernel crash dumps (kdump) are
+on
 |An app crashes |app crashes of the last 7 days
 |Graphics or display |graphics driver problems in the kernel log, and
 whether you run Wayland or X11
@@ -50,12 +64,32 @@ internet
 |Won't boot or boots slowly |services that failed to start
 |Suspend or resume |how often the computer was suspended since it booted
 |Updates or packages |when packages last changed
+|SELinux blocks something |the SELinux mode and today's denials (only
+where SELinux is in use)
 |Something else |errors in the journal since boot, and free disk space
 |===
 
-A row marked *check* is worth a look; *ok* means nothing stood out. Each
-row has two buttons: *Collect logs* and *Report*, both for that kind of
-problem.
+A row marked *critical* needs attention soon (your data or the whole
+system is at risk), *check* is worth a look, *note* is often harmless and
+*ok* means nothing stood out.
+
+Every row has buttons for what to do next; the ones that don't fit next
+to it are in its *···* menu, and a double-click on the row shows all of
+its fields and buttons. In the terminal client, select the row and press
+Enter for the same list.
+
+* The row's own next step comes first: *Crash details* on a crash, *Enable
+  crash dumps* on *Freezes or hangs*, *Diagnose* on the network, *Recent
+  denials* and *Check labels* on SELinux, *Update system* or *Set up*
+  (the NVIDIA driver) where the kernel log points to them.
+* *Kernel log* and *Boot log*, already set to the right boot: the one
+  before for a freeze, this one otherwise.
+* *Collect logs* and *Report*, for the row's kind of problem.
+* On *Something else*, *Report a problem* too, for when YAiST itself got
+  something wrong: it opens a YAiST issue instead of a Bugzilla report.
+
+Above the table, *What went wrong?* explains the kernel log in full and
+*Crashes* lists all crashes of the last 7 days.
 
 To ask the assistant, try _"my computer froze, what happened?"_ or _"an
 app keeps crashing"_. It asks what kind of problem you have, from the same
@@ -65,7 +99,7 @@ list, and runs the same checks.
 [[troubleshoot.overview]]
 [.operation]
 ****
-A health check by kind of problem: whether the last shutdown was clean, recent app crashes and kernel dumps, graphics and sound driver errors, the network, failed services, suspends, the last package change, errors since boot and disk space. Asks for the administrator password, as the system logs are readable by administrators only; nothing is changed.
+A health check: first what the kernel log of this boot and the one before says went wrong (missing firmware, disk errors, out of memory, crashing programs, graphics card hangs, out-of-tree modules, overheating, USB resets, file system errors), each with what it means and what to do; then the newest app crashes; then each kind of problem: whether the last shutdown was clean and whether kernel crash dumps (kdump) are on, graphics and sound driver errors, the network, failed services, suspends, the last package change, SELinux denials, errors since boot and disk space. Asks for the administrator password, as the system logs are readable by administrators only; nothing is changed.
 
 *Runs:* straight away; it only reads the system.
 
@@ -81,6 +115,91 @@ df -h / /home
 ----
 ****
 // END GENERATED
+
+[[troubleshoot-explain]]
+=== What went wrong?
+
+The kernel log is long and written for developers. YAiST reads it for
+you and picks out the problems it knows, in plain words:
+
+[cols="1,2,2"]
+|===
+|What YAiST says |What it means |What to do
+
+|The kernel ran into an error |the kernel hit a bug or got stuck (an
+oops, a lockup): what freezes a computer |install updates (*Update
+system*), turn on crash dumps, and report it
+|The graphics card hung |the graphics card stopped responding and its
+driver (amdgpu, i915, xe, nouveau, NVIDIA's) reset it |install updates; with
+an NVIDIA card, the NVIDIA driver (*Set up*, graphics) often helps
+|Disk read or write errors |the disk failed to read or write: disks often
+warn like this before they fail |back up your files now, then check the
+disk (`smartctl`) and its cable
+|File system errors |damaged data on btrfs, ext4 or XFS |back up your
+files now; on btrfs, `btrfs scrub` checks everything
+|Memory ran out |the kernel stopped a program to free memory (the
+out-of-memory killer) |close programs, add memory or swap; report a program
+that keeps growing
+|Programs crashed |a program was stopped for a bad memory access (a
+segfault) |*Crash details* on its row in the crash list
+|Firmware is missing |a device asked for firmware that isn't installed;
+often harmless |if the device doesn't work, install updates
+|A module from outside openSUSE is loaded |the kernel is "tainted" by a
+module such as NVIDIA's driver |nothing, unless the kernel has problems
+|The processor got too hot |it slowed itself down to cool off |clean the
+fans and air vents
+|A USB device keeps resetting |it disconnects and comes back (three times
+or more) |another port or cable, no hub
+|===
+
+The health check shows these as the first rows, each with its buttons.
+*What went wrong?* above the table says the same as text, with the line
+each problem was seen in and the commands for the next steps; it is also
+what the assistant reads when you ask _"why did my computer freeze?"_.
+
+YAiST looks at this boot. When the boot before didn't end with a clean
+shutdown, it looks there too: the reason for a freeze is usually in the
+last lines that boot wrote. Those rows say _the boot before_.
+
+// BEGIN GENERATED troubleshoot.explain_kernel_log -- written by `yaist docs` from the module's code; edit the code, not this block
+[[troubleshoot.explain_kernel_log]]
+[.operation]
+****
+Read the kernel log of this boot, and of the one before when it didn't end with a clean shutdown (a freeze), and explain in plain words what known problems it shows: missing firmware, disk read/write errors, the out-of-memory killer, crashing programs (segfaults), graphics card hangs and resets (amdgpu, i915, xe, nouveau, nvidia), kernel errors and lockups, the kernel tainted by an out-of-tree module, overheating, USB devices resetting, file system errors. Each with what to do next. Also says whether kernel crash dumps (kdump) are on. Asks for the administrator password, as the kernel log is readable by administrators only; nothing is changed.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+sudo journalctl -k -b 0 | grep -iE 'firmware|I/O error|oom|segfault|hang|reset|taint|temperature|btrfs'
+sudo journalctl -k -b -1   # after a freeze: the boot before
+systemctl is-enabled kdump
+----
+****
+// END GENERATED
+
+[[troubleshoot-kdump]]
+=== Kernel crash dumps
+
+When the whole computer freezes or reboots by itself, the kernel itself
+crashed, and its log may end before it could say why. Kernel crash dumps
+(kdump) keep a small spare kernel ready: when the kernel crashes, the
+spare one starts and saves the memory of the crashed one to `/var/crash`.
+Kernel developers can find in such a dump why it crashed, so it is the
+best thing to attach to a bug report about freezes.
+
+kdump is off on a fresh openSUSE. The *Freezes or hangs* row says whether
+it is on, and while it isn't, offers *Enable crash dumps* (see
+<<boot.enable_kdump>>). Turning it on:
+
+* needs a reboot before it works,
+* keeps some memory set aside for the spare kernel all the time, usually
+  200 to 400 MB, which your programs can no longer use.
+
+Turn it on when the computer froze once and you want to know why the next
+time, and off again (in *Boot*, by removing the `crashkernel=` option)
+when you no longer need it.
 
 [[troubleshoot-collect]]
 === Collect logs
@@ -112,12 +231,12 @@ kinds read the system journal and ask for it.
 [[troubleshoot.collect]]
 [.operation]
 ****
-Collect the logs and facts for one kind of problem, show what was found and save it, with MAC addresses and Wi-Fi network names masked, to ~/yaist-report-<date>.txt for attaching to a bug report. Reading the system journal asks for the administrator password; nothing is changed. Kinds: freeze = Freezes or hangs: the previous boot's errors, how it ended and its kernel log; kernel dumps in /var/crash. crash = An app crashes: app crashes of the last 7 days (coredumpctl), details of the newest and the package it belongs to. graphics = Graphics or display: graphics driver messages from the kernel, graphics cards and drivers (lspci -k), session type, NVIDIA packages. sound = Sound: PipeWire's view (wpctl status), sound cards (aplay -l), the PipeWire services, sound messages from the kernel. network = Network or Wi-Fi: NetworkManager's state and devices, addresses, routes, DNS, a ping to the router. boot = Won't boot or boots slowly: the list of boots, failed services, this boot's errors, what took long to start. suspend = Suspend or resume: the journal around suspending and resuming, this boot and the one before. updates = Updates or packages: the end of the zypper history, zypper's last errors, recently installed packages. other = Something else: errors from this boot, failed services, disk space.
+Collect the logs and facts for one kind of problem, show what was found and save it, with MAC addresses and Wi-Fi network names masked, to ~/yaist-report-<date>.txt for attaching to a bug report. Reading the system journal asks for the administrator password; nothing is changed. Kinds: freeze = Freezes or hangs: the previous boot's errors, how it ended and its kernel log; kernel dumps in /var/crash. crash = An app crashes: app crashes of the last 7 days (coredumpctl), details of the newest and the package it belongs to. graphics = Graphics or display: graphics driver messages from the kernel, graphics cards and drivers (lspci -k), session type, NVIDIA packages. sound = Sound: PipeWire's view (wpctl status), sound cards (aplay -l), the PipeWire services, sound messages from the kernel. network = Network or Wi-Fi: NetworkManager's state and devices, addresses, routes, DNS, a ping to the router. boot = Won't boot or boots slowly: the list of boots, failed services, this boot's errors, what took long to start. suspend = Suspend or resume: the journal around suspending and resuming, this boot and the one before. updates = Updates or packages: the end of the zypper history, zypper's last errors, recently installed packages. selinux = SELinux blocks something: today's SELinux denials (the audit log, else the journal), what audit2why says about them, the SELinux mode and the policy packages. other = Something else: errors from this boot, failed services, disk space.
 
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
-`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `other` (required)
+`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), selinux (SELinux blocks something), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `selinux`, `other` (required)
 `hide_hostname`:: Also replace this computer's name in the saved file (default: `false`)
 
 .In the terminal
@@ -140,8 +259,9 @@ when, and with which signal (`SIGSEGV` for a bad memory access, `SIGABRT`
 when the program stopped itself). *Crashes* lists the ones from the last 7
 days. You see your own crashes without a password.
 
-Kernel dumps in `/var/crash` appear in the same list. They are only made
-when kdump is set up, and kdump is off on a fresh openSUSE.
+The five newest are also rows of the health check. Kernel dumps in
+`/var/crash` appear in the same list. They are only made when kdump is set
+up, and kdump is off on a fresh openSUSE; see <<troubleshoot-kdump>>.
 
 // BEGIN GENERATED troubleshoot.crashes -- written by `yaist docs` from the module's code; edit the code, not this block
 [[troubleshoot.crashes]]
@@ -162,8 +282,10 @@ ls /var/crash
 
 === Crash details
 
-Give *Crash details* the PID from the *Crashes* list to see the stack
-trace systemd-coredump saved and the package the program belongs to. The
+Press *Crash details* on a crash's row, in the health check or in the
+*Crashes* list, to see the stack trace systemd-coredump saved and the
+package the program belongs to. (The assistant and `/troubleshoot
+crash-info <PID>` can ask for one crash too.) The
 package tells you whom the bug is for. The stack trace has function names
 only where debug information is installed; developers can still use it
 without.
@@ -172,7 +294,7 @@ without.
 [[troubleshoot.crash_info]]
 [.operation]
 ****
-Show one app crash: the stack trace coredumpctl kept and the package the program belongs to.
+Show one app crash: the stack trace coredumpctl kept and the package the program belongs to. People open it from a crash's row in the health check or the Crashes list; nobody needs to type the process id.
 
 *Runs:* straight away; it only reads the system.
 
@@ -193,8 +315,10 @@ rpm -qf <the Executable it shows>
 
 The kernel log is what the kernel says about your hardware and drivers:
 what it found at boot, a USB stick plugged in, a graphics driver that
-hung. It is the same text `dmesg` shows. Choose the boot: `0` for this
-one, `-1` for the one before, which is the one you want after a freeze.
+hung. It is the same text `dmesg` shows. Press *Kernel log* on a row of
+the health check: on *Freezes or hangs* it shows the boot before, which is
+the one you want after a freeze, elsewhere this one. Typed as a command,
+`0` is this boot and `-1` the one before.
 
 YAiST asks for the administrator password here, because openSUSE lets only
 administrators read the kernel log. It changes nothing.
@@ -220,8 +344,9 @@ sudo journalctl -k -b 0
 
 === Boot log
 
-*Boot log* shows the errors of one boot and the last lines it wrote. For
-an earlier boot (`-1` and below) YAiST also says whether it ended with a
+*Boot log* shows the errors of one boot and the last lines it wrote; on
+the *Freezes or hangs* row the boot before, on *Won't boot* and *Something
+else* this one. For an earlier boot YAiST also says whether it ended with a
 clean shutdown or reboot. If it didn't, the computer froze, lost power or
 was switched off with the power button.
 
@@ -248,6 +373,23 @@ sudo journalctl -b 0 -n 80
 ****
 // END GENERATED
 
+[[troubleshoot-selinux]]
+=== When SELinux blocks something
+
+The *SELinux blocks something* row appears where SELinux is in use. It
+counts today's denials and offers *Recent denials* (each with its likely
+fix) and *Check labels* (files with the wrong label, the most common
+cause); see <<selinux-denials>> and <<selinux-labels>>. Most SELinux
+trouble is fixed there, without a bug report.
+
+When a program openSUSE ships is blocked although you did nothing
+unusual, that is a bug in the SELinux policy. *Collect logs* on this row
+gathers today's denials (from the audit log, or the journal when the audit
+daemon isn't running), what `audit2why` says about them when it is
+installed, the SELinux mode and the versions of the policy packages.
+*Report* opens the Bugzilla report for the SELinux component. The SELinux
+panel's *Report an SELinux problem* does both in one step.
+
 [[troubleshoot-report]]
 === Report
 
@@ -267,8 +409,20 @@ part:
 |Network or Wi-Fi |Network
 |Won't boot or boots slowly |Bootloader
 |Updates or packages |libzypp
+|SELinux blocks something |SELinux
 |Something else |Other
 |===
+
+The product and version are your system's: openSUSE Distribution and
+your Leap version, or openSUSE Tumbleweed (Current, or Slowroll). On Aeon,
+whose product has only a few components of its own, Bugzilla asks you to
+pick the component.
+
+The problems the kernel log shows go to the component of their kind: a
+graphics card hang to X.Org, a kernel error to Kernel. When the problem is
+YAiST's own (it misread something, a button did the wrong thing), use
+*Report a problem* on the *Something else* row instead: it opens a YAiST
+issue on GitHub. See <<community.report_problem>>.
 
 Bugzilla can't take files through a link, so attach
 `~/yaist-report-<date>.txt` yourself, with *Add an attachment* on the
@@ -281,12 +435,12 @@ to ask for help.
 [[troubleshoot.report]]
 [.operation]
 ****
-Open a prefilled openSUSE Bugzilla report for one kind of problem, with the right component (freeze: Kernel; crash: the desktop's (GNOME, KDE Applications, Xfce) or Other; graphics: X.Org, or X11 3rd Party Driver with NVIDIA's driver; sound: Sound; network: Network; boot: Bootloader; suspend: Kernel; updates: libzypp; other: Other; ). Run <<troubleshoot.collect,Collect logs>> for the same kind first: the report asks the user to attach the file it saved, which Bugzilla can't take through a link. Nothing is sent until the user submits it.
+Open a prefilled openSUSE Bugzilla report for one kind of problem, with the right component (freeze: Kernel; crash: the desktop's (GNOME, KDE Applications, Xfce) or Other; graphics: X.Org, or X11 3rd Party Driver with NVIDIA's driver; sound: Sound; network: Network; boot: Bootloader; suspend: Kernel; updates: libzypp; selinux: SELinux; other: Other; ). Run <<troubleshoot.collect,Collect logs>> for the same kind first: the report asks the user to attach the file it saved, which Bugzilla can't take through a link. Nothing is sent until the user submits it.
 
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
-`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `other` (required)
+`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), selinux (SELinux blocks something), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `selinux`, `other` (required)
 `title`:: One line saying what is wrong, e.g. 'No sound after resume' (required)
 `observation`:: What happened: what you did and what went wrong (optional)
 `reproducible`:: Does it happen again?: `always`, `sometimes`, `once`, `unknown` (default: `unknown`)
@@ -319,6 +473,7 @@ xdg-open 'https://bugzilla.opensuse.org/enter_bug.cgi?product=openSUSE%20Distrib
 |Operation |Runs
 |<<troubleshoot.overview,Health check>> |straight away
 |<<troubleshoot.collect,Collect logs>> |straight away
+|<<troubleshoot.explain_kernel_log,What went wrong?>> |straight away
 |<<troubleshoot.crashes,Crashes>> |straight away
 |<<troubleshoot.crash_info,Crash details>> |straight away
 |<<troubleshoot.kernel_log,Kernel log>> |straight away

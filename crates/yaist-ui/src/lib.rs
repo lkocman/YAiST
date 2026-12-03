@@ -211,6 +211,8 @@ pub const RESULT_ROW_ACTIONS: &[(&str, &str)] = &[
     ("repos.clean_up", "repos.disable"),
     ("repos.clean_up", "repos.remove"),
     ("snapshots.space", "snapshots.delete"),
+    ("troubleshoot.crashes", "troubleshoot.crash_info"),
+    ("selinux.check_labels", "selinux.restore_labels"),
 ];
 
 /// The ways out when PackageKit holds the zypper lock, as action ids:
@@ -335,7 +337,16 @@ pub fn report_args(plan: &Plan, target: &str) -> Option<serde_json::Map<String, 
 /// from a column has a value there. A table can mix kinds of rows (the
 /// updates: patches, packages, Flatpak apps), each with its own actions.
 pub fn row_action_fits(spec: &ActionSpec, table: &Table, row: &[String]) -> bool {
-    spec.params.iter().filter(|p| p.required).all(|p| table.cell(row, p.name).is_none_or(|v| !v.is_empty()))
+    spec.params.iter().filter(|p| p.required).all(|p| table.cell(row, p.name).is_none_or(|v| !v.is_empty())) && offered(spec, table, row)
+}
+
+use yaist_core::OFFERS;
+
+/// Whether the row offers the action, when the table says (OFFERS).
+fn offered(spec: &ActionSpec, table: &Table, row: &[String]) -> bool {
+    let Some(i) = table.columns.iter().position(|c| c.key == OFFERS) else { return true };
+    let names = |r: &[String]| r.get(i).is_some_and(|v| v.split_whitespace().any(|a| a == spec.id));
+    names(row) || !table.rows.iter().any(|r| names(r))
 }
 
 pub fn row_args(spec: &ActionSpec, table: &Table, row: &[String]) -> serde_json::Map<String, serde_json::Value> {
@@ -367,13 +378,14 @@ pub fn selinux_state() -> SelinuxState {
 /// parameter from its columns (a module's tables can differ, like the
 /// updates: patches on Leap, packages on rolling releases).
 pub fn row_actions_for(actions: &[ActionSpec], table: &Table) -> Vec<ActionSpec> {
-    actions.iter().filter(|a| a.params.is_empty() || a.params.iter().any(|p| table.columns.iter().any(|c| c.key == p.name))).copied().collect()
+    let named = |a: &ActionSpec| table.rows.iter().any(|r| table.cell(r, OFFERS).is_some_and(|v| v.split_whitespace().any(|id| id == a.id)));
+    actions.iter().filter(|a| a.params.is_empty() || a.params.iter().any(|p| table.has(p.name)) || named(a)).copied().collect()
 }
 
 /// Whether a row action can be proposed straight from the row: every
 /// required parameter comes from a column. Otherwise a form opens first.
 pub fn row_action_is_direct(spec: &ActionSpec, table: &Table) -> bool {
-    spec.params.iter().filter(|p| p.required).all(|p| table.columns.iter().any(|c| c.key == p.name))
+    spec.params.iter().filter(|p| p.required).all(|p| table.has(p.name))
 }
 
 pub fn output_rows(out: &Output) -> usize {
@@ -489,6 +501,24 @@ mod tests {
             from_agent: false,
             preview: Default::default(),
         }
+    }
+
+    #[test]
+    fn rows_offer_their_next_steps() {
+        let reg = yaist_modules::registry();
+        let spec = |id: &str| *reg.get(id).unwrap();
+        let (kdump, kernel_log, info, collect) =
+            (spec("boot.enable_kdump"), spec("troubleshoot.kernel_log"), spec("troubleshoot.crash_info"), spec("troubleshoot.collect"));
+        let mut t = Table::new(&[("problem", "Problem"), ("kind", "Kind"), ("_id", ""), ("_boot", ""), (yaist_core::OFFERS, "")]);
+        t.push(vec!["Freezes".into(), "freeze".into(), "".into(), "-1".into(), "boot.enable_kdump troubleshoot.kernel_log".into()]);
+        t.push(vec!["firefox crashed".into(), "crash".into(), "4242".into(), "".into(), "".into()]);
+        let all = row_actions_for(&[info, kdump, kernel_log, collect], &t);
+        assert_eq!(all.len(), 4);
+        let fits = |r: usize| all.iter().filter(|a| row_action_fits(a, &t, &t.rows[r])).map(|a| a.id).collect::<Vec<_>>();
+        assert_eq!(fits(0), ["boot.enable_kdump", "troubleshoot.kernel_log", "troubleshoot.collect"]);
+        assert_eq!(fits(1), ["troubleshoot.crash_info", "troubleshoot.collect"]);
+        assert!(row_action_is_direct(&info, &t) && row_action_is_direct(&kernel_log, &t));
+        assert_eq!(row_args(&kernel_log, &t, &t.rows[0]).get("boot"), Some(&serde_json::Value::String("-1".into())));
     }
 
     #[test]
