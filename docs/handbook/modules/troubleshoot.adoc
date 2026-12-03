@@ -66,6 +66,10 @@ internet
 |Updates or packages |when packages last changed
 |SELinux blocks something |the SELinux mode and today's denials (only
 where SELinux is in use)
+|Broken after an update |whether the last software change finished: kernels
+without their boot files, package steps that failed, packages installed
+twice, a new kernel that did not start, and a nearly full EFI system
+partition (see <<boot.overview>>)
 |Something else |errors in the journal since boot, and free disk space
 |===
 
@@ -94,6 +98,31 @@ Above the table, *What went wrong?* explains the kernel log in full and
 To ask the assistant, try _"my computer froze, what happened?"_ or _"an
 app keeps crashing"_. It asks what kind of problem you have, from the same
 list, and runs the same checks.
+
+[[troubleshoot-after-update]]
+==== When something broke with an update
+
+The *Broken after an update* row is for the most common case of all: the
+computer starts badly, or starts an old kernel, or something stopped
+working, right after an update. When the row says *check*, it names what
+did not finish and the next step. In general:
+
+. Look at <<boot.overview,Boot → Boot overview>>: it says whether the
+  update finished and what is missing.
+. If a package step failed or packages are installed twice, run the update
+  again (*Packages → Update system*): zypper finishes what was left.
+. Rebuild the boot files with <<boot.repair,Boot → Repair boot files>>.
+  It takes a snapshot first.
+. If that does not help, go back: <<snapshots,Snapshots>> lists the
+  snapshot zypper took before the update, and *Roll back* returns to it.
+  If the computer does not start at all, pick that snapshot in the boot
+  menu (*Start bootloader from a read-only snapshot*) first, and roll back
+  from there.
+
+*Collect logs* for this kind saves the end of the update log, the
+recently installed packages, the boot overview and the errors of this
+boot and the one before, and lists the same steps. *Collect logs* for
+*Won't boot or boots slowly* lists them too.
 
 // BEGIN GENERATED troubleshoot.overview -- written by `yaist docs` from the module's code; edit the code, not this block
 [[troubleshoot.overview]]
@@ -231,12 +260,12 @@ kinds read the system journal and ask for it.
 [[troubleshoot.collect]]
 [.operation]
 ****
-Collect the logs and facts for one kind of problem, show what was found and save it, with MAC addresses and Wi-Fi network names masked, to ~/yaist-report-<date>.txt for attaching to a bug report. Reading the system journal asks for the administrator password; nothing is changed. Kinds: freeze = Freezes or hangs: the previous boot's errors, how it ended and its kernel log; kernel dumps in /var/crash. crash = An app crashes: app crashes of the last 7 days (coredumpctl), details of the newest and the package it belongs to. graphics = Graphics or display: graphics driver messages from the kernel, graphics cards and drivers (lspci -k), session type, NVIDIA packages. sound = Sound: PipeWire's view (wpctl status), sound cards (aplay -l), the PipeWire services, sound messages from the kernel. network = Network or Wi-Fi: NetworkManager's state and devices, addresses, routes, DNS, a ping to the router. boot = Won't boot or boots slowly: the list of boots, failed services, this boot's errors, what took long to start. suspend = Suspend or resume: the journal around suspending and resuming, this boot and the one before. updates = Updates or packages: the end of the zypper history, zypper's last errors, recently installed packages. selinux = SELinux blocks something: today's SELinux denials (the audit log, else the journal), what audit2why says about them, the SELinux mode and the policy packages. other = Something else: errors from this boot, failed services, disk space.
+Collect the logs and facts for one kind of problem, show what was found and save it, with MAC addresses and Wi-Fi network names masked, to ~/yaist-report-<date>.txt for attaching to a bug report. Reading the system journal asks for the administrator password; nothing is changed. Kinds: freeze = Freezes or hangs: the previous boot's errors, how it ended and its kernel log; kernel dumps in /var/crash. crash = An app crashes: app crashes of the last 7 days (coredumpctl), details of the newest and the package it belongs to. graphics = Graphics or display: graphics driver messages from the kernel, graphics cards and drivers (lspci -k), session type, NVIDIA packages. sound = Sound: PipeWire's view (wpctl status), sound cards (aplay -l), the PipeWire services, sound messages from the kernel. network = Network or Wi-Fi: NetworkManager's state and devices, addresses, routes, DNS, a ping to the router. boot = Won't boot or boots slowly: the list of boots, failed services, this boot's errors, what took long to start. suspend = Suspend or resume: the journal around suspending and resuming, this boot and the one before. updates = Updates or packages: the end of the zypper history, zypper's last errors, recently installed packages. selinux = SELinux blocks something: today's SELinux denials (the audit log, else the journal), what audit2why says about them, the SELinux mode and the policy packages. after-update = Broken after an update: the last software change and what failed in it, the boot health check (kernels and their boot files, the EFI system partition, Secure Boot), errors of this boot and the one before. other = Something else: errors from this boot, failed services, disk space.
 
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
-`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), selinux (SELinux blocks something), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `selinux`, `other` (required)
+`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), selinux (SELinux blocks something), after-update (Broken after an update), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `selinux`, `after-update`, `other` (required)
 `hide_hostname`:: Also replace this computer's name in the saved file (default: `false`)
 
 .In the terminal
@@ -410,7 +439,7 @@ part:
 |Won't boot or boots slowly |Bootloader
 |Updates or packages |libzypp
 |SELinux blocks something |SELinux
-|Something else |Other
+|Broken after an update, something else |Other
 |===
 
 The product and version are your system's: openSUSE Distribution and
@@ -435,12 +464,12 @@ to ask for help.
 [[troubleshoot.report]]
 [.operation]
 ****
-Open a prefilled openSUSE Bugzilla report for one kind of problem, with the right component (freeze: Kernel; crash: the desktop's (GNOME, KDE Applications, Xfce) or Other; graphics: X.Org, or X11 3rd Party Driver with NVIDIA's driver; sound: Sound; network: Network; boot: Bootloader; suspend: Kernel; updates: libzypp; selinux: SELinux; other: Other; ). Run <<troubleshoot.collect,Collect logs>> for the same kind first: the report asks the user to attach the file it saved, which Bugzilla can't take through a link. Nothing is sent until the user submits it.
+Open a prefilled openSUSE Bugzilla report for one kind of problem, with the right component (freeze: Kernel; crash: the desktop's (GNOME, KDE Applications, Xfce) or Other; graphics: X.Org, or X11 3rd Party Driver with NVIDIA's driver; sound: Sound; network: Network; boot: Bootloader; suspend: Kernel; updates: libzypp; selinux: SELinux; after-update: Other; other: Other; ). Run <<troubleshoot.collect,Collect logs>> for the same kind first: the report asks the user to attach the file it saved, which Bugzilla can't take through a link. Nothing is sent until the user submits it.
 
 *Runs:* straight away; it only reads the system.
 
 [horizontal]
-`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), selinux (SELinux blocks something), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `selinux`, `other` (required)
+`kind`:: The kind of problem: freeze (Freezes or hangs), crash (An app crashes), graphics (Graphics or display), sound (Sound), network (Network or Wi-Fi), boot (Won't boot or boots slowly), suspend (Suspend or resume), updates (Updates or packages), selinux (SELinux blocks something), after-update (Broken after an update), other (Something else), as listed by troubleshoot.overview: `freeze`, `crash`, `graphics`, `sound`, `network`, `boot`, `suspend`, `updates`, `selinux`, `after-update`, `other` (required)
 `title`:: One line saying what is wrong, e.g. 'No sound after resume' (required)
 `observation`:: What happened: what you did and what went wrong (optional)
 `reproducible`:: Does it happen again?: `always`, `sometimes`, `once`, `unknown` (default: `unknown`)

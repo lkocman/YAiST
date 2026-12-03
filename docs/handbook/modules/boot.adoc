@@ -16,6 +16,7 @@ GRUB's or the boot entries' files itself. Reading needs no password.
 
 In this chapter you will learn:
 
+* why the computer may not start after an update, and how to repair it,
 * which kernels are installed, which one runs and which one starts by default,
 * how to make another kernel the default, or remove one you don't need,
 * how to add or remove a boot option, and which ones are worth knowing,
@@ -27,21 +28,78 @@ take effect when you reboot into it.
 
 === Boot overview
 
-A summary of how this computer starts: the boot loader, the running kernel,
-the default entry in the boot menu, the installed kernels, the boot
-options for the next boot and the ones the running system started with,
-how many kernels zypper keeps, and whether crash dumps are on. Ask for it
-first when something about starting the computer is wrong.
+A summary of how this computer starts, and of what could stop it from
+starting. Ask for it first when something about starting the computer is
+wrong, above all after an update. It needs no password and changes
+nothing. It ends with *Next step*: what to do about what it found, or
+_nothing to fix_.
+
+*Boot mode*:: *UEFI* on most computers made in the last ten years,
+*legacy BIOS* on older ones and some virtual machines. If the computer
+starts in UEFI mode but GRUB is set up for legacy BIOS, YAiST says so:
+then a Windows installed for UEFI does not appear in the boot menu, and
+the fix is installing openSUSE again in UEFI mode.
+
+*Boot loader*:: *GRUB* (for UEFI or legacy BIOS), *GRUB with boot loader
+entries* (`grub2-bls`) or *systemd-boot*. With the last two, every
+kernel and its initrd (the small system that starts the real one) are
+kept on the EFI system partition, which makes its free space matter.
+
+*EFI system partition*:: Where the small FAT partition the firmware
+starts from is mounted, its size and its free space. When it is *nearly
+full* (less than 128 MiB free with grub2-bls or systemd-boot, less than
+16 MiB with GRUB), the next kernel update can fail to put its files
+there, and the computer may then start an old kernel or not at all. The
+*Next step* names the kernels you can remove to make room: not the
+running one, not the default one and not the newest one. Remove them with
+<<boot.remove_kernel>>; with grub2-bls and systemd-boot, deleting old
+snapshots you don't need (<<snapshots>>) also removes the kernels their
+boot entries keep. YAiST never deletes files on the partition itself.
+
+*Secure Boot*:: Whether the firmware only starts signed boot loaders and
+kernels. When it is on, drivers built on your computer, such as NVIDIA's
+or VirtualBox's, only load once their key is enrolled.
+
+*Key enrolment (MOK)*:: Shown only when a key is waiting, for example
+after installing NVIDIA's driver. At the next boot a blue screen, the MOK
+manager, appears before the boot menu: choose *Enroll MOK*, *Continue*,
+*Yes*, and type the password you gave when the key was imported. If you
+miss it, the key is not enrolled and the driver does not load; installing
+the driver again asks again.
+
+*Last update*:: When software last changed and with which command, and
+whether that change finished. YAiST looks for a kernel without its initrd
+(or, with grub2-bls and systemd-boot, without a boot entry), package
+steps that failed in the last change, packages installed twice (an update
+that was interrupted leaves the old and the new version), and a newer
+kernel that was installed before this boot but is not the one running.
+It also says when a reboot is still due to use the update. Where the
+update log (`/var/log/zypp/history`) is readable by administrators only,
+YAiST says so and checks the rest; *Troubleshoot → Broken after an update*
+reads the log with the password (<<troubleshoot-after-update>>). When something
+did not finish, the *Next step* is to run the update again (*Packages →
+Update system*) and then <<boot.repair>>; if the computer does not start
+at all, pick the snapshot from before the update in the boot menu and
+roll back (<<snapshots>>).
+
+The rest is what the overview showed before: the running kernel, the
+default entry in the boot menu, the installed kernels, the boot options
+for the next boot and the ones the running system started with, how many
+kernels zypper keeps, and whether crash dumps are on.
 
 *Kernels zypper keeps* is `multiversion.kernels` in zypper's configuration:
 by default `latest,latest-1,running`, the two newest kernels and the one
 that runs. Older kernels are removed by zypper itself after updates.
 
+With grub2-bls and systemd-boot the EFI system partition is readable by
+the administrator only, so YAiST can't check the boot entries without a
+password; it then judges from the kernels and the update log alone.
+
 // BEGIN GENERATED boot.overview -- written by `yaist docs` from the module's code; edit the code, not this block
 [[boot.overview]]
 [.operation]
 ****
-Show the boot loader, the running kernel, the default boot entry, the installed kernels, the boot options (configured and running), how many kernels zypper keeps, and whether crash dumps (kdump) are on.
+Show how the computer boots and whether anything stands in the way: the boot mode (UEFI or legacy BIOS) and boot loader (GRUB, grub2-bls, systemd-boot), the EFI system partition's free space (warns when it is nearly full, a common reason kernel updates fail), Secure Boot and pending key (MOK) enrolments, whether the last update finished (kernels without boot files, failed package scripts, duplicate packages, a newer kernel waiting for a reboot), the running and default kernels, boot options, how many kernels zypper keeps and crash dumps (kdump). Ends with the next step to take.
 
 *Runs:* straight away; it only reads the system.
 
@@ -53,6 +111,11 @@ uname -r
 update-bootloader --default-settings
 cat /proc/cmdline
 zypper search --installed-only --type package 'kernel-*'
+df -h /boot/efi   # the EFI system partition
+mokutil --sb-state
+mokutil --list-new
+tail -n 40 /var/log/zypp/history
+zypper needs-rebooting
 ----
 ****
 // END GENERATED
@@ -219,6 +282,10 @@ zypper removes it, and the boot menu is updated with it. YAiST never
 removes the running kernel (boot another one first) or the only one left.
 If you remove the default kernel, the newest one becomes the default.
 
+This is also how to make room on a full EFI system partition: the boot
+overview lists the kernels that can go. Removing a kernel removes its
+files there too.
+
 // BEGIN GENERATED boot.remove_kernel -- written by `yaist docs` from the module's code; edit the code, not this block
 [[boot.remove_kernel]]
 [.operation]
@@ -240,6 +307,66 @@ sudo zypper remove "$(rpm -qf /usr/lib/modules/VERSION/vmlinuz)"
 [source,shell]
 ----
 sudo transactional-update --continue pkg remove "$(rpm -qf /usr/lib/modules/VERSION/vmlinuz)"
+sudo reboot
+----
+****
+// END GENERATED
+
+=== Repair boot files
+
+When an update is interrupted (the power went off, the disk or the EFI
+system partition was full, a package script failed), a kernel can end up
+without its *initrd*, the small system the boot loader loads with the
+kernel to find and start the real one, or the boot menu can still point
+to files that are gone. The computer then stops at the boot loader, drops
+to an emergency shell, or quietly starts an older kernel. *Repair boot
+files* rebuilds the initrd of every installed kernel and writes the boot
+menu again, through openSUSE's own tools:
+
+* with GRUB, `dracut` rebuilds the initrds in `/boot` and
+  `update-bootloader --config` writes GRUB's menu again,
+* with GRUB with boot loader entries (grub2-bls) and systemd-boot,
+  `sdbootutil` rebuilds the initrds and the boot entries on the EFI system
+  partition, and `update-bootloader --config` updates the entries' boot
+  options,
+* on immutable openSUSE Leap, `transactional-update initrd` does the same
+  in a new snapshot, which starts after a reboot.
+
+YAiST takes a snapper snapshot first. With grub2-bls and systemd-boot it
+refuses to start when the EFI system partition has less than 64 MiB free,
+because the rebuild would stop half-way; remove a kernel you don't need
+first (the error names them). The repair does not reinstall the boot
+loader itself and does not change boot options.
+
+Run it when the <<boot.overview,boot overview>> says a kernel has no
+initrd or no boot entry, or the last update did not finish, and after
+running that update again. If the computer does not start at all, pick
+the snapshot from before the update in the boot menu, roll back with
+<<snapshots>>, and repair from there. Rebuilding takes a minute or two,
+longer with many kernels.
+
+// BEGIN GENERATED boot.repair -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.repair]]
+[.operation]
+****
+Rebuild the initrd of every installed kernel and rewrite the boot menu (update-bootloader --config), for a system that stopped booting, or only boots an older kernel, after an update that did not finish. With grub2-bls and systemd-boot the initrds are rebuilt on the EFI system partition (sdbootutil mkinitrd), otherwise with dracut --regenerate-all. Takes a snapper snapshot first; on immutable systems it runs in a new snapshot (transactional-update initrd). Takes effect at the next boot.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo snapper create --description 'before boot repair'
+sudo dracut --force --regenerate-all   # GRUB
+sudo sdbootutil mkinitrd   # instead of dracut, with grub2-bls or systemd-boot
+sudo update-bootloader --config
+sudo reboot
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue initrd grub.cfg
 sudo reboot
 ----
 ****
@@ -375,6 +502,7 @@ sudo tukit reboot auto
 |<<boot.remove_option,Remove boot option>> |after you confirm (hard to undo)
 |<<boot.remove_kernel,Remove kernel>> |after you confirm (hard to undo)
 |<<boot.enable_kdump,Enable crash dumps>> |after you confirm
+|<<boot.repair,Repair boot files>> |after you confirm (hard to undo)
 |<<boot.enable_soft_reboot,Turn on quick restarts>> |after you confirm
 |<<boot.soft_reboot,Restart quickly>> |after you confirm (hard to undo)
 |===
