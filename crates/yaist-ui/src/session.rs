@@ -334,6 +334,23 @@ impl Shared {
     }
 
     /// Brings a module's panel forward, as after an action from the conversation.
+    /// Shows a module like a click in the sidebar does: its panel loads
+    /// unless reading it needs the administrator password, which waits for
+    /// its Show button. For the demo, which must never ask for a password.
+    fn show_module(&self, module: &str) {
+        let Some((i, needs_admin)) = self.update(|s| {
+            let i = s.module_index(module)?;
+            s.selected = i;
+            Some((i, matches!(s.modules[i].panel, Panel::Locked)))
+        }) else {
+            return;
+        };
+        let needs_admin = needs_admin || self.reg.modules.get(i).is_some_and(|m| m.overview_needs_admin);
+        if !needs_admin {
+            self.refresh(i);
+        }
+    }
+
     fn focus_module(&self, module: &str) {
         if let Some(i) = self.update(|s| {
             let i = s.module_index(module)?;
@@ -808,7 +825,7 @@ impl Jobs {
             self.show_scene(stop.scene, module);
         }
         if let Some(m) = self.demo.module {
-            self.sh.focus_module(m);
+            self.sh.show_module(m);
         }
         if self.demo.playing {
             // Words only: the time to read them; else the first card soon.
@@ -849,7 +866,7 @@ impl Jobs {
         self.demo.queue = entries.into();
         self.demo.module = module;
         if let Some(m) = module {
-            self.sh.focus_module(m);
+            self.sh.show_module(m);
         }
     }
 
@@ -1441,5 +1458,68 @@ mod tests {
         let down = no_answer("Connection refused", Duration::from_millis(20), None, false);
         assert!(down.contains("not reachable"), "{down}");
         assert!(busy_note("Upgrade to Leap 16.1").starts_with("Upgrade to Leap 16.1 is still running"));
+    }
+
+    /// The demo shows modules without loading panels that need the
+    /// administrator password: no polkit prompt from /demo.
+    #[tokio::test]
+    async fn showing_a_module_leaves_password_panels_alone() {
+        static READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        const OPEN: ActionSpec = ActionSpec { id: "open.overview", title: "Open", description: "", risk: Risk::Read, params: &[] };
+        const ADMIN: ActionSpec = ActionSpec { id: "admin.overview", title: "Admin", description: "", risk: Risk::Read, params: &[] };
+        let mut reg = Registry::default();
+        for (id, overview, needs_admin) in [("open", OPEN.id, false), ("admin", ADMIN.id, true)] {
+            reg.module(yaist_core::ModuleSpec { id, title: id, tagline: "", overview, row_actions: &[], overview_needs_admin: needs_admin });
+        }
+        for spec in [OPEN, ADMIN] {
+            reg.action(spec, move |_, _| async move {
+                READS.fetch_add(if spec.id == ADMIN.id { 100 } else { 1 }, std::sync::atomic::Ordering::SeqCst);
+                Ok(Output::Text("read".into()))
+            });
+        }
+        let ctx = Context::new();
+        let modules = reg
+            .modules
+            .iter()
+            .map(|m| ModuleView {
+                spec: *m,
+                panel: if m.overview_needs_admin { Panel::Locked } else { Panel::Loading },
+                actions: Vec::new(),
+                row_actions: Vec::new(),
+            })
+            .collect();
+        let state = Arc::new(Mutex::new(State {
+            distro: ctx.distro.clone(),
+            modules,
+            selected: 0,
+            conversation: Vec::new(),
+            busy: None,
+            llm: LlmStatus::Offline,
+            llm_url: String::new(),
+            updates: UpdateStatus::Checking,
+            release: None,
+            snapshots: Readiness::Ready,
+            question: None,
+            text_size: None,
+            demo: None,
+        }));
+        let sh = Shared {
+            reg: Arc::new(reg),
+            ctx: Arc::new(ctx),
+            state: state.clone(),
+            notify: Arc::new(|| {}),
+            panels: true,
+            update_check: Default::default(),
+            questions: Default::default(),
+            next_question: Arc::new(1.into()),
+            activity: Default::default(),
+            snapshots_pinned: Arc::new(true.into()),
+        };
+        sh.show_module("admin");
+        assert_eq!(state.lock().unwrap().selected, 1);
+        sh.show_module("open");
+        until(&state, "the open panel", |s| matches!(s.modules[0].panel, Panel::Ready(_))).await;
+        assert_eq!(READS.load(std::sync::atomic::Ordering::SeqCst), 1, "the password panel must not load");
+        assert!(matches!(state.lock().unwrap().modules[1].panel, Panel::Locked));
     }
 }

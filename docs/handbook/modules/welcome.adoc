@@ -94,8 +94,10 @@ plan, snapshots and SELinux. Each stop builds up step by step and
 stays long enough to read. A bar under the header shows where you are,
 with *‹ Back*, *Pause* (then *Play*), *Next ›* and *Exit demo* (in the
 terminal: `/demo back`, `/demo pause`, `/demo play`, `/demo next`,
-`/demo exit`). While the demo is on, nothing changes on
-your computer: you can press *Run* on any plan, and the card only says
+`/demo exit`). The demo never asks for the administrator password:
+parts of YAiST that need it, such as Troubleshoot or Snapshots, show
+their *Show* button instead of loading. While the demo is on, nothing
+changes on your computer: you can press *Run* on any plan, and the card only says
 what would have happened. *Exit demo* or `/clear` brings back the real
 system.
 
