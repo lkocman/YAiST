@@ -1,8 +1,14 @@
-//! Made-up conversations for screenshots and demos (`/demo`, or
-//! `YAIST_DEMO_SCENE` at start): states that are hard to reach on purpose,
-//! like a change that failed or an upgrade half-way. The cards are built
-//! from the real actions and arguments, only their outcome is invented.
-//! Nothing here runs; buttons on the cards do what they always do.
+//! The demo: `/demo` walks through what YAiST does, one stop at a time
+//! ([`TOUR`]); `/demo <scene>` shows one scene, and `YAIST_DEMO_SCENE` does
+//! that at start, for screenshots. Scenes are made-up conversations: states
+//! that are hard to reach on purpose, like a change that failed or an
+//! upgrade half-way. The cards are built from the real actions and
+//! arguments, only their outcome is invented.
+//!
+//! While a demo is on, confirming a change doesn't run it (the session
+//! checks [`live`] in one place): the card only says what would happen.
+//! Reads still run. `YAIST_DEMO_LIVE=1` lets changes run, and only inside a
+//! container, where they can't harm the computer (`scripts/demo.sh`).
 
 use std::sync::Arc;
 
@@ -13,8 +19,222 @@ use yaist_core::{command, Distro, Output, Registry};
 use crate::state::{Entry, Plan, PlanStatus, Preview};
 use yaist_modules::release_notes::{NoteEntry, Notes};
 
-/// The scenes, for `/demo` without one and the error message on a typo.
+/// One stop of the demo: what it shows, in a title and a few sentences,
+/// then a scene (or none) in a module.
+pub struct Stop {
+    pub title: &'static str,
+    pub pitch: &'static str,
+    /// A name from [`SCENES`], or "" for words only.
+    pub scene: &'static str,
+    /// The module to show; "" for the scene's own.
+    pub module: &'static str,
+}
+
+/// What `/demo` plays: YAiST's strengths, in the order a talk would take.
+pub const TOUR: &[Stop] = &[
+    Stop {
+        title: "Welcome to YAiST",
+        pitch: "YAiST looks after an openSUSE system: updates, upgrades, drivers, codecs, snapshots, and what to do when something breaks. \
+Ask in your own words (a local AI model, optional and private) or use the panels and /commands. Every change is a plan you confirm, \
+with the terminal commands behind it.\n\nThis is a demo: it plays by itself, and confirming a plan here changes nothing on this computer. \
+Pause stops it, Back and Next go through it at your pace.",
+        scene: "",
+        module: "welcome",
+    },
+    Stop {
+        title: "Built from what people ask",
+        pitch: "YAiST follows what openSUSE users ask most on forums.opensuse.org: 6,386 support questions in two years. \
+The most asked: the desktop, booting, NVIDIA drivers, failed updates, disks, installing, the network, release upgrades and repositories. \
+So Troubleshoot, updates, upgrades and booting come first in the sidebar. For each theme, a knowledge base collects the answers that worked, \
+with links to the threads and how far to trust them.",
+        scene: "forum-themes",
+        module: "troubleshoot",
+    },
+    Stop {
+        title: "See what an update brings",
+        pitch: "Before an update runs, YAiST shows what it brings: a new kernel, security fixes, how much to download. In the demo, Run installs nothing.",
+        scene: "update-preview",
+        module: "",
+    },
+    Stop {
+        title: "…and what it changed",
+        pitch: "Afterwards the card says what changed. The full log is kept, ready for a bug report.",
+        scene: "update-done",
+        module: "",
+    },
+    Stop {
+        title: "A way back first",
+        pitch: "Asked for an upgrade without snapshots, YAiST offers to set them up first, so there is a way back.",
+        scene: "upgrade-no-snapshot",
+        module: "",
+    },
+    Stop {
+        title: "Release notes that matter to you",
+        pitch: "While an upgrade runs, YAiST picks the release notes that concern this system (the packages you have, your desktop), \
+with links, and the local model sums them up.",
+        scene: "whats-new",
+        module: "",
+    },
+    Stop {
+        title: "Upgraded: reboot, or roll back",
+        pitch: "A finished upgrade says what happened, and keeps the snapshot taken before it to roll back to.",
+        scene: "upgrade-done",
+        module: "",
+    },
+    Stop {
+        title: "An upgrade that stopped part-way",
+        pitch: "YAiST checks the result itself: here 831 packages are still from the old release. Continue, or roll back to the snapshot.",
+        scene: "upgrade-incomplete",
+        module: "",
+    },
+    Stop {
+        title: "Whose bug is it? openSUSE's",
+        pitch: "A package's own install script failed. YAiST tells that it's the distribution's bug, and prepares the report: \
+the right Bugzilla component, the log, the system. You only press send.",
+        scene: "report-distro",
+        module: "",
+    },
+    Stop {
+        title: "…or YAiST's own",
+        pitch: "Here YAiST couldn't read zypper's answer: YAiST's own bug, so the report goes to YAiST's tracker instead.",
+        scene: "report-yaist",
+        module: "",
+    },
+    Stop {
+        title: "…or nobody's",
+        pitch: "The disk ran full during an upgrade. Not a bug: YAiST says so, instead of a report nobody can fix.",
+        scene: "report-disk-full",
+        module: "",
+    },
+    Stop {
+        title: "Something else holds the lock",
+        pitch: "The desktop's updater (PackageKit) kept zypper locked. YAiST names it, and offers to stop it and try again.",
+        scene: "packagekit-lock",
+        module: "",
+    },
+    Stop {
+        title: "Gaming in one plan",
+        pitch: "The graphics driver, Steam, controllers and the SELinux gaming policy in one plan. The card lists the steps and the terminal commands.",
+        scene: "gaming",
+        module: "",
+    },
+    Stop {
+        title: "Codecs",
+        pitch: "Full codecs from Packman, with a snapshot first to roll back to. For video calls and browsers alone, openSUSE's own openh264 is enough.",
+        scene: "codecs",
+        module: "",
+    },
+    Stop {
+        title: "Where the disk space went",
+        pitch: "How much space each snapshot holds, and what deleting them frees.",
+        scene: "snapshot-space",
+        module: "",
+    },
+    Stop {
+        title: "Snapshots off? One switch",
+        pitch: "On btrfs without snapper set up, the Snapshots panel leads with turning snapshots on.",
+        scene: "snapshots-off",
+        module: "",
+    },
+    Stop {
+        title: "No snapshots possible",
+        pitch: "On ext4 there are no snapshots. YAiST says so plainly, rather than offering a rollback it can't do.",
+        scene: "snapshots-unavailable",
+        module: "",
+    },
+    Stop {
+        title: "SELinux, from AppArmor",
+        pitch: "Leap 16 uses SELinux; a system upgraded from 15.6 may still boot with AppArmor. YAiST offers the move.",
+        scene: "selinux-not-set-up",
+        module: "",
+    },
+    Stop {
+        title: "SELinux: one switch",
+        pitch: "Permissive until the next reboot, or enforcing for good. Switching it off warns that it weakens security.",
+        scene: "selinux-permissive",
+        module: "",
+    },
+    Stop {
+        title: "Your turn",
+        pitch: "Type what you want in your own words, or /help for the commands. /demo starts the demo again; Exit demo ends it.",
+        scene: "",
+        module: "welcome",
+    },
+];
+
+/// Whether confirmed changes really run during a demo: `YAIST_DEMO_LIVE=1`,
+/// and only inside a container (podman's or docker's marker file).
+pub fn live() -> bool {
+    std::env::var("YAIST_DEMO_LIVE").is_ok_and(|v| v == "1")
+        && (std::path::Path::new("/run/.containerenv").exists() || std::path::Path::new("/.dockerenv").exists())
+}
+
+/// Whether the demo starts at launch and loops (`YAIST_DEMO_KIOSK=1`, for
+/// a conference kiosk).
+pub fn kiosk() -> bool {
+    std::env::var("YAIST_DEMO_KIOSK").is_ok_and(|v| !v.is_empty() && v != "0")
+}
+
+/// Between one entry of a stop and the next while the demo plays: time to
+/// see what came.
+pub const ENTRY_GAP: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// How long a stop stays once all of it is up: time to read its words
+/// (about four words a second), 6 to 16 seconds.
+pub fn hold(stop: &Stop) -> std::time::Duration {
+    let words = stop.title.split_whitespace().count() + stop.pitch.split_whitespace().count();
+    std::time::Duration::from_millis((3000 + 250 * words as u64).clamp(6000, 16000))
+}
+
+static PRETEND: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The scene now shown, which states the clients read themselves (SELinux)
+/// pretend; `None` ends that.
+pub fn set_pretend(name: Option<&str>) {
+    *PRETEND.lock().unwrap_or_else(|e| e.into_inner()) = name.map(str::to_owned);
+}
+
+/// The scene states should pretend: the one shown, else `YAIST_DEMO_SCENE`.
+pub fn pretended() -> Option<String> {
+    PRETEND.lock().unwrap_or_else(|e| e.into_inner()).clone().or_else(|| std::env::var("YAIST_DEMO_SCENE").ok())
+}
+
+/// What `/demo` takes besides a scene.
+pub const COMMANDS: &[&str] = &["next", "back", "pause", "play", "exit"];
+
+/// `/demo`'s words for completion: its commands, then the scenes.
+pub const WORDS: &[&str] = &[
+    "next",
+    "back",
+    "pause",
+    "play",
+    "exit",
+    "codecs",
+    "forum-themes",
+    "gaming",
+    "packagekit-lock",
+    "report-disk-full",
+    "report-distro",
+    "report-yaist",
+    "selinux-not-set-up",
+    "selinux-permissive",
+    "snapshot-space",
+    "snapshots-off",
+    "snapshots-unavailable",
+    "update-done",
+    "update-preview",
+    "upgrade-done",
+    "upgrade-incomplete",
+    "upgrade-no-snapshot",
+    "upgrade-running",
+    "whats-new",
+];
+
+/// The scenes, for `/demo` completion and the error message on a typo.
 pub const SCENES: &[&str] = &[
+    "codecs",
+    "forum-themes",
+    "gaming",
     "packagekit-lock",
     "report-disk-full",
     "report-distro",
@@ -121,6 +341,30 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                 &["Loading repository data...", "Reading installed packages...", "Resolving package dependencies..."],
                 "could not read zypper's output: unexpected end of stream at 41:7",
             ),
+        ],
+        // The most asked themes and what YAiST does for each: the forum
+        // analysis (docs/forums/README.md, 2 Dec 2024 to 1 Dec 2026).
+        "forum-themes" => {
+            let mut t = yaist_core::Table::new(&[("theme", "What people ask"), ("topics", "Topics"), ("yaist", "In YAiST")]);
+            for row in FORUM_THEMES {
+                t.push(row.iter().map(|c| (*c).to_owned()).collect());
+            }
+            vec![Entry::Result {
+                title: "Most asked on forums.opensuse.org, Dec 2024 to Nov 2026".into(),
+                action: "troubleshoot.overview",
+                shell: vec!["scripts/forum-report.py themes".into()],
+                output: Output::Table(t),
+            }]
+        }
+        // Everything for gaming, waiting for the user's yes.
+        "gaming" => vec![
+            Entry::User("set up my computer for gaming".into()),
+            card(0, "media.set_up_gaming", &[], &[], &[], PlanStatus::Pending),
+        ],
+        // Full codecs, with the snapshot first.
+        "codecs" => vec![
+            Entry::User("my videos don't play".into()),
+            card(0, "media.packman_codecs", &[], &[], &[], PlanStatus::Pending),
         ],
         // The system update before it is confirmed: what it will bring.
         "update-preview" => {
@@ -256,6 +500,21 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
     })
 }
 
+/// The ten most asked themes (docs/forums/README.md), with the module
+/// that answers each.
+const FORUM_THEMES: &[[&str; 3]] = &[
+    ["Desktop: Plasma, GNOME, Wayland/X11", "1102", "Troubleshoot; knowledge base"],
+    ["Boot: GRUB, BLS, EFI, Secure Boot", "623", "Boot, Snapshots"],
+    ["NVIDIA drivers", "434", "Gaming & media: graphics driver"],
+    ["zypper update/dup failures", "412", "Packages: update, conflicts as questions"],
+    ["Disks, filesystems, encryption", "403", "knowledge base"],
+    ["Installation", "385", "knowledge base"],
+    ["Network: Wi-Fi, Ethernet, DNS, VPN", "317", "Network, Firewall"],
+    ["Release upgrades", "301", "Upgrade, with release notes"],
+    ["Repositories and mirrors", "292", "Repositories"],
+    ["Kernel, modules, kmp", "268", "Boot, Troubleshoot"],
+];
+
 /// A Leap system with a kernel update among a few others.
 fn sample_updates(dup: bool) -> yaist_modules::UpdatePreview {
     let u = |name: &str, installed: &str, available: &str| yaist_modules::PendingUpdate {
@@ -363,5 +622,20 @@ mod tests {
             assert!(scene(s, &reg, &d, 1).is_some_and(|e| !e.is_empty()), "{s}");
         }
         assert!(scene("nope", &reg, &d, 1).is_none());
+    }
+
+    #[test]
+    fn completion_knows_every_scene() {
+        assert_eq!(WORDS.len(), COMMANDS.len() + SCENES.len());
+        assert!(COMMANDS.iter().chain(SCENES).all(|w| WORDS.contains(w)));
+    }
+
+    #[test]
+    fn every_stop_has_a_scene_or_a_module() {
+        let reg = yaist_modules::registry();
+        for stop in TOUR {
+            assert!(stop.scene.is_empty() || SCENES.contains(&stop.scene), "{}", stop.title);
+            assert!(!stop.scene.is_empty() || reg.find_module(stop.module).is_some(), "{}", stop.title);
+        }
     }
 }

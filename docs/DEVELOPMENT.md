@@ -97,20 +97,55 @@ In the planned design all of this moves into a privileged `yaistd` daemon.
 
 ## Demos
 
-States that are hard to reach on purpose, such as a change that failed or an
-upgrade half-way, come as made-up scenes. Type `/demo` in the prompt for the
-list, `/demo <scene>` to show one. They work in the GUI and the TUI, and
-stay out of `/help`. The cards are built from the real actions, with only
-their outcome invented; their buttons do what they always do (Retry proposes
-the real change, report links open the browser).
+Type `/demo` and YAiST shows what it does by itself, one stop at a time:
+the stops are in `TOUR` in [crates/yaist-ui/src/demo.rs](../crates/yaist-ui/src/demo.rs),
+each a title, a few sentences and usually one of the scenes below. While it
+plays, a stop's cards come one by one (`ENTRY_GAP`, 1.5 s apart), and the
+stop stays for the time to read it (`hold`: about four words a second,
+6 to 16 s); using the window holds the next stop back. The demo stops at
+the last stop. A bar under the header (a badge in the TUI) has Back,
+Pause or Play, Next and Exit demo; `/demo back|pause|play|next|exit` do
+the same (without a line in the conversation), and `/clear` ends the demo
+too.
+
+While the demo is on, **confirming a change doesn't run it**: the card
+says what would have happened. The session checks this in the one place
+that runs changes, so panel buttons, Retry and the assistant's plans are
+covered too. Reads still run. Two variables change that:
+
+- `YAIST_DEMO_KIOSK=1` starts the demo at launch and loops it, for a
+  conference kiosk.
+- `YAIST_DEMO_LIVE=1` lets confirmed changes run, and only inside a
+  container (podman's `/run/.containerenv` or docker's `/.dockerenv`).
+
+`scripts/demo.sh [--live] [--kiosk] [tumbleweed|leap]` runs the
+GUI in a throwaway container on the desktop's Wayland session (needs a
+built `target/debug/yaist-gui`). To record a video of the demo, run it with
+`--kiosk` and record the window with the desktop's screen recorder (or
+`wf-recorder` on wlroots compositors).
+
+States that are hard to reach on purpose, such as a change that failed or
+an upgrade half-way, come as made-up scenes; `/demo <scene>` shows one
+(Tab lists them). The cards are built from the real actions, with only
+their outcome invented. `YAIST_DEMO_SCENE` shows one at start for
+screenshots, without the bar; changes don't run there either.
 
 | Scene | Shows |
 |---|---|
+| `codecs` | full codecs from Packman, waiting for the user's yes |
+| `forum-themes` | the ten most asked themes on forums.opensuse.org and the module for each |
+| `gaming` | everything for gaming in one plan, waiting for the user's yes |
+| `packagekit-lock` | PackageKit holds the zypper lock: stop it, or Retry |
 | `report-disk-full` | a Leap upgrade that ran out of disk space: "Probably not a bug", free space and continue |
 | `report-distro` | a package's `%post` script fails: "Report a Tumbleweed bug" suggested |
 | `report-yaist` | YAiST misreads zypper: "Report a YAiST issue" suggested |
+| `selinux-not-set-up` | the SELinux panel on a system that boots with AppArmor |
+| `selinux-permissive` | SELinux permissive until the next reboot |
+| `snapshot-space` | where the disk space went: what each snapshot holds |
 | `snapshots-off` | the Snapshots panel with snapper missing on btrfs: the switch off, "Set up snapshots" |
 | `snapshots-unavailable` | the Snapshots panel on ext4: snapshots unavailable, keep a backup |
+| `update-done` | a finished system update: what it changed |
+| `update-preview` | a system update before it runs: what it brings |
 | `upgrade-done` | a finished upgrade: roll back, or "What's new in Leap 16.1" |
 | `upgrade-incomplete` | an upgrade that stopped part-way: continue it or roll back |
 | `upgrade-no-snapshot` | an upgrade proposed with snapshots off: "Set up snapshots first" instead of Confirm |
@@ -136,7 +171,9 @@ The GUI takes one shot and quits when told:
 | `YAIST_DEMO` | submits this request at start, as if typed |
 | `YAIST_DEMO_CONFIRM` | `1` confirms the plan the request raises |
 | `YAIST_DEMO_CLICK` | `x,y[,clicks[,seconds]]` clicks there (2 for a double-click), after 2 seconds or as given |
-| `YAIST_DEMO_SCENE` | shows a demo scene at start, without the `/demo` line |
+| `YAIST_DEMO_SCENE` | shows a demo scene at start, without the `/demo` line or the demo bar |
+| `YAIST_DEMO_KIOSK` | `1` starts `/demo` at launch and loops it, for a kiosk |
+| `YAIST_DEMO_LIVE` | `1` lets changes confirmed in the demo run; only inside a container (`scripts/demo.sh --live`) |
 | `YAIST_DEMO_TYPE` | types this into the conversation input at start, without sending it; each tab presses Tab (e.g. `$'/demo \t\t'` shows the completion) |
 
 ## The openSUSE Handbook

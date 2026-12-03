@@ -169,6 +169,23 @@ pub struct State {
     pub question: Option<Asked>,
     /// The GUI's text size (1.0 normal); `None` where the terminal decides.
     pub text_size: Option<f32>,
+    /// `/demo` is on: clients show a bar saying nothing changes, with the
+    /// step and Back / Next / Exit.
+    pub demo: Option<DemoBar>,
+}
+
+/// What the demo bar shows (see [`crate::demo`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DemoBar {
+    /// The stop's title, or the scene's name for `/demo <scene>`.
+    pub title: String,
+    /// Which stop of the demo (from 0) and how many there are; `None` for a
+    /// single scene.
+    pub step: Option<(usize, usize)>,
+    /// Plays by itself: the bar offers Pause, else Play.
+    pub playing: bool,
+    /// Changes really run: only in a throwaway container (`YAIST_DEMO_LIVE`).
+    pub live: bool,
 }
 
 impl State {

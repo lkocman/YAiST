@@ -8,8 +8,8 @@ use yaist_ui::complete::Completer;
 use yaist_ui::release_notes;
 use yaist_ui::welcome::{self, Start};
 use yaist_ui::{
-    reboot_notice, row_action_is_direct, row_actions_for, row_args, tone_of, update_summary, Asked, Cmd, Entry, Form, LlmStatus, ModuleView, Panel,
-    Plan, PlanStatus, Preview, Session, UpdateLevel, UpdateStatus, CPU_MODE_BADGE, CPU_MODE_TIP, UPDATE_ACTION,
+    reboot_notice, row_action_is_direct, row_actions_for, row_args, tone_of, update_summary, Asked, Cmd, DemoBar, Entry, Form, LlmStatus, ModuleView,
+    Panel, Plan, PlanStatus, Preview, Session, UpdateLevel, UpdateStatus, CPU_MODE_BADGE, CPU_MODE_TIP, UPDATE_ACTION,
 };
 
 use crate::theme::{self, Tokens};
@@ -63,6 +63,7 @@ struct View {
     snapshots: Readiness,
     question: Option<Asked>,
     text_size: Option<f32>,
+    demo: Option<DemoBar>,
 }
 
 pub struct App {
@@ -242,6 +243,7 @@ impl App {
             snapshots: s.snapshots.clone(),
             question: s.question.clone(),
             text_size: s.text_size,
+            demo: s.demo.clone(),
         }
     }
 
@@ -288,6 +290,13 @@ impl eframe::App for App {
         }
 
         egui::Panel::top("header").frame(Frame::new().fill(t.bg)).exact_size(theme::HEADER_H).resizable(false).show(ui, |ui| self.header(ui, &v));
+        if let Some(demo) = &v.demo {
+            egui::Panel::top("demo")
+                .frame(Frame::new().fill(t.invert_bg).inner_margin(Margin::symmetric(22, 0)))
+                .exact_size(DEMO_BAR_H)
+                .resizable(false)
+                .show(ui, |ui| self.demo_bar(ui, demo));
+        }
         egui::Panel::bottom("footer")
             .frame(Frame::new().fill(t.bg).inner_margin(Margin::symmetric(20, 0)))
             .exact_size(theme::FOOTER_H)
@@ -384,6 +393,45 @@ impl App {
                 if ui.available_width() > 100.0 {
                     ui.add_space(10.0);
                     widgets::hud(ui, "local ai", t.faint);
+                }
+            });
+        });
+    }
+}
+
+/// The demo bar's height, under the header.
+const DEMO_BAR_H: f32 = 44.0;
+
+impl App {
+    /// While `/demo` is on: that nothing changes, where the demo is, and
+    /// Back / Next / Exit.
+    fn demo_bar(&mut self, ui: &mut Ui, demo: &DemoBar) {
+        let t = Tokens::get(ui.ctx());
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            widgets::tag(ui, "Demo", t.brand, t.invert_fg);
+            let note = if demo.live { "Changes run in this container" } else { "Nothing changes on this computer" };
+            widgets::hud(ui, note, t.invert_fg);
+            let title = match demo.step {
+                Some((i, n)) => format!("{} / {} · {}", i + 1, n, demo.title),
+                None => demo.title.clone(),
+            };
+            ui.label(RichText::new(title).size(14.0).strong().color(t.invert_fg));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::badge_button(ui, "Exit demo", None).clicked() {
+                    self.acts.push(Act::Submit("/demo exit".into()));
+                }
+                if let Some((i, n)) = demo.step {
+                    if i + 1 < n && widgets::badge_button(ui, "Next ›", None).clicked() {
+                        self.acts.push(Act::Submit("/demo next".into()));
+                    }
+                    let (label, cmd) = if demo.playing { ("Pause", "/demo pause") } else { ("Play", "/demo play") };
+                    if widgets::badge_button(ui, label, Some(t.brand)).clicked() {
+                        self.acts.push(Act::Submit(cmd.into()));
+                    }
+                    if i > 0 && widgets::badge_button(ui, "‹ Back", None).clicked() {
+                        self.acts.push(Act::Submit("/demo back".into()));
+                    }
                 }
             });
         });
