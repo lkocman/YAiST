@@ -7,6 +7,31 @@ server, rolling back an update that went wrong. It explains what each part
 of the system does and why, and then shows how to manage it with YAiST,
 openSUSE's system tool.
 
+[[getting-yaist]]
+=== Getting YAiST
+
+* *A new system with YAiST ready:* the openSUSE YAiST image, openSUSE Leap
+  16 with GNOME and YAiST set up, including the local AI model, SELinux
+  and Cockpit. Download it from
+  https://download.opensuse.org/repositories/home:/lkocman:/YAiST/images/:
+  the `install.iso` (in `iso/`) goes on a USB stick and installs the system
+  to the disk, the `raw.xz` runs in a virtual machine. UEFI only. On the
+  first boot, GNOME's initial setup asks for the language, the keyboard,
+  the time zone and your account. It is a community image for now: the
+  more people use it and tell us how it went, the sooner it can become
+  more official.
+* *On the openSUSE you already have:* add YAiST's repository for your
+  distribution from https://download.opensuse.org/repositories/home:/lkocman:/YAiST/
+  and install `yaist` and `yaist-gui`; `yaist-offline` adds the local AI
+  model.
+* *Just to try it:* `/demo` in YAiST changes nothing; the image also runs
+  in a virtual machine; and from a git checkout,
+  `scripts/clean-leap161-container.sh --gui` starts YAiST in a throwaway
+  container on your desktop.
+
+The assistant answers the same when you ask it _"is there a preconfigured
+image with YAiST?"_ or _"how can I contribute?"_.
+
 === Three ways to do everything
 
 Every operation in this book is shown three ways:
@@ -51,3 +76,12 @@ what you make from it under the same licence.
 
 The handbook lives in YAiST's repository, in `docs/handbook`, with one file
 per chapter. Corrections and new sections are welcome as pull requests.
+
+YAiST itself is on GitHub, https://github.com/lkocman/YAiST: code, this
+handbook and the knowledge base, with issues and pull requests. Its
+packages are git repositories on src.opensuse.org (`lkocman/YAiST`,
+`lkocman/YAiST-offline`, `lkocman/opensuse-yaist-image`,
+`lkocman/release-notes-openSUSE`), built in the Open Build Service project
+`home:lkocman:YAiST`. Testing the image or the packages on your hardware
+and telling us how it went helps as much as code. Translations come later,
+once the code settles.

@@ -18,6 +18,15 @@ three run the same actions, and every change waits for your confirmation.
 
 Status: **prototype**.
 
+## Try it
+
+- **A ready system:** the [openSUSE YAiST image](https://download.opensuse.org/repositories/home:/lkocman:/YAiST/images/), openSUSE Leap 16 with GNOME and YAiST set up, including the local AI model, SELinux and Cockpit. The `install.iso` (in `iso/`) installs from a USB stick; the `raw.xz` runs in a virtual machine (UEFI). GNOME's initial setup asks for your account on the first boot. It's a community image from a home project for now: **the more people use it and tell us how it went, the sooner it can become more official.**
+- **On your openSUSE:** add the repository for your distribution from [home:lkocman:YAiST](https://download.opensuse.org/repositories/home:/lkocman:/YAiST/) and `zypper install yaist yaist-gui` (`yaist-offline` adds the local model).
+- **Without changing anything:** `/demo` in YAiST, the image in a VM, or from a checkout `scripts/clean-leap161-container.sh --gui` (YAiST in a throwaway container on your desktop).
+- **The handbook:** <https://lkocman.github.io/YAiST>, generated from the code, so it describes what YAiST does now.
+
+Contributing: code, the handbook and the knowledge base here; packaging on src.opensuse.org ([lkocman/YAiST](https://src.opensuse.org/lkocman/YAiST), lkocman/YAiST-offline, lkocman/opensuse-yaist-image, lkocman/release-notes-openSUSE); and testing on your hardware. Translations come later, once the code settles.
+
 ## Driven by what openSUSE users ask
 
 We read every question asked on [forums.opensuse.org](https://forums.opensuse.org) in the past two years, **6,386 of them**, and sorted them into themes. Then we checked how YAiST handles them. In a random sample, YAiST already **fixes or helps with 30%** of what people ask. A [knowledge base](docs/knowledge-base/README.md) built from the forum's solved threads covers **another 32%**. The rest are bugs in applications or upstream, broken hardware and the like. The gaps are our roadmap; a monthly report keeps it current.
