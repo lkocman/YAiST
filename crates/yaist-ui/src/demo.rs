@@ -163,6 +163,14 @@ the right Bugzilla component, the log, the system. You only press send.",
         scene: "selinux-permissive",
         module: "",
     },
+    Stop {
+        title: "Rancher in two clicks",
+        pitch: "Containers and Kubernetes on the desktop, the easy way. Install Rancher Desktop: the release, never a nightly build by accident. \
+Then Run Rancher (single node): a few minutes later, a working Rancher of your own on https://localhost:8443, with the user name (admin) \
+and the password to log in, ready to copy. Forgot the password? One more click resets it.",
+        scene: "",
+        module: "containers",
+    },
     // The finale: a pause, then the handbook, shown in a browser.
     Stop { title: "Wait for it…", pitch: "One more thing.", scene: "", module: "welcome" },
     Stop {

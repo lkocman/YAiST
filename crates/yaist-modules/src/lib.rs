@@ -53,6 +53,8 @@ pub fn registry() -> Registry {
     // The rest follows what people ask about most on forums.opensuse.org
     // (docs/forums/README.md): fixing problems (and what fixed them for others) and updates first, then
     // hardware, security and the system itself; Community last.
+    // Get involved first: openSUSE is its people.
+    community::register(&mut reg);
     troubleshoot::register(&mut reg);
     knowledge::register(&mut reg);
     packages::register(&mut reg);
@@ -76,7 +78,6 @@ pub fn registry() -> Registry {
     containers::register(&mut reg);
     cockpit::register(&mut reg);
     assistant::register(&mut reg);
-    community::register(&mut reg);
     report::register(&mut reg);
     reg
 }

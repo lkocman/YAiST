@@ -34,9 +34,9 @@ The window has three columns, as in <<fig-welcome>>:
 
 The sidebar:: One entry, or *module*, for each part of the system. Each
 chapter of this handbook covers one module, under the same name. The
-modules most people need come first: *Troubleshoot* when something is
-wrong, then updates, upgrades, booting and snapshots; *Community* is at
-the bottom.
+modules most people need come first: *Get involved*, the way into the
+openSUSE community, then *Troubleshoot* when something is wrong, then
+updates, upgrades, booting and snapshots.
 The panel:: What the selected module shows: a table of users, snapshots or
 firewall rules, with buttons for what you can do. Buttons on a row act on
 that row. A long table, such as the list of updates, scrolls with the rest
@@ -96,7 +96,7 @@ To see what YAiST can do without changing anything, type `/demo`. It
 plays by itself, one stop at a time: checking an update before it
 runs, upgrading with the release notes that concern your system, telling
 whose bug a failure is and preparing the report, gaming and codecs in one
-plan, snapshots and SELinux. The conversation is as wide as the
+plan, snapshots and SELinux, and Rancher in two clicks. The conversation is as wide as the
 window allows, and each stop starts at its top, builds up step by step
 and scrolls down slowly, so you can read it in order; scrolling yourself
 stops that for the stop. At the stops about bug reports, the report

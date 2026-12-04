@@ -22,7 +22,8 @@ after the title, runs a YAiST action that asks you to confirm first.
 For you:: Suggestions from how this computer uses openSUSE, worked out on
 the computer itself: on Tumbleweed or Slowroll, testing snapshots; on
 Leap, trying the next Leap early; with repositories from the Build
-Service's home projects, packaging something yourself; with a desktop in
+Service's home projects, building a custom openSUSE image from a
+template; with a desktop in
 another language, translating openSUSE into it; and for everyone, helping
 YAiST.
 Coming up:: The next public events (release parties, conferences, booths)
@@ -43,8 +44,9 @@ Closer to the project:: The annual conferences (events.opensuse.org: the
 next openSUSE Conference is in Prague in June 2027), `#factory` (Libera's
 #opensuse-factory, bridged to Matrix), the factory@ and project@ mailing
 lists, and the calendar.
-Build something:: *Packager box*, *Your first image* and *Your first
-package* (see <<containers-packager>>), `#packaging` for help, and openQA.
+Build something:: *Packager box* and *Your first image* (see
+<<containers-packager>>), *Build a custom openSUSE image* from the Build
+Service's image templates, `#packaging` for help, and openQA.
 Get openSUSE, Follow openSUSE, Help and reference:: get.opensuse.org for
 every distribution's images, the project on social media, and the
 documentation, release notes, wiki and Bugzilla.
