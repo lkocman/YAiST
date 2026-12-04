@@ -211,25 +211,25 @@ Prepare this computer for the local AI assistant: the NVIDIA driver on NVIDIA ca
 .In the terminal, on Tumbleweed
 [source,shell]
 ----
-# NVIDIA: sudo zypper install openSUSE-repos-Tumbleweed-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends
-sudo zypper install llamacpp libggml-vulkan switcheroo-control
-sudo systemctl enable --now switcheroo-control.service   # two GPUs only
+sudo zypper install openSUSE-repos-Tumbleweed-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # only with an NVIDIA card: its driver
+sudo zypper install llamacpp libggml-vulkan
+sudo zypper install switcheroo-control && sudo systemctl enable --now switcheroo-control.service   # only with two GPUs: picks the one for the model
 ----
 
 .In the terminal, on Leap 16.0
 [source,shell]
 ----
-# NVIDIA: sudo zypper install openSUSE-repos-Leap-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends
-sudo zypper install llamacpp libggml-vulkan switcheroo-control
-sudo systemctl enable --now switcheroo-control.service   # two GPUs only
+sudo zypper install openSUSE-repos-Leap-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # only with an NVIDIA card: its driver
+sudo zypper install llamacpp libggml-vulkan
+sudo zypper install switcheroo-control && sudo systemctl enable --now switcheroo-control.service   # only with two GPUs: picks the one for the model
 ----
 
 .In the terminal, on Leap 16.1 Immutable
 [source,shell]
 ----
-# NVIDIA: sudo transactional-update --continue run zypper install openSUSE-repos-Leap-NVIDIA && sudo transactional-update --continue run zypper refresh-services && sudo transactional-update --continue run zypper install-new-recommends
-sudo transactional-update --continue run zypper install llamacpp libggml-vulkan switcheroo-control
-sudo systemctl enable --now switcheroo-control.service   # two GPUs only
+sudo transactional-update --continue run zypper install openSUSE-repos-Leap-NVIDIA && sudo transactional-update --continue run zypper refresh-services && sudo transactional-update --continue run zypper install-new-recommends   # only with an NVIDIA card: its driver
+sudo transactional-update --continue run zypper install llamacpp libggml-vulkan
+sudo transactional-update --continue run zypper install switcheroo-control && sudo systemctl enable --now switcheroo-control.service   # only with two GPUs: picks the one for the model
 ----
 ****
 // END GENERATED

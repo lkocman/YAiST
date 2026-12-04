@@ -131,6 +131,17 @@ fn module_block(m: &ModuleSpec, actions: &[ActionSpec]) -> String {
     s
 }
 
+thread_local! {
+    static WRITING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether recipes are being written into the handbook: then they describe
+/// any computer, not the one this runs on (see assistant.set_up), so the
+/// handbook comes out the same everywhere.
+pub(crate) fn writing() -> bool {
+    WRITING.with(|w| w.get())
+}
+
 /// One action: what it does, how it asks, its options and the terminal
 /// commands (not its `/command`, see [`module_block`]).
 fn action_block(reg: &Registry, a: &ActionSpec) -> String {
@@ -149,7 +160,9 @@ fn action_block(reg: &Registry, a: &ActionSpec) -> String {
     let mut variants: Vec<(Vec<&str>, Vec<String>)> = Vec::new();
     for (name, os_release) in FLAVOURS {
         let distro = Distro::from_os_release(os_release, false);
+        WRITING.with(|w| w.set(true));
         let cmds: Vec<String> = reg.shell_for(a.id, &args, &distro).into_iter().map(|c| unplaceholder(&c, &ints)).collect();
+        WRITING.with(|w| w.set(false));
         match variants.iter_mut().find(|(_, c)| *c == cmds) {
             Some((names, _)) => names.push(name),
             None => variants.push((vec![name], cmds)),

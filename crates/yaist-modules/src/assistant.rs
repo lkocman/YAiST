@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::Result;
-use yaist_core::{ActionSpec, Context, ModuleSpec, Output, Registry, Risk, Table};
+use yaist_core::{ActionSpec, Context, Distro, ModuleSpec, Output, Registry, Risk, Table};
 use zbus::OwnedVariant;
 
 use crate::graphics::{self, Vendor};
@@ -158,15 +158,47 @@ pub fn register(reg: &mut Registry) {
             format!("rpm -q {} {SWITCHEROO}", RUNTIME.join(" ")),
         ]
     });
+    // What this computer needs, as set_up decides it: the NVIDIA driver
+    // only with an NVIDIA card whose driver isn't loaded, switcheroo only
+    // with two GPUs.
     reg.shell(SET_UP.id, |_, d| {
-        let nv = if d.rolling { "openSUSE-repos-Tumbleweed-NVIDIA" } else { "openSUSE-repos-Leap-NVIDIA" };
-        let z = if d.transactional { "sudo transactional-update --continue run zypper" } else { "sudo zypper" };
-        vec![
-            format!("# NVIDIA: {z} install {nv} && {z} refresh-services && {z} install-new-recommends"),
-            format!("{z} install {} {SWITCHEROO}", RUNTIME.join(" ")),
-            format!("sudo systemctl enable --now {SWITCHEROO_UNIT}   # two GPUs only"),
-        ]
+        if crate::handbook::writing() {
+            return setup_recipe(d, Hardware::Any);
+        }
+        let gpus = graphics::gpus();
+        let nvidia = gpus.iter().any(|(v, _)| *v == Vendor::Nvidia) && !Path::new("/sys/module/nvidia").exists();
+        setup_recipe(d, Hardware::This { nvidia, two_gpus: gpus.len() >= 2 })
     });
+}
+
+/// Whose set-up a recipe shows.
+#[derive(Clone, Copy)]
+enum Hardware {
+    /// This computer: an NVIDIA card that needs its driver, two GPUs.
+    This { nvidia: bool, two_gpus: bool },
+    /// Any computer (the handbook): every step, each saying when it applies.
+    Any,
+}
+
+/// The set-up in the terminal.
+fn setup_recipe(d: &Distro, hw: Hardware) -> Vec<String> {
+    let z = if d.transactional { "sudo transactional-update --continue run zypper" } else { "sudo zypper" };
+    let (nvidia, two_gpus, any) = match hw {
+        Hardware::This { nvidia, two_gpus } => (nvidia, two_gpus, false),
+        Hardware::Any => (true, true, true),
+    };
+    let mut cmds = Vec::new();
+    if nvidia {
+        let nv = if d.rolling { "openSUSE-repos-Tumbleweed-NVIDIA" } else { "openSUSE-repos-Leap-NVIDIA" };
+        let when = if any { "   # only with an NVIDIA card: its driver" } else { "   # the NVIDIA driver" };
+        cmds.push(format!("{z} install {nv} && {z} refresh-services && {z} install-new-recommends{when}"));
+    }
+    cmds.push(format!("{z} install {}", RUNTIME.join(" ")));
+    if two_gpus {
+        let when = if any { "   # only with two GPUs: picks the one for the model" } else { "   # picks the GPU for the model" };
+        cmds.push(format!("{z} install {SWITCHEROO} && sudo systemctl enable --now {SWITCHEROO_UNIT}{when}"));
+    }
+    cmds
 }
 
 async fn readiness(ctx: &Context) -> Readiness {
@@ -305,6 +337,18 @@ async fn set_up(ctx: &Context) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_recipe_fits_the_hardware() {
+        let leap = Distro::from_os_release("ID=opensuse-leap\nVERSION_ID=16.1\n", false);
+        let plain = setup_recipe(&leap, Hardware::This { nvidia: false, two_gpus: false }).join("\n");
+        assert!(!plain.contains("NVIDIA") && !plain.contains(SWITCHEROO), "{plain}");
+        let laptop = setup_recipe(&leap, Hardware::This { nvidia: true, two_gpus: true }).join("\n");
+        assert!(laptop.contains("openSUSE-repos-Leap-NVIDIA") && laptop.contains(SWITCHEROO_UNIT), "{laptop}");
+        assert!(!laptop.contains("# NVIDIA:"), "a real command, not a comment");
+        let book = setup_recipe(&leap, Hardware::Any).join("\n");
+        assert!(book.contains("only with an NVIDIA card") && book.contains("only with two GPUs"), "{book}");
+    }
 
     const GIB: u64 = 1024 * 1024;
 
