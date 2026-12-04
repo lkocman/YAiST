@@ -105,6 +105,9 @@ pub fn tools(registry: &Registry) -> Vec<Value> {
         .collect()
 }
 
+/// Notes (what happened meanwhile) kept for the next request.
+const MAX_NOTES: usize = 6;
+
 pub struct Agent {
     pub llm: LlmClient,
     system: Value,
@@ -196,6 +199,11 @@ impl Agent {
     /// Tells the model, with the user's next message, what happened.
     pub fn note(&mut self, text: &str) {
         self.notes.push(text.to_owned());
+        // Only the latest matter: a long session of clicks shouldn't fill
+        // the context before the user even asks.
+        if self.notes.len() > MAX_NOTES {
+            self.notes.remove(0);
+        }
     }
 
     /// Asks the model for its next step: an answer, tool calls, or both.
@@ -299,6 +307,22 @@ User: report this, the update keeps failing -> ask what they expected, then call
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn notes_reach_the_next_request_and_only_the_latest() {
+        let reg = yaist_core::Registry::default();
+        let distro = yaist_core::Distro::from_os_release("ID=opensuse-tumbleweed\n", false);
+        let mut agent = super::Agent::new(&reg, &distro, super::LlmClient::new(super::LlmConfig::from_env()));
+        for i in 0..10 {
+            agent.note(&format!("note{i}"));
+        }
+        agent.push_user("what is the user name?");
+        let content = agent.history.last().unwrap()["content"].as_str().unwrap().to_owned();
+        assert!(content.contains("note9") && content.contains("note4") && !content.contains("note3"), "{content}");
+        assert!(content.ends_with("what is the user name?"));
+        agent.push_user("again");
+        assert_eq!(agent.history.last().unwrap()["content"], "again", "notes are told once");
+    }
 
     #[test]
     fn brief_keeps_whole_sentences() {
