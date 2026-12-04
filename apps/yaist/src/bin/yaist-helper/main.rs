@@ -23,6 +23,7 @@
 //!   yaist-helper selinux-set-mode enforcing|permissive [--next-boot]
 //!   yaist-helper selinux-allow-port <type> <port> tcp|udp
 //!   yaist-helper selinux-label-path <path> <type>
+//!   yaist-helper cockpit-root-login allow|deny
 //!
 //! Upgrades refuse to start without a snapshot to roll back to (snapshots
 //! not set up, or no btrfs) unless `--without-snapshot` says so.
@@ -106,8 +107,31 @@ fn run(args: &[String]) -> R {
         Some("selinux-set-mode") => selinux::set_mode(arg(1)?, args.get(2).map(String::as_str) == Some("--next-boot")),
         Some("selinux-allow-port") => selinux::allow_port(arg(1)?, arg(2)?, arg(3)?),
         Some("selinux-label-path") => selinux::label_path(arg(1)?, arg(2)?),
-        _ => Err("usage: yaist-helper snapper-list|snapper-space|btrfs-qgroups|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|boot-repair|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman|logs|selinux-set-mode|selinux-allow-port|selinux-label-path …".into()),
+        Some("cockpit-root-login") => cockpit_root_login(arg(1)?),
+        _ => Err("usage: yaist-helper snapper-list|snapper-space|btrfs-qgroups|snapper-create|snapper-status|snapper-delete|snapper-rollback|snapshots-setup|boot-repair|migrate-leap|migrate-rolling|migrate-sle|nvidia-setup|codecs-packman|logs|selinux-set-mode|selinux-allow-port|selinux-label-path|cockpit-root-login …".into()),
     }
+}
+
+/// Cockpit's list of users who may not log in (its PAM configuration reads
+/// it with pam_listfile); the package ships it with root.
+const COCKPIT_DISALLOWED: &str = "/etc/cockpit/disallowed-users";
+
+/// Lets root log in to Cockpit, or not, by taking the `root` line out of
+/// the list or putting it in. Other lines (users, comments) stay.
+fn cockpit_root_login(mode: &str) -> R {
+    let allow = match mode {
+        "allow" => true,
+        "deny" => false,
+        _ => return Err("cockpit-root-login takes allow or deny".into()),
+    };
+    let old = std::fs::read_to_string(COCKPIT_DISALLOWED).unwrap_or_default();
+    let new = yaist_core::cockpit::with_root_login(&old, allow);
+    if new != old {
+        std::fs::create_dir_all("/etc/cockpit").map_err(|e| format!("/etc/cockpit: {e}"))?;
+        std::fs::write(COCKPIT_DISALLOWED, new).map_err(|e| format!("{COCKPIT_DISALLOWED}: {e}"))?;
+    }
+    println!("root {} log in to Cockpit", if allow { "may" } else { "may not" });
+    Ok(())
 }
 
 /// `--without-snapshot` before the repository aliases (which can't start

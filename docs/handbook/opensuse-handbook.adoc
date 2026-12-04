@@ -66,6 +66,8 @@ include::modules/system.adoc[]
 
 include::modules/containers.adoc[]
 
+include::modules/cockpit.adoc[]
+
 include::modules/assistant.adoc[]
 
 = Community

@@ -22,6 +22,16 @@ pub(crate) async fn enable(ctx: &Context, unit: &str, now: bool) -> Result<()> {
     Ok(())
 }
 
+/// Disables a unit at boot (`systemctl disable [--now]`).
+pub(crate) async fn disable(ctx: &Context, unit: &str, now: bool) -> Result<()> {
+    ctx.call::<_, Vec<(String, String, String)>>(SYSTEMD, SYSTEMD_PATH, MANAGER, "DisableUnitFiles", &(vec![unit], false), true).await?;
+    ctx.call::<_, ()>(SYSTEMD, SYSTEMD_PATH, MANAGER, "Reload", &(), true).await?;
+    if now {
+        stop(ctx, unit).await?;
+    }
+    Ok(())
+}
+
 /// Stops a unit now (`systemctl stop`).
 pub(crate) async fn stop(ctx: &Context, unit: &str) -> Result<()> {
     ctx.call::<_, OwnedObjectPath>(SYSTEMD, SYSTEMD_PATH, MANAGER, "StopUnit", &(unit, "replace"), true).await?;
