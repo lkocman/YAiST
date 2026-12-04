@@ -46,7 +46,7 @@ Pause stops it, Back and Next go through it at your pace.",
         title: "Built from what people ask",
         pitch: "YAiST follows what openSUSE users ask most on forums.opensuse.org: 6,386 support questions in two years. \
 The most asked: the desktop, booting, NVIDIA drivers, failed updates, disks, installing, the network, release upgrades and repositories. \
-So Troubleshoot, updates, upgrades and booting come first in the sidebar. For each theme, a knowledge base collects the answers that worked, \
+So after Get involved, Troubleshoot, updates, upgrades and booting come first in the sidebar. For each theme, a knowledge base collects the answers that worked, \
 with links to the threads and how far to trust them.",
         scene: "forum-themes",
         module: "troubleshoot",
