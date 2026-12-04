@@ -149,9 +149,9 @@ pub const LINKS: &[Link] = &[
     Link {
         group: "Build something",
         icon: "brand:obs",
-        title: "Your first package",
-        text: "Create a package in your home project, all in the Build Service's web pages",
-        url: "https://build.opensuse.org/",
+        title: "Build a custom openSUSE image",
+        text: "Fork one of openSUSE's image templates in the Build Service, in the browser",
+        url: "https://build.opensuse.org/image_templates",
     },
     Link {
         group: "Build something",
@@ -296,10 +296,10 @@ pub fn for_you(d: &Distro, repos: &str, lang: &str) -> Vec<(&'static str, &'stat
     }
     if repos.lines().any(|l| l.contains("/home:/") || l.contains("home:")) {
         out.push((
-            "package",
-            "Package something yourself",
-            "You already use packages from the Build Service: building your own is the next step".to_owned(),
-            "https://build.opensuse.org/",
+            "layers",
+            "Build a custom openSUSE image",
+            "You already use the Build Service: start from an image template and make openSUSE your own".to_owned(),
+            "https://build.opensuse.org/image_templates",
         ));
     }
     let code = lang.split(['_', '.', '@']).next().unwrap_or("");
@@ -624,7 +624,7 @@ BEGIN:VEVENT\r\nDTSTART:20240104T200000\r\nRRULE:FREQ=MONTHLY;BYDAY=1TH\r\nSUMMA
         }
         assert_eq!(titles(for_you(&leap, "", "en_US.UTF-8")), ["Try the next Leap early", "Help YAiST"]);
         let t = titles(for_you(&tw, "baseurl=https://download.opensuse.org/repositories/home:/someone/\n", "cs_CZ.UTF-8"));
-        assert_eq!(t, ["Test Tumbleweed snapshots", "Package something yourself", "Translate openSUSE", "Help YAiST"]);
+        assert_eq!(t, ["Test Tumbleweed snapshots", "Build a custom openSUSE image", "Translate openSUSE", "Help YAiST"]);
     }
 
     #[test]
