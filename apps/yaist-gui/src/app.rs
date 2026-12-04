@@ -100,7 +100,23 @@ pub struct App {
     demo_scroll: Option<DemoScroll>,
     /// The SELinux booleans dialog, open, with its filter.
     booleans: Option<String>,
+    /// A knowledge base answer just arrived: the conversation is wide and
+    /// marks it, until the next request or Narrower.
+    reading: Option<Reading>,
+    /// How many conversation entries there were last frame.
+    seen: usize,
 }
+
+struct Reading {
+    /// The entry being read.
+    index: usize,
+    since: std::time::Instant,
+    /// Scrolled to its start already (once; then the user scrolls).
+    scrolled: bool,
+}
+
+/// How long a new answer's mark pulses.
+const READING_PULSE_SECS: f32 = 2.4;
 
 struct DemoScroll {
     stop: usize,
@@ -191,6 +207,8 @@ impl App {
             greeting_since: None,
             demo_scroll: None,
             booleans: None,
+            reading: None,
+            seen: 0,
         }
     }
 
@@ -307,6 +325,7 @@ impl eframe::App for App {
         let t = Tokens::get(&ctx);
         let v = self.view();
         self.text_size(&ctx, &v);
+        self.track_reading(&v);
         if v.busy.is_some() {
             ctx.request_repaint_after(Duration::from_millis(80));
         }
@@ -330,8 +349,8 @@ impl eframe::App for App {
         let widest = (ctx.content_rect().width() - SIDEBAR_W - MIN_PAGE_W).clamp(300.0, 760.0);
         // The demo shows the conversation as wide as it goes, for an
         // audience; a panel of its own, so the usual width comes back after.
-        if v.demo.as_ref().is_some_and(|d| d.step.is_some()) {
-            egui::Panel::right("conversation-demo")
+        if v.demo.as_ref().is_some_and(|d| d.step.is_some()) || self.reading.is_some() {
+            egui::Panel::right("conversation-wide")
                 .frame(Frame::new().fill(t.bg))
                 .exact_size(widest)
                 .resizable(false)
@@ -724,6 +743,10 @@ impl App {
         let t = Tokens::get(ui.ctx());
         let full_w = ui.available_width();
         let row_actions = row_actions_for(&m.row_actions, table);
+        // A lone row action that only reads (Read theme): the row is the
+        // button, and the table keeps the room a button column would take.
+        let click = yaist_ui::row_click_action(&row_actions, table);
+        let row_actions = if click.is_some() { Vec::new() } else { row_actions };
         // In a narrow table only the first row action stays a button, the
         // rest go into the ··· menu, so the columns keep their room; in a
         // very narrow one all of them.
@@ -813,7 +836,13 @@ impl App {
                 if resp.contains_pointer() {
                     ui.painter().rect_filled(rect, CornerRadius::ZERO, t.sunken);
                 }
-                if resp.double_clicked() {
+                if let Some(a) = &click {
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let what = if yaist_ui::is_reading(a.id) { "opens in the conversation" } else { "shows the result in the conversation" };
+                    if resp.on_hover_text(format!("{}: {what}", a.title)).clicked() {
+                        self.row_action(a, table, row);
+                    }
+                } else if resp.double_clicked() {
                     let one = Table { columns: table.columns.clone(), rows: vec![row.clone()], essential: Vec::new() };
                     let actions = row_actions.iter().filter(|a| yaist_ui::row_action_fits(a, table, row)).copied().collect();
                     self.detail = Some(Detail { table: one, actions });
@@ -1666,6 +1695,21 @@ fn markdown_text(ui: &mut Ui, s: &str, size: f32, color: Color32) {
     }
 }
 
+/// A bar in the accent colour beside a new answer, pulsing at first, so the
+/// eye finds where it arrived.
+fn mark_reading(ui: &mut Ui, rect: egui::Rect, since: std::time::Instant) {
+    let t = Tokens::get(ui.ctx());
+    let age = since.elapsed().as_secs_f32();
+    let alpha = if age < READING_PULSE_SECS {
+        ui.ctx().request_repaint();
+        0.35 + 0.65 * (age * std::f32::consts::PI * 1.25).sin().abs()
+    } else {
+        1.0
+    };
+    let bar = egui::Rect::from_min_max(egui::pos2(rect.left() - 12.0, rect.top()), egui::pos2(rect.left() - 9.0, rect.bottom()));
+    ui.painter().rect_filled(bar, CornerRadius::ZERO, t.accent.gamma_multiply(alpha));
+}
+
 /// One line of formatted pieces, wrapping.
 fn md_pieces(ui: &mut Ui, pieces: &[yaist_ui::markdown::Inline], size: f32, color: Color32, strong: bool) {
     use yaist_ui::markdown::Inline;
@@ -1738,6 +1782,22 @@ fn facts_grid(ui: &mut Ui, facts: &[(String, String)], gap: f32) {
 // ---- conversation --------------------------------------------------------------------------------
 
 impl App {
+    /// Notices a knowledge base answer arriving (see [`Reading`]); any
+    /// other new entry, a request included, ends reading.
+    fn track_reading(&mut self, v: &View) {
+        let n = v.conversation.len();
+        if n < self.seen {
+            self.reading = None;
+        } else if n > self.seen {
+            let newest = (self.seen..n).rev().find(|&i| matches!(&v.conversation[i], Entry::Result { action, .. } if yaist_ui::is_reading(action)));
+            match newest {
+                Some(index) if newest == Some(n - 1) => self.reading = Some(Reading { index, since: std::time::Instant::now(), scrolled: false }),
+                _ => self.reading = None,
+            }
+        }
+        self.seen = n;
+    }
+
     fn conversation(&mut self, ui: &mut Ui, v: &View) {
         let t = Tokens::get(ui.ctx());
         let full = ui.max_rect();
@@ -1752,6 +1812,13 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if widgets::button_sized(ui, "Clear", Kind::Secondary, 0.0, 26.0).clicked() {
                         self.acts.push(Act::Submit("/clear".into()));
+                    }
+                    if self.reading.is_some()
+                        && widgets::button_sized(ui, "Narrower", Kind::Secondary, 0.0, 26.0)
+                            .on_hover_text("Back to the usual width; the next request does that too")
+                            .clicked()
+                    {
+                        self.reading = None;
                     }
                 });
             });
@@ -1870,8 +1937,21 @@ impl App {
                 if fresh {
                     app.greeting(ui, v);
                 }
-                for e in &v.conversation {
+                let reading = app.reading.as_ref().map(|r| (r.index, r.since, r.scrolled));
+                for (i, e) in v.conversation.iter().enumerate() {
+                    let top = ui.cursor().top();
                     app.entry(ui, e);
+                    if let Some((index, since, scrolled)) = reading.filter(|r| r.0 == i) {
+                        let rect =
+                            egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), top), egui::pos2(ui.max_rect().right(), ui.cursor().top()));
+                        mark_reading(ui, rect, since);
+                        if !scrolled {
+                            ui.scroll_to_rect(rect, Some(egui::Align::TOP));
+                            if let Some(r) = app.reading.as_mut().filter(|r| r.index == index) {
+                                r.scrolled = true;
+                            }
+                        }
+                    }
                     ui.add_space(10.0);
                 }
             };
@@ -1903,7 +1983,9 @@ impl App {
                 }
                 None => {
                     self.demo_scroll = None;
-                    egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink(false).show(ui, |ui| body(self, ui));
+                    // A new answer is read from its start, not its end.
+                    let stick = self.reading.is_none();
+                    egui::ScrollArea::vertical().stick_to_bottom(stick).auto_shrink(false).show(ui, |ui| body(self, ui));
                 }
             }
         });
@@ -2010,7 +2092,9 @@ impl App {
                         }
                     }
                     Output::Facts(f) => facts_grid(ui, f, 4.0),
-                    // With links (knowledge base answers): readable text, the links clickable.
+                    // Knowledge base answers: their Markdown formatted, read like a page.
+                    Output::Text(s) if yaist_ui::is_reading(action) => markdown_text(ui, s, 13.5, t.ink),
+                    // With links: readable text, the links clickable.
                     Output::Text(s) | Output::Done(s) if s.contains("https://") => linked_text(ui, s, 13.0, t.ink),
                     Output::Text(s) | Output::Done(s) => {
                         let text = if s.contains('\n') { RichText::new(s).monospace().size(12.0) } else { RichText::new(s) };

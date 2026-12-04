@@ -235,6 +235,7 @@ pub const RESULT_ROW_ACTIONS: &[(&str, &str)] = &[
     ("repos.clean_up", "repos.disable"),
     ("repos.clean_up", "repos.remove"),
     ("containers.clean_up", "containers.remove"),
+    ("knowledge.topics", "knowledge.theme"),
     ("snapshots.space", "snapshots.delete"),
     ("troubleshoot.crashes", "troubleshoot.crash_info"),
     ("selinux.check_labels", "selinux.restore_labels"),
@@ -420,6 +421,23 @@ pub fn selinux_state() -> SelinuxState {
 pub fn row_actions_for(actions: &[ActionSpec], table: &Table) -> Vec<ActionSpec> {
     let named = |a: &ActionSpec| table.rows.iter().any(|r| table.cell(r, OFFERS).is_some_and(|v| v.split_whitespace().any(|id| id == a.id)));
     actions.iter().filter(|a| a.params.is_empty() || a.params.iter().any(|p| table.has(p.name)) || named(a)).copied().collect()
+}
+
+/// The row action a click on the row runs, when the table has just one
+/// and it only reads and takes everything from the row (Read theme in the
+/// knowledge base): then the row is the button. Changes always keep theirs.
+pub fn row_click_action(actions: &[ActionSpec], table: &Table) -> Option<ActionSpec> {
+    match actions {
+        [a] if a.risk == yaist_core::Risk::Read && row_action_is_direct(a, table) => Some(*a),
+        _ => None,
+    }
+}
+
+/// Results to read like a page, their Markdown shown formatted, and
+/// pointed out when they arrive (the conversation widens, scrolls to their
+/// start and marks them): the knowledge base's answers.
+pub fn is_reading(action: &str) -> bool {
+    matches!(action, "knowledge.theme" | "knowledge.search")
 }
 
 /// Whether a row action can be proposed straight from the row: every
@@ -622,6 +640,22 @@ mod tests {
         let again = without_snapshot_args(&upgrade("leap:16.1", false));
         assert_eq!(again.get("without_snapshot"), Some(&serde_json::Value::Bool(true)));
         assert_eq!(again.get("target"), Some(&serde_json::Value::String("leap:16.1".into())));
+    }
+
+    #[test]
+    fn a_lone_reading_row_action_is_the_row() {
+        let reg = yaist_modules::registry();
+        let theme = *reg.get("knowledge.theme").unwrap();
+        let mut t = Table::new(&[("title", "Theme"), ("_theme", "")]);
+        t.push(vec!["NVIDIA".into(), "nvidia".into()]);
+        assert_eq!(row_click_action(&[theme], &t).map(|a| a.id), Some("knowledge.theme"));
+        // Two actions, or one that changes something: buttons stay.
+        let remove = *reg.get("containers.remove").unwrap();
+        assert!(row_click_action(&[theme, theme], &t).is_none());
+        let mut boxes = Table::new(&[("name", "Box")]);
+        boxes.push(vec!["tw".into()]);
+        assert!(row_click_action(&[remove], &boxes).is_none());
+        assert!(is_reading("knowledge.theme") && is_reading("knowledge.search") && !is_reading("knowledge.topics"));
     }
 
     #[test]

@@ -54,13 +54,19 @@ plan.
 === Searching
 
 Open *Knowledge base* in the sidebar. The panel lists the themes, with how
-many answers each has at each confidence. Press *Search answers* and type
+many answers each has. Press *Search answers* and type
 a few words about the problem, such as `black screen nvidia update` or
 the error message you see. YAiST shows the best answers first, at most
-four, each with its confidence, a short summary, the _In YAiST_ pointer and
-the thread links. Low answers show only their links. In the window, a
-click on a link opens the thread in your web browser; the assistant's
-answers have clickable links too.
+four. Each has the question as a heading, its confidence in bold, a short
+summary, the *In YAiST* pointer and the thread links. Low answers show
+only their links. In the window, a click on a link opens the thread in
+your web browser; the assistant's answers have clickable links too.
+
+Answers appear in the conversation, on the right. So that you don't miss
+them, the conversation widens to give them room, shows the new answer
+from its first line, and marks it with a bar in the accent colour that
+pulses for a moment. *Narrower* in the conversation's header, or your next
+request, brings the usual width back.
 
 The words of the question count the most, then the answer's text, the
 theme and the _In YAiST_ line. Rare words, like a package name or an
@@ -68,7 +74,8 @@ error, count more than common ones, and answers that contain all of your
 words come first. Different forms of a word (_update_, _updated_,
 _updating_) are found alike.
 
-To read every answer about one subject, press *Read theme* on its row.
+To read every answer about one subject, click its row in the list: the
+theme's answers open in the conversation, the same way as a search.
 
 To ask the assistant, describe the problem in your own words: _"my screen
 went black after the NVIDIA update"_.
@@ -77,7 +84,7 @@ went black after the NVIDIA update"_.
 [[knowledge.topics]]
 [.operation]
 ****
-List the knowledge base's themes (what openSUSE users ask on forums.opensuse.org, one page each) with how many answers each has, by confidence.
+List the knowledge base's themes (what openSUSE users ask on forums.opensuse.org, one page each) with how many answers each has; the theme id is in the hidden _theme column.
 
 *Runs:* straight away; it only reads the system.
 
