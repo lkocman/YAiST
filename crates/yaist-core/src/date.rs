@@ -13,6 +13,20 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146097 + doe - 719468
 }
 
+/// The date for days since 1970-01-01: (year, month, day), the inverse of
+/// [`days_from_civil`] (H. Hinnant's civil_from_days).
+pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
 /// `YYYY-MM-DD` as days since 1970-01-01.
 pub fn parse(s: &str) -> Option<i64> {
     let mut it = s.trim().splitn(3, '-');
@@ -73,5 +87,13 @@ mod tests {
         assert_eq!(super::parse("2024-03-01").unwrap() - super::parse("2024-02-28").unwrap(), 2);
         assert!(super::parse("2026-13-01").is_none());
         assert_eq!(super::pretty("2026-12-31"), "31 December 2026");
+    }
+
+    #[test]
+    fn civil_round_trip() {
+        use super::{civil_from_days, days_from_civil};
+        for (y, m, d) in [(1970, 1, 1), (2026, 12, 4), (2000, 2, 29), (2027, 3, 20), (1969, 12, 31)] {
+            assert_eq!(civil_from_days(days_from_civil(y, m, d)), (y, m, d));
+        }
     }
 }

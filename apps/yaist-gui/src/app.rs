@@ -12,6 +12,7 @@ use yaist_ui::{
     LlmStatus, ModuleView, Panel, Plan, PlanStatus, Preview, Session, UpdateLevel, UpdateStatus, CPU_MODE_BADGE, CPU_MODE_TIP, UPDATE_ACTION,
 };
 
+use crate::icons;
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, Kind};
 
@@ -105,6 +106,20 @@ pub struct App {
     reading: Option<Reading>,
     /// How many conversation entries there were last frame.
     seen: usize,
+}
+
+/// A card on the Get involved page.
+struct Card {
+    icon: &'static str,
+    title: &'static str,
+    text: String,
+    target: Target,
+}
+
+#[derive(Clone, Copy)]
+enum Target {
+    Url(&'static str),
+    Action(&'static str),
 }
 
 struct Reading {
@@ -1308,56 +1323,212 @@ impl App {
         });
     }
 
-    /// The community places as grouped cards that open in the browser.
+    /// Get involved: onboarding into the openSUSE community, as cards with
+    /// icons: suggestions for this computer, what's coming up (from
+    /// calendar.opensuse.org, the module's overview), then the path from
+    /// five-minute steps to building something.
     fn community_page(&mut self, ui: &mut Ui, v: &View) {
         let t = Tokens::get(ui.ctx());
         let i = v.selected;
+        let panel = v.modules.get(i).map(|m| m.panel.clone());
+        static FOR_YOU: std::sync::OnceLock<Vec<(&'static str, &'static str, String, &'static str)>> = std::sync::OnceLock::new();
+        let for_you = FOR_YOU.get_or_init(welcome::for_this_system);
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 widgets::tag(ui, &format!("{i:02}"), t.module(i), t.invert_fg);
-                widgets::eyebrow(ui, "module", "Community");
+                widgets::eyebrow(ui, "module", "Get involved");
             });
             ui.add_space(12.0);
-            ui.label(RichText::new("openSUSE community").font(FontId::new(32.0, theme::display())).color(t.ink_strong));
+            ui.label(RichText::new("Join the people who make openSUSE").font(FontId::new(32.0, theme::display())).color(t.ink_strong));
             ui.label(
-                RichText::new("Talk to people, thank them, find events and help, and see how openSUSE is built and tested.")
+                RichText::new("openSUSE is made in the open, by people like you. Start small, meet people, then build something: here is the path.")
                     .size(14.0)
                     .color(t.muted),
             );
-            ui.add_space(18.0);
-            let cols = if ui.available_width() > 720.0 { 3 } else { 2 };
-            for (g, group) in welcome::GROUPS.iter().enumerate() {
-                widgets::eyebrow(ui, &format!("{:02}", g + 1), group);
-                ui.add_space(8.0);
-                let links: Vec<_> = welcome::LINKS.iter().filter(|l| l.group == *group).collect();
-                let w = (ui.available_width() / cols as f32).floor();
-                for chunk in links.chunks(cols) {
+            ui.add_space(22.0);
+            let cols = if ui.available_width() > 900.0 {
+                3
+            } else if ui.available_width() > 560.0 {
+                2
+            } else {
+                1
+            };
+            let mut n = 0;
+            let mut section = |ui: &mut Ui, title: &str, intro: &str| {
+                n += 1;
+                widgets::eyebrow(ui, &format!("{n:02}"), title);
+                if !intro.is_empty() {
+                    ui.add_space(2.0);
+                    ui.label(RichText::new(intro).size(13.0).color(t.muted));
+                }
+                ui.add_space(10.0);
+            };
+
+            section(ui, "For you", "Based on how this computer uses openSUSE; nothing leaves it.");
+            let cards: Vec<Card> =
+                for_you.iter().map(|(icon, title, text, url)| Card { icon, title, text: text.clone(), target: Target::Url(url) }).collect();
+            self.cards(ui, &cards, cols, t.accent);
+            ui.add_space(24.0);
+
+            section(ui, "Coming up", "From calendar.opensuse.org: events near and far, and the weekly meetings on Jitsi.");
+            match panel {
+                Some(Panel::Ready(Output::Table(table))) => self.event_cards(ui, &table, cols),
+                Some(Panel::Ready(Output::Text(s))) => linked_text(ui, &s, 13.0, t.muted),
+                Some(Panel::Failed(e)) => linked_text(ui, &e, 13.0, t.muted),
+                _ => {
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        for l in chunk {
-                            let (rect, resp) = ui.allocate_exact_size(vec2(w, 76.0), egui::Sense::click());
-                            let hovered = resp.hovered();
-                            let p = ui.painter();
-                            p.rect(rect, CornerRadius::ZERO, if hovered { t.sunken } else { t.bg }, t.hairline(), egui::StrokeKind::Inside);
-                            p.text(
-                                rect.min + vec2(16.0, 14.0),
-                                egui::Align2::LEFT_TOP,
-                                format!("{} ↗", l.title),
-                                FontId::new(15.0, theme::semibold()),
-                                if hovered { t.accent } else { t.ink_strong },
-                            );
-                            let text = ui.painter().layout(l.text.to_owned(), FontId::new(12.5, egui::FontFamily::Proportional), t.muted, w - 32.0);
-                            ui.painter().galley(rect.min + vec2(16.0, 38.0), text, t.muted);
-                            if resp.on_hover_text(l.url).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(l.url));
-                            }
-                        }
+                        ui.add(egui::Spinner::new().size(14.0).color(t.muted));
+                        widgets::hud(ui, "reading calendar.opensuse.org", t.muted);
                     });
                 }
-                ui.add_space(18.0);
+            }
+            ui.add_space(24.0);
+
+            for (g, (group, intro)) in welcome::GROUPS.iter().enumerate() {
+                section(ui, group, intro);
+                let cards: Vec<Card> = welcome::LINKS
+                    .iter()
+                    .filter(|l| l.group == *group)
+                    .map(|l| Card {
+                        icon: l.icon,
+                        title: l.title,
+                        text: l.text.to_owned(),
+                        target: l.action().map_or(Target::Url(l.url), Target::Action),
+                    })
+                    .collect();
+                // The reference links last and quieter.
+                let colour = if g + 1 == welcome::GROUPS.len() { t.faint } else { t.module(g + 2) };
+                self.cards(ui, &cards, cols, colour);
+                ui.add_space(24.0);
             }
         });
+    }
+
+    /// Cards in a grid: an icon on a tile, the title and a line of text;
+    /// a click opens the page or proposes the YAiST action.
+    fn cards(&mut self, ui: &mut Ui, cards: &[Card], cols: usize, colour: Color32) {
+        let t = Tokens::get(ui.ctx());
+        let w = (ui.available_width() / cols as f32).floor();
+        for row in cards.chunks(cols) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                for c in row {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(w, 96.0), egui::Sense::click());
+                    let hovered = resp.hovered();
+                    let p = ui.painter();
+                    p.rect(rect, CornerRadius::ZERO, if hovered { t.sunken } else { t.bg }, t.hairline(), egui::StrokeKind::Inside);
+                    let tile = egui::Rect::from_min_size(rect.min + vec2(16.0, 18.0), vec2(48.0, 48.0));
+                    let brand = icons::is_brand(c.icon);
+                    p.rect_filled(tile, CornerRadius::ZERO, if brand { t.sunken } else { colour });
+                    if brand {
+                        p.rect_stroke(tile, CornerRadius::ZERO, t.hairline(), egui::StrokeKind::Inside);
+                    }
+                    let inner = if brand { 40.0 } else { 26.0 };
+                    if let Some(img) = icons::image(c.icon, vec2(inner, inner), t.invert_fg) {
+                        img.paint_at(ui, egui::Rect::from_center_size(tile.center(), vec2(inner, inner)));
+                    }
+                    let arrow = match c.target {
+                        Target::Url(_) => " ↗",
+                        Target::Action(_) => "",
+                    };
+                    let x = tile.right() + 14.0;
+                    let head = one_line(ui, &format!("{}{arrow}", c.title), FontId::new(15.0, theme::semibold()), rect.right() - x - 14.0);
+                    ui.painter().galley(egui::pos2(x, rect.top() + 18.0), head, if hovered { t.accent } else { t.ink_strong });
+                    let text =
+                        ui.painter().layout(c.text.clone(), FontId::new(12.5, egui::FontFamily::Proportional), t.muted, rect.right() - x - 14.0);
+                    ui.painter().galley(egui::pos2(x, rect.top() + 42.0), text, t.muted);
+                    let hover = match c.target {
+                        Target::Url(url) => url.to_owned(),
+                        Target::Action(id) => self.session.registry.get(id).map_or_else(String::new, |a| a.description.to_owned()),
+                    };
+                    if resp.on_hover_text(hover).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        match c.target {
+                            Target::Url(url) => ui.ctx().open_url(egui::OpenUrl::new_tab(url)),
+                            Target::Action(id) => self.acts.push(Act::Propose(id, Map::new())),
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    /// The calendar's rows as event cards: a date tile, the title, when and
+    /// for whom, and Join (the Jitsi room) and Details.
+    fn event_cards(&mut self, ui: &mut Ui, table: &Table, cols: usize) {
+        let t = Tokens::get(ui.ctx());
+        let col = |row: &[String], key: &str| table.cell(row, key).unwrap_or("").to_owned();
+        let w = (ui.available_width() / cols as f32).floor();
+        let title_width = w - 16.0 - 64.0 - 14.0 - 14.0;
+        for row in table.rows.chunks(cols) {
+            // As tall as the row's longest title needs (up to three lines).
+            let tallest = row
+                .iter()
+                .map(|r| ui.painter().layout(col(r, "event"), FontId::new(15.0, theme::semibold()), t.ink_strong, title_width).size().y)
+                .fold(0.0_f32, f32::max);
+            let height = 126.0 + tallest;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                for r in row {
+                    let (title, when, kind, link, join) = (col(r, "event"), col(r, "when"), col(r, "kind"), col(r, "link"), col(r, "join"));
+                    let meeting = kind.contains("meeting");
+                    let (rect, resp) = ui.allocate_exact_size(vec2(w, height), egui::Sense::click());
+                    let hovered = resp.hovered();
+                    let p = ui.painter();
+                    p.rect(rect, CornerRadius::ZERO, if hovered { t.sunken } else { t.bg }, t.hairline(), egui::StrokeKind::Inside);
+                    // The date tile: big day, short month, weekday.
+                    let tile = egui::Rect::from_min_size(rect.min + vec2(16.0, 18.0), vec2(64.0, 72.0));
+                    let fill = if meeting { t.module(3) } else { t.invert_bg };
+                    p.rect_filled(tile, CornerRadius::ZERO, fill);
+                    if let Ok(day) = col(r, "_day").parse::<i64>() {
+                        let (d, month, weekday) = welcome::day_tile(day);
+                        p.text(tile.center_top() + vec2(0.0, 8.0), egui::Align2::CENTER_TOP, d, FontId::new(28.0, theme::display()), t.invert_fg);
+                        p.text(tile.center_top() + vec2(0.0, 42.0), egui::Align2::CENTER_TOP, month, FontId::new(11.0, theme::mono()), t.invert_fg);
+                        p.text(
+                            tile.center_top() + vec2(0.0, 56.0),
+                            egui::Align2::CENTER_TOP,
+                            &weekday[..3],
+                            FontId::new(10.0, theme::mono()),
+                            t.invert_fg,
+                        );
+                    }
+                    let x = tile.right() + 14.0;
+                    let width = rect.right() - x - 14.0;
+                    let head = ui.painter().layout(
+                        title.clone(),
+                        FontId::new(15.0, theme::semibold()),
+                        if hovered { t.accent } else { t.ink_strong },
+                        width,
+                    );
+                    // Up to three lines of title, then when and for whom.
+                    let head_h = head.size().y;
+                    ui.painter().galley(egui::pos2(x, rect.top() + 16.0), head, t.ink_strong);
+                    let when = when.split("; next").next().unwrap_or(&when).to_owned();
+                    ui.painter().text(
+                        egui::pos2(x, rect.top() + 20.0 + head_h),
+                        egui::Align2::LEFT_TOP,
+                        when,
+                        FontId::new(12.5, egui::FontFamily::Proportional),
+                        t.ink,
+                    );
+                    let note = kind.split_once("; ").map_or(if meeting { kind.clone() } else { "event".into() }, |(_, n)| n.to_owned());
+                    let note = ui.painter().layout(note, FontId::new(12.0, egui::FontFamily::Proportional), t.muted, width);
+                    ui.painter().galley(egui::pos2(x, rect.top() + 38.0 + head_h), note, t.muted);
+                    // Join and Details along the bottom.
+                    let bar = egui::Rect::from_min_max(egui::pos2(x, rect.bottom() - 40.0), egui::pos2(rect.right() - 14.0, rect.bottom() - 12.0));
+                    let mut bu = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                    bu.spacing_mut().item_spacing.x = 8.0;
+                    if !join.is_empty() && widgets::button_sized(&mut bu, "Join ↗", Kind::Primary, 0.0, 26.0).on_hover_text(&join).clicked() {
+                        bu.ctx().open_url(egui::OpenUrl::new_tab(&join));
+                    }
+                    if widgets::button_sized(&mut bu, "Details ↗", Kind::Secondary, 0.0, 26.0).on_hover_text(&link).clicked()
+                        || resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                    {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(&link));
+                    }
+                }
+            });
+        }
     }
 
     fn start(&mut self, start: Start, v: &View) {
@@ -1739,6 +1910,14 @@ fn md_pieces(ui: &mut Ui, pieces: &[yaist_ui::markdown::Inline], size: f32, colo
             }
         }
     });
+}
+
+/// `text` on one line of `width`, ending in "…" when it doesn't fit.
+fn one_line(ui: &Ui, text: &str, font: FontId, width: f32) -> std::sync::Arc<egui::Galley> {
+    let mut job =
+        egui::text::LayoutJob::single_section(text.to_owned(), egui::TextFormat { font_id: font, color: Color32::PLACEHOLDER, ..Default::default() });
+    job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 fn linked_text(ui: &mut Ui, s: &str, size: f32, color: Color32) {

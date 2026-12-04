@@ -280,6 +280,59 @@ distrobox rm --force NAME
 ****
 // END GENERATED
 
+[[containers-packager]]
+=== Packager box and Your first image
+
+Packaging for openSUSE happens in a box, not on your system. *Packager
+box* makes a Tumbleweed box called `packager` (installing distrobox first
+if needed) with openSUSE's packaging tools: `osc` (with `git-obs`), the osc
+services, `quilt` and `spec-cleaner` (the `devel_osc_build` pattern),
+`openSUSE-release-tools` and `git`. Run it again to complete an existing
+box. Then *Open terminal* on its row and work there.
+
+*Your first image* opens a terminal in the packager box that branches the
+Tumbleweed minimal image template
+(`openSUSE:Templates:Images:Tumbleweed/kiwi-templates-Minimal`) into your
+home project on the Open Build Service and checks it out. `osc` asks for
+your openSUSE account the first time. Change the `.kiwi` file, `osc commit`,
+and the Build Service builds your image; `osc results` shows how far it
+got. Both are on the *Get involved* page too.
+
+// BEGIN GENERATED containers.packager_box -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.packager_box]]
+[.operation]
+****
+Set up a box for packaging for openSUSE: a Tumbleweed box called packager with osc (and git-obs), the osc services, quilt and spec-cleaner (the devel_osc_build pattern), openSUSE-release-tools and git. Packaging happens there, not on this system. Creates the box (installing distrobox first if needed), or completes an existing one.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+distrobox create --yes --image registry.opensuse.org/opensuse/tumbleweed:latest --name packager
+distrobox enter packager -- sudo zypper --non-interactive install -t pattern devel_osc_build
+distrobox enter packager -- sudo zypper --non-interactive install openSUSE-release-tools obs-service-obs_scm obs-service-format_spec_file git
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED containers.first_image -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.first_image]]
+[.operation]
+****
+Build a first openSUSE image of your own: opens a terminal in the packager box that branches the Tumbleweed minimal image template (openSUSE:Templates:Images:Tumbleweed/kiwi-templates-Minimal) into your home project on the Open Build Service and checks it out. osc asks for your openSUSE account the first time. Needs the packager box.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+distrobox enter packager
+osc branch -c openSUSE:Templates:Images:Tumbleweed kiwi-templates-Minimal   # asks for your openSUSE account the first time
+----
+****
+// END GENERATED
+
 [[containers-rancher]]
 === Install Rancher Desktop
 
@@ -415,6 +468,8 @@ docker exec rancher reset-password   # prints the new password for admin
 |<<containers.reset_rancher_password,Reset Rancher password>> |after you confirm
 |<<containers.create,Create box>> |after you confirm
 |<<containers.enter,Open terminal>> |after you confirm
+|<<containers.packager_box,Packager box>> |after you confirm
+|<<containers.first_image,Your first image>> |after you confirm
 |<<containers.export_app,Add app to menu>> |after you confirm
 |<<containers.upgrade,Update box>> |after you confirm
 |<<containers.remove,Remove>> |after you confirm (hard to undo)

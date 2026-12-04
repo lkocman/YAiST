@@ -94,3 +94,16 @@ path = "docs/handbook/images/**"
 precedence = "override"
 SPDX-FileCopyrightText = "openSUSE contributors (https://github.com/openSUSE/artwork)"
 SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+[[annotations]]
+path = "assets/lucide/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Lucide Icons and Contributors (https://lucide.dev)"
+SPDX-License-Identifier = "ISC"
+
+# These Lucide icons derive from Feather (MIT), see assets/lucide/LICENSE.
+[[annotations]]
+path = ["assets/lucide/at-sign.svg", "assets/lucide/calendar.svg", "assets/lucide/download.svg", "assets/lucide/hash.svg", "assets/lucide/rss.svg", "assets/lucide/search.svg"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors (https://lucide.dev)", "2013 Cole Bemis (https://feathericons.com)"]
+SPDX-License-Identifier = "ISC AND MIT"

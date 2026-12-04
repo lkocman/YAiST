@@ -3,14 +3,27 @@
 
 mod app;
 mod art;
+mod icons;
 mod theme;
 mod widgets;
+
+/// The window's size: `YAIST_WINDOW_SIZE=WIDTHxHEIGHT` (for screenshots of
+/// a whole page), else 1360×860.
+fn window_size() -> [f32; 2] {
+    std::env::var("YAIST_WINDOW_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some([w.trim().parse::<f32>().ok()?.max(980.0), h.trim().parse::<f32>().ok()?.max(600.0)])
+        })
+        .unwrap_or([1360.0, 860.0])
+}
 
 fn main() -> eframe::Result {
     let viewport = egui::ViewportBuilder::default()
         .with_title("YAiST")
         .with_app_id("org.opensuse.yaist")
-        .with_inner_size([1360.0, 860.0])
+        .with_inner_size(window_size())
         .with_min_inner_size([980.0, 600.0])
         // The header is the title bar, as in the ArtCraft launcher.
         .with_decorations(false)

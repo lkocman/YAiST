@@ -1,17 +1,62 @@
 [[community]]
-== Community
+== Get involved
 
-// TODO(handbook): what this part of the system is for and why it matters, then a list of what the chapter covers.
+openSUSE is made in the open, by volunteers and companies, and by people
+who started as users. *Get involved* is YAiST's page for that first step:
+it starts with things that take five minutes, and leads to meeting people,
+having a say, and building something yourself.
 
-=== Community
+In this chapter you will learn:
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+* what YAiST suggests for you, from how this computer uses openSUSE,
+* which events and weekly meetings are coming up, and how to join them,
+* how to get an openSUSE account, and why to become a member,
+* where the project is decided and built, day to day,
+* how to build your first image or package, in a packager box.
+
+=== The page
+
+Every card opens its page in your browser, or, for the few with no ↗
+after the title, runs a YAiST action that asks you to confirm first.
+
+For you:: Suggestions from how this computer uses openSUSE, worked out on
+the computer itself: on Tumbleweed or Slowroll, testing snapshots; on
+Leap, trying the next Leap early; with repositories from the Build
+Service's home projects, packaging something yourself; with a desktop in
+another language, translating openSUSE into it; and for everyone, helping
+YAiST.
+Coming up:: The next public events (release parties, conferences, booths)
+and the weekly meetings, from calendar.opensuse.org, each with its date on
+a tile. *Join* opens a meeting's room on openSUSE's Jitsi
+(meet.opensuse.org); *Details* opens its page in the calendar. The
+community's own weekly meetings are open to everyone: on Tuesdays,
+friendly for Asia (Indonesia after dinner), on Thursdays for the Americas
+(Europe's evening, the US early afternoon), and on Saturdays in India.
+Teams such as the board and the release team meet too.
+Start in five minutes:: Kudos, to thank someone for their work; the
+virtual bar on Jitsi, open any time, where you meet whoever just connected
+(say you're coming in its Telegram group); the chat on Matrix; the forums.
+Your openSUSE account:: One account for the forums, the wiki, chat, Kudos
+and the Build Service. Once you have contributed, become a member: members
+vote in openSUSE's elections and can stand in them.
+Closer to the project:: The annual conferences (events.opensuse.org: the
+next openSUSE Conference is in Prague in June 2027), `#factory` (Libera's
+#opensuse-factory, bridged to Matrix), the factory@ and project@ mailing
+lists, and the calendar.
+Build something:: *Packager box*, *Your first image* and *Your first
+package* (see <<containers-packager>>), `#packaging` for help, and openQA.
+Get openSUSE, Follow openSUSE, Help and reference:: get.opensuse.org for
+every distribution's images, the project on social media, and the
+documentation, release notes, wiki and Bugzilla.
+
+The page reads the calendar when it opens; without a network it says so,
+and the rest works.
 
 // BEGIN GENERATED community.links -- written by `yaist docs` from the module's code; edit the code, not this block
 [[community.links]]
 [.operation]
 ****
-List openSUSE community places: chat (Matrix), the 24x7 virtual bar (Jitsi, bar.opensuse.org), Kudos to thank people, forums, the events calendar, news, documentation, wiki, bug reports, the Open Build Service, openQA, software search and osdiff.
+How to get involved in openSUSE, from five-minute steps to contributing: Kudos to thank people, the 24x7 virtual bar (bar.opensuse.org, and its Telegram group), the chat (Matrix), forums; creating an openSUSE account and becoming a member (members vote in elections and can stand in them); #factory, the factory@ and project@ mailing lists, the weekly meetings, and the annual conferences on events.opensuse.org (the next openSUSE Conference: Prague, June 2027); building a first image or package in the Open Build Service, and a packager box; get.opensuse.org; documentation, release notes, wiki and bug reports.
 
 *Runs:* straight away; it only reads the system.
 
@@ -22,10 +67,6 @@ xdg-open https://en.opensuse.org/Portal
 ----
 ****
 // END GENERATED
-
-=== Visit
-
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
 
 // BEGIN GENERATED community.visit -- written by `yaist docs` from the module's code; edit the code, not this block
 [[community.visit]]
@@ -45,34 +86,6 @@ xdg-open LINK
 ----
 ****
 // END GENERATED
-
-=== Report a problem
-
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
-
-When a change fails, YAiST offers to report it: a prefilled openSUSE
-Bugzilla report when a package is at fault, or a YAiST issue when YAiST
-got it wrong, with the likelier one first. The report already holds what
-was run and its output; you add what you expected, and nothing is sent
-until you submit it in the browser.
-
-The tip under the links says why. YAiST reads the error and the end of
-the output for it:
-
-* *Probably not a bug*: the disk is full (free some space, old snapshots
-  often take most of it, then *Continue the upgrade* or *Retry*), a name
-  doesn't exist, or the network was down.
-* *Suggested: Report a … bug* (in colour): a package's script or RPM itself
-  failed, or the repositories have a dependency problem.
-* *Suggested: Report a YAiST issue* (in colour): YAiST misread what the
-  tools said.
-* *Not sure where this belongs*: nothing points either way; neither link
-  is coloured. The output under the card often tells.
-
-[[fig-report]]
-.A failed install, with a bug report offered
-image::report.png[A failed package install: hplip's %post script failed, with "Report a Tumbleweed bug" suggested and "Report a YAiST issue" next to it,pdfwidth=100%]
-
 
 // BEGIN GENERATED community.report_problem -- written by `yaist docs` from the module's code; edit the code, not this block
 [[community.report_problem]]
@@ -98,15 +111,36 @@ xdg-open 'https://github.com/lkocman/YAiST/issues/new?template=bug_report.yml'
 ****
 // END GENERATED
 
+=== Coming up
+
+// TODO(handbook): when and why to use this, then how it looks in YAiST.
+
+// BEGIN GENERATED community.events -- written by `yaist docs` from the module's code; edit the code, not this block
+[[community.events]]
+[.operation]
+****
+The next public openSUSE events (release parties, conferences, booths) and the weekly community meetings with their next date, from calendar.opensuse.org.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+xdg-open https://calendar.opensuse.org/
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED community -- written by `yaist docs` from the module's code; edit the code, not this block
 [[community-at-a-glance]]
-=== Community at a glance
+=== Get involved at a glance
 
-.Community: every operation
+.Get involved: every operation
 [cols="3,2",options="header"]
 |===
 |Operation |Runs
-|<<community.links,Community>> |straight away
+|<<community.events,Coming up>> |straight away
+|<<community.links,Get involved>> |straight away
 |<<community.visit,Visit>> |straight away
 |<<community.report_problem,Report a problem>> |straight away
 |===
