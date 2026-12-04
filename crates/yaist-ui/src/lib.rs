@@ -384,7 +384,10 @@ pub fn row_args(spec: &ActionSpec, table: &Table, row: &[String]) -> serde_json:
     raw
 }
 
-pub use yaist_modules::selinux::{State as SelinuxState, SET_UP as SELINUX_SET_UP};
+pub use yaist_modules::selinux::{
+    active as security_framework, apparmor_counts, boolean_list as selinux_booleans, unavailable as security_unavailable,
+    Active as SecurityFramework, State as SelinuxState, SET_UP as SELINUX_SET_UP, USE_APPARMOR,
+};
 
 /// How long the assistant took, as its replies show it: "took 4.2 s",
 /// whole seconds from 10 s up ("took 100 s").

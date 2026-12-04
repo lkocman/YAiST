@@ -422,6 +422,16 @@ pub(crate) async fn set_options(ctx: &Context, opts: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// Removes kernel options for the next boot, each a bare key with any
+/// value (`lsm` takes out lsm=…), like [`set_options`] without a snapshot.
+pub(crate) async fn del_options(ctx: &Context, keys: &[&str]) -> Result<()> {
+    require_loader(ctx).await?;
+    for key in keys {
+        change(ctx, &["--del-option", key, "--config"]).await?;
+    }
+    Ok(())
+}
+
 /// Takes a snapper snapshot through yaist-helper (as snapshots.create
 /// does) when snapper is set up for the root filesystem; its number.
 pub(crate) async fn snapshot_first(ctx: &Context, description: &str) -> Result<Option<String>> {
