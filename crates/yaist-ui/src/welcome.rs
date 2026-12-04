@@ -283,7 +283,7 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
             "Wi-Fi stopped working after an update",
             "How do I boot an older kernel?",
         ],
-        "packages" => vec!["Is my system up to date?", "Install VLC", "Find a PDF editor", "Which Flatpak apps do I have?"],
+        "packages" => vec!["Is my system up to date?", "Install VLC", "I'm tired of waiting for the zypper lock", "Find a PDF editor"],
         "repos" => vec!["Which repositories do I have?", "Add Flathub", "Enable the non-OSS repository", "Add the games repository from OBS"],
         "snapshots" => vec![
             "Take a snapshot before I update",
