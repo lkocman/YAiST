@@ -438,6 +438,11 @@ package manager's lock. zypper then says _System management is locked by
 the application with pid … (packagekitd)_, and a change in YAiST fails
 with that message.
 
+Many people know this wait. You can also just say so in the conversation,
+for example _"I'm tired of waiting for the zypper lock"_ (one of the
+suggestions on the Packages page): the assistant offers the ways out
+below.
+
 YAiST waits up to a minute for the lock, and asks you whether to ask
 PackageKit to stop what it is doing; it stops as soon as it safely can.
 If it is still busy after that, the change fails as in
