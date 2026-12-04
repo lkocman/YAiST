@@ -755,7 +755,7 @@ impl Jobs {
     }
 
     /// `/demo`: the demo, playing by itself; `/demo next|back|pause|play|exit`;
-    /// or one scene by name.
+    /// `/demo <number>`, paused at that stop; or one scene by name.
     fn demo(&mut self, name: &str) {
         let last = crate::demo::TOUR.len() - 1;
         match name {
@@ -780,6 +780,11 @@ impl Jobs {
                 return self.update_bar();
             }
             "exit" | "stop" | "off" => return self.end_demo(),
+            // A stop by its number, paused there (for presenters).
+            n if n.parse::<usize>().is_ok_and(|n| n >= 1) => {
+                self.demo.playing = false;
+                return self.tour((n.parse::<usize>().unwrap_or(1) - 1).min(last));
+            }
             _ => {}
         }
         let scenes = crate::demo::SCENES.join(", ");
@@ -852,9 +857,16 @@ impl Jobs {
         if let Some(m) = self.demo.module {
             self.sh.show_module(m);
         }
+        // The handbook stop: the handbook itself, for a moment, in a browser.
+        if let Some(url) = crate::demo::opens_page(stop) {
+            tokio::spawn(crate::demo::preview_in_browser(url, crate::demo::PAGE_SECS));
+        }
         if self.demo.playing {
             // Words only: the time to read them; else the first card soon.
-            let wait = if self.demo.queue.is_empty() { crate::demo::hold(stop) } else { crate::demo::ENTRY_GAP };
+            let mut wait = if self.demo.queue.is_empty() { crate::demo::hold(stop) } else { crate::demo::ENTRY_GAP };
+            if crate::demo::opens_page(stop).is_some() {
+                wait += crate::demo::PAGE_SECS;
+            }
             self.demo.next_at = Some(tokio::time::Instant::now() + wait);
             self.update_bar();
         } else {

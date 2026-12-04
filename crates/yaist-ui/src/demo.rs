@@ -163,6 +163,16 @@ the right Bugzilla component, the log, the system. You only press send.",
         scene: "selinux-permissive",
         module: "",
     },
+    // The finale: a pause, then the handbook, shown in a browser.
+    Stop { title: "Wait for it…", pitch: "One more thing.", scene: "", module: "welcome" },
+    Stop {
+        title: HANDBOOK_TITLE,
+        pitch: "Reading 6,386 questions from the openSUSE forums, building a knowledge base from their solved threads, and covering every upgrade path \
+gave us something more: a fresh openSUSE handbook, https://lkocman.github.io/YAiST\n\nIts instructions are YAiST's own actions: generated from the code, \
+checked on every change, so they can't fall out of date. It opens in a browser window for a few seconds.",
+        scene: "",
+        module: "welcome",
+    },
     Stop {
         title: "Enjoy using YAiST",
         pitch: "The demo is over: from here on, YAiST works on this computer for real. Ask in your own words, or type /help for the commands. \
@@ -196,6 +206,18 @@ pub fn hold(stop: &Stop) -> std::time::Duration {
     std::time::Duration::from_millis((3000 + 250 * words as u64).clamp(6000, 16000))
 }
 
+/// The handbook stop's title, and where the handbook is published.
+pub const HANDBOOK_TITLE: &str = "The handbook, from all of this";
+pub const HANDBOOK_URL: &str = "https://lkocman.github.io/YAiST/";
+
+/// A page a words-only stop shows in a browser window: the handbook.
+pub fn opens_page(stop: &Stop) -> Option<&'static str> {
+    (stop.title == HANDBOOK_TITLE).then_some(HANDBOOK_URL)
+}
+
+/// How long the handbook stays in its browser window.
+pub const PAGE_SECS: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// How long the report stops show the prefilled report in a browser.
 pub const BROWSER_SECS: std::time::Duration = std::time::Duration::from_secs(6);
 
@@ -220,7 +242,13 @@ fn cards_in(name: &str) -> usize {
 /// to read it, and the browser window on the report stops.
 pub fn stop_time(stop: &Stop) -> std::time::Duration {
     let cards = cards_in(stop.scene);
-    let browser = if opens_report(stop) { BROWSER_SECS } else { std::time::Duration::ZERO };
+    let browser = if opens_report(stop) {
+        BROWSER_SECS
+    } else if opens_page(stop).is_some() {
+        PAGE_SECS
+    } else {
+        std::time::Duration::ZERO
+    };
     hold(stop) + ENTRY_GAP * cards as u32 + browser
 }
 

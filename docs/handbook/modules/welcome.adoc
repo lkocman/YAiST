@@ -100,8 +100,13 @@ YAiST would prepare opens in a separate browser window for a few
 seconds and closes again; nothing is sent. A bar under the header shows
 where you are, about how long the demo still takes, and *‹ Back*,
 *Pause* (then *Play*), *Next ›* and *Exit demo* (in the terminal:
-`/demo back`, `/demo pause`, `/demo play`, `/demo next`, `/demo exit`).
-At the end it says goodbye and YAiST is itself again. The demo never asks for the administrator password:
+`/demo back`, `/demo pause`, `/demo play`, `/demo next`, `/demo exit`;
+`/demo 5` opens the demo paused at stop 5, for a talk).
+Just before the end, after a short "Wait for it…", it shows where this
+handbook comes from (the forum research, the knowledge base and the
+upgrade paths) and opens it, https://lkocman.github.io/YAiST, in a
+browser window for a few seconds. At the end it says goodbye and YAiST
+is itself again. The demo never asks for the administrator password:
 parts of YAiST that need it, such as Troubleshoot or Snapshots, show
 their *Show* button instead of loading. While the demo is on, nothing
 changes on your computer: you can press *Run* on any plan, and the card only says
