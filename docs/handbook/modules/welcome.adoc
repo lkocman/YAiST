@@ -26,6 +26,10 @@ In this chapter you will learn:
 .YAiST on openSUSE Leap 16.0, with Leap 16.1 out
 image::welcome.png[The YAiST window: modules on the left; in the middle the banner "openSUSE Leap 16.1 is available" with Upgrade to 16.1 and What's new, updates and starting points below; the assistant's conversation on the right,pdfwidth=100%]
 
+The welcome page opens with a Geeko, openSUSE's chameleon, drawn by maze,
+an artist the YAiST team met at OpenAlt: one of her four drawings, a
+different one each time YAiST starts.
+
 The window has three columns, as in <<fig-welcome>>:
 
 The sidebar:: One entry, or *module*, for each part of the system. Each

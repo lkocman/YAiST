@@ -965,7 +965,7 @@ impl App {
             // A fixed-height row: centring inside the scroll area would use its
             // whole height.
             let art = welcome::welcome_art();
-            let art_has_brand = art.as_ref().is_some_and(|(_, brand)| *brand);
+            let art_has_brand = art.as_ref().is_some_and(|(_, brand, _)| *brand);
             let hero_h = if art_has_brand { 180.0 } else { 220.0 };
             // A narrow page (big text, small window) leaves the artwork out
             // rather than squeezing the title.
@@ -973,8 +973,15 @@ impl App {
             ui.allocate_ui_with_layout(vec2(ui.available_width(), hero_h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 match &art {
                     _ if !with_art => {}
-                    Some((uri, _)) => {
-                        ui.add(egui::Image::new(uri.clone()).max_size(vec2(240.0, 180.0)));
+                    Some((uri, _, credit)) => {
+                        ui.vertical(|ui| {
+                            let size = if credit.is_some() { vec2(240.0, 164.0) } else { vec2(240.0, 180.0) };
+                            let img = ui.add(egui::Image::new(uri.clone()).fit_to_exact_size(size).maintain_aspect_ratio(true));
+                            if let Some(credit) = credit {
+                                img.on_hover_text(*credit);
+                                ui.label(RichText::new(*credit).size(11.0).italics().color(t.faint));
+                            }
+                        });
                     }
                     None => {
                         let (rect, _) = ui.allocate_exact_size(vec2(240.0, 170.0), egui::Sense::hover());

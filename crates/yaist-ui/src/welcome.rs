@@ -20,19 +20,41 @@ pub fn distribution_logo(file: &str) -> Option<String> {
     path.is_file().then(|| format!("file://{}", path.display()))
 }
 
-/// Artwork for the welcome screen, as a `file://` URI and whether it carries
-/// the openSUSE wordmark itself (then the title shows only the release):
-/// `$YAIST_WELCOME_ART`, else the pirate Geeko from openSUSE-welcome
-/// (installed in /usr/share/yaist/art, or in the repository next to a
-/// development build). It is a separate GPL-3.0-or-later file, loaded at run
-/// time and never compiled in. None: the drawn chameleon.
-pub fn welcome_art() -> Option<(String, bool)> {
+/// The drawings by maze, the artist we met at OpenAlt, that take turns on
+/// the welcome screen (assets/art/maze). PNGs rendered from her SVGs (next
+/// to them), which build on scanned sketches egui's SVG renderer can't
+/// draw; the paper made transparent.
+pub const MAZE: &[&str] = &["geeko-heart.png", "geeko-laptop-sketch.png", "geeko-laptop.png", "geeko-baby.png"];
+
+/// Who drew the welcome artwork, under it.
+pub const MAZE_CREDIT: &str = "Artwork by maze";
+
+/// One of the welcome artwork files: installed in /usr/share/yaist/art, or
+/// in the repository next to a development build (target/<profile>/…).
+fn art_file(name: &str) -> Option<std::path::PathBuf> {
+    let dev = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.parent()?.join("assets/art").join(name)));
+    [Some(std::path::Path::new("/usr/share/yaist/art").join(name)), dev].into_iter().flatten().find(|p| p.is_file())
+}
+
+/// The welcome screen's artwork, as a `file://` URI, whether it carries the
+/// openSUSE wordmark itself (then the title shows only the release), and
+/// its credit: `$YAIST_WELCOME_ART`; else one of maze's drawings, picked at
+/// random when YAiST starts and kept while it runs; else the pirate Geeko from
+/// openSUSE-welcome (GPL-3.0-or-later). All are data files loaded at run
+/// time, never compiled in. None: the drawn chameleon.
+pub fn welcome_art() -> Option<(String, bool, Option<&'static str>)> {
     let uri = |p: &std::path::Path| format!("file://{}", p.display());
     if let Some(custom) = std::env::var_os("YAIST_WELCOME_ART").map(std::path::PathBuf::from).filter(|p| p.is_file()) {
-        return Some((uri(&custom), true));
+        return Some((uri(&custom), true, None));
     }
-    let dev = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.parent()?.join("assets/art/sinking.svg")));
-    [Some(std::path::PathBuf::from("/usr/share/yaist/art/sinking.svg")), dev].into_iter().flatten().find(|p| p.is_file()).map(|p| (uri(&p), false))
+    let maze: Vec<std::path::PathBuf> = MAZE.iter().filter_map(|f| art_file(&format!("maze/{f}"))).collect();
+    if !maze.is_empty() {
+        // One pick per start, from the clock: no need for a random crate.
+        static PICK: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let pick = *PICK.get_or_init(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize));
+        return Some((uri(&maze[pick % maze.len()]), false, Some(MAZE_CREDIT)));
+    }
+    art_file("sinking.svg").map(|p| (uri(&p), false, None))
 }
 
 /// Whether the system still gets updates, shown next to the mode tag.
