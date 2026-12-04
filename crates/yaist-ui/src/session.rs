@@ -1085,6 +1085,9 @@ impl Jobs {
                     Some(format!("Error: {e:#}"))
                 }
                 (Ok(out), false) => {
+                    // The model hears what the user saw: asked about it next
+                    // ("what's the user name?"), it knows what they mean.
+                    self.agent.note(&format!("the user ran {} ({}) themselves; it showed: {}", spec.title, spec.id, for_note(&out.to_llm_text(20))));
                     self.sh.push(Entry::Result { title: spec.title.to_owned(), action: spec.id, shell, output: out });
                     None
                 }
@@ -1102,6 +1105,9 @@ impl Jobs {
             self.sh.busy(None);
             if let Some(why) = done {
                 self.sh.push(Entry::Notice(format!("Nothing to do: {why}. ({cmdline})")));
+                if call_id.is_none() {
+                    self.agent.note(&format!("the user asked for {} ({}) themselves; nothing to do: {}", spec.title, spec.id, for_note(&why)));
+                }
                 return call_id.map(|_| format!("Nothing to do: {why}. No change was made and none is needed."));
             }
         }
@@ -1314,8 +1320,10 @@ You will get a note with the outcome.",
             p.executed = executed;
             Some(p.from_agent)
         });
-        if from_agent == Some(true) {
-            self.agent.note(&format!("the change you proposed, {} ({}), finished. {note}", spec.title, spec.id));
+        match from_agent {
+            Some(true) => self.agent.note(&format!("the change you proposed, {} ({}), finished. {note}", spec.title, spec.id)),
+            Some(false) => self.agent.note(&format!("the user's own change, {} ({}), finished. {}", spec.title, spec.id, for_note(&note))),
+            None => {}
         }
         self.sh.focus_module(spec.module());
         // An upgrade replaced /etc/os-release: show the new release, and
@@ -1388,6 +1396,18 @@ You will get a note with the outcome.",
             self.cancel(id);
         }
     }
+}
+
+/// Characters of a result the model hears about in a note: enough for a
+/// password or an address, not a whole knowledge base theme.
+const NOTE_CHARS: usize = 700;
+
+fn for_note(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= NOTE_CHARS {
+        return flat;
+    }
+    format!("{} …", flat.chars().take(NOTE_CHARS).collect::<String>())
 }
 
 #[cfg(test)]

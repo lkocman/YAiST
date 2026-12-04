@@ -44,6 +44,12 @@ repository of your `home:` project there (it asks for your OBS user
 name). It thinks of OBS Studio, the recording app, only when you talk
 about recording or streaming.
 
+The assistant also knows what you did in the window yourself: what a
+button or a `/command` showed you, a change you confirmed, or a "nothing
+to do" note. Ask _"what's the user name?"_ right after *Run Rancher*, and
+it answers about Rancher, not about the accounts on your computer. It
+hears a short version of each, the latest few, with your next message.
+
 Every change, whether the assistant proposed it or you pressed a button,
 leaves a log in `~/.local/state/yaist/logs` with the commands that ran and
 their output.
