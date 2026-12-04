@@ -234,6 +234,7 @@ pub const RESULT_ROW_ACTIONS: &[(&str, &str)] = &[
     (yaist_modules::mirrors::FIND.id, yaist_modules::mirrors::USE_MIRROR.id),
     ("repos.clean_up", "repos.disable"),
     ("repos.clean_up", "repos.remove"),
+    ("containers.clean_up", "containers.remove"),
     ("snapshots.space", "snapshots.delete"),
     ("troubleshoot.crashes", "troubleshoot.crash_info"),
     ("selinux.check_labels", "selinux.restore_labels"),
