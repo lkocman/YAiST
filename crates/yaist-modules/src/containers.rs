@@ -225,7 +225,7 @@ const RANCHER: ActionSpec = ActionSpec {
 const RUN_RANCHER: ActionSpec = ActionSpec {
     id: "containers.run_rancher",
     title: "Run Rancher (single node)",
-    description: "Run Rancher, the Kubernetes management server, as a single container on Rancher Desktop, to try it out: pulls the latest rancher/rancher, starts it on https://localhost:8443 and tells the bootstrap password to log in with. Needs Rancher Desktop installed; starts it first when it isn't running. Runs as your user. Not for production.",
+    description: "Run Rancher, the Kubernetes management server, as a single container on Rancher Desktop, to try it out: pulls the latest rancher/rancher, starts it on https://localhost:8443 and tells the bootstrap password to log in with (user admin; Rancher then asks for a new password). Needs Rancher Desktop installed; starts it first when it isn't running. Runs as your user. Not for production.",
     risk: Risk::Change,
     params: &[],
 };
@@ -332,8 +332,8 @@ pub fn register(reg: &mut Registry) {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         }
         let login = match password {
-            Some(p) => format!("log in with the bootstrap password `{p}`"),
-            None => format!("it's still starting; the bootstrap password appears in `{cli} logs {RANCHER_CONTAINER}` (Bootstrap Password:)"),
+            Some(p) => format!("log in as `admin` with the bootstrap password `{p}`"),
+            None => format!("log in as `admin` once it's up; the bootstrap password appears in `{cli} logs {RANCHER_CONTAINER}` (Bootstrap Password:)"),
         };
         Ok(Output::Done(format!(
             "Rancher runs on Rancher Desktop: open {RANCHER_URL} (accept the self-signed certificate) and {login}. For testing only. Rancher's docs: https://ranchermanager.docs.rancher.com/"
@@ -347,7 +347,7 @@ pub fn register(reg: &mut Registry) {
             return None;
         }
         let log = rd(&ctx, &cli, &["logs", RANCHER_CONTAINER], false).await.unwrap_or_default();
-        let login = bootstrap_password(&log).map(|p| format!("; bootstrap password `{p}`")).unwrap_or_default();
+        let login = bootstrap_password(&log).map(|p| format!("; log in as `admin` with the bootstrap password `{p}`")).unwrap_or_default();
         Some(format!("Rancher is already running: {RANCHER_URL}{login}"))
     });
     reg.shell(RUN_RANCHER.id, |_, _| {
