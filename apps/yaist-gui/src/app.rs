@@ -654,17 +654,20 @@ impl App {
             // The switches above do that.
             let in_card = |id: &str| selinux && (id == yaist_ui::SELINUX_SET_UP.id || id == yaist_ui::USE_APPARMOR.id);
             let actions = m.actions.iter().filter(|a| !(snapshots && a.id == SET_UP_ACTION) && !in_card(a.id));
-            for (k, a) in actions.enumerate() {
+            // SELinux's while AppArmor runs, and the other way round: greyed,
+            // saying why, after the usable ones; the first usable one leads.
+            let unavailable = |id: &str| if selinux { yaist_ui::security_unavailable(id) } else { None };
+            let mut actions: Vec<_> = actions.collect();
+            actions.sort_by_key(|a| unavailable(a.id).is_some());
+            for (k, a) in actions.into_iter().enumerate() {
                 let kind = if k == 0 { Kind::Primary } else { Kind::Secondary };
-                // SELinux's while AppArmor runs, and the other way round: greyed, saying why.
-                let unavailable = if selinux { yaist_ui::security_unavailable(a.id) } else { None };
                 let booleans = selinux && a.id == "selinux.booleans";
                 let label = if booleans { "Booleans…" } else { a.title };
-                let resp = ui.add_enabled_ui(unavailable.is_none(), |ui| widgets::button(ui, label, kind, 0.0)).inner;
-                let resp = match unavailable {
-                    Some(why) => resp.on_disabled_hover_text(why),
-                    None => resp.on_hover_text(a.description),
-                };
+                if let Some(why) = unavailable(a.id) {
+                    widgets::button_unavailable(ui, label).on_hover_text(why);
+                    continue;
+                }
+                let resp = widgets::button(ui, label, kind, 0.0).on_hover_text(a.description);
                 if resp.clicked() && booleans {
                     // A dialog of their own: hundreds of switches few people need.
                     self.booleans = Some(String::new());

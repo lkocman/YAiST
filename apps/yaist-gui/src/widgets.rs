@@ -122,11 +122,22 @@ pub fn button(ui: &mut Ui, text: &str, kind: Kind, width: f32) -> Response {
 }
 
 pub fn button_sized(ui: &mut Ui, text: &str, kind: Kind, width: f32, height: f32) -> Response {
+    paint_button(ui, text, kind, width, height, true)
+}
+
+/// A button that can't be used now, greyed, for its hover text to say
+/// why. Unlike `add_enabled_ui` it takes no child area of its own, so a
+/// wrapping row still wraps it.
+pub fn button_unavailable(ui: &mut Ui, text: &str) -> Response {
+    paint_button(ui, text, Kind::Secondary, 0.0, theme::CONTROL_H, false)
+}
+
+fn paint_button(ui: &mut Ui, text: &str, kind: Kind, width: f32, height: f32, usable: bool) -> Response {
     let t = Tokens::get(ui.ctx());
     let galley = caps(ui, text, theme::HUD_SIZE, theme::mono_bold(), theme::BUTTON_SPACING, t.ink);
     let size = vec2((galley.size().x + 28.0).max(width), height);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let enabled = ui.is_enabled();
+    let (rect, resp) = ui.allocate_exact_size(size, if usable { Sense::click() } else { Sense::hover() });
+    let enabled = usable && ui.is_enabled();
     let hovered = resp.hovered() && enabled;
     let (fill, stroke, color) = match kind {
         Kind::Primary => (t.invert_bg.gamma_multiply(if hovered { 0.8 } else { 1.0 }), Stroke::NONE, t.invert_fg),
