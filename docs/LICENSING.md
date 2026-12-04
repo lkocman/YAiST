@@ -23,6 +23,7 @@ what ends up in the binaries, and what is only downloaded at runtime.
 | everything not listed below | Apache-2.0 | YAiST's own work |
 | `apps/yaist-gui/src/theme.rs`, `widgets.rs` | Apache-2.0 | adapted from the ArtCraft launcher (MIT OR Apache-2.0, used under Apache-2.0); both copyright holders in `REUSE.toml` |
 | `assets/fonts/*.ttf` | OFL-1.1 | Inter, Archivo, Geist Mono; texts in `assets/fonts/OFL-*.txt` |
+| `assets/art/maze/` | CC-BY-4.0 | the welcome screen's Geekos, drawn by maze (credit: "Artwork by maze", shown under the drawing); SVG sources and the PNGs YAiST shows; data files loaded at run time (installed to `/usr/share/yaist/art/maze/`), never compiled in |
 | `assets/art/sinking.svg` | **GPL-3.0-or-later** | the welcome screen's pirate Geeko, from openSUSE-welcome; a separate data file loaded at run time (installed to `/usr/share/yaist/art/`), never compiled into the binaries |
 | `assets/lucide/` | ISC (a few also MIT) | Lucide's icons for the Get involved page; the ones derived from Feather are MIT too (`assets/lucide/LICENSE`, `REUSE.toml`) |
 | `assets/brand/` | owners' marks | Kudos, the Kudos member badge, the Open Build Service, Matrix: read at run time from `/usr/share/yaist/brand`, never compiled in, and not in git until their licences are confirmed (`assets/brand/README.md`) |

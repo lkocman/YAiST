@@ -107,3 +107,9 @@ path = ["assets/lucide/at-sign.svg", "assets/lucide/calendar.svg", "assets/lucid
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors (https://lucide.dev)", "2013 Cole Bemis (https://feathericons.com)"]
 SPDX-License-Identifier = "ISC AND MIT"
+
+[[annotations]]
+path = "assets/art/maze/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 maze, an artist the YAiST team met at OpenAlt"
+SPDX-License-Identifier = "CC-BY-4.0"
