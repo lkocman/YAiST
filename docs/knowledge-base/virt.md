@@ -34,7 +34,7 @@ kvm.enable_virt_at_load=0
 
 A different report of VirtualBox not starting after an upgrade was traced to hardware video acceleration in the VM settings: turn it off in the VM configuration, and if that helps look at the host's video driver.
 
-In YAiST: "Boot → Add boot option" with `kvm.enable_virt_at_load=0` (snapshot taken first, effective after reboot).
+In YAiST: "Kernel and boot → Add boot option" with `kvm.enable_virt_at_load=0` (snapshot taken first, effective after reboot).
 
 Threads: [VirtualBox cannot boot Windows machine, VMX mode](https://forums.opensuse.org/t/181363), [Virtualbox not launching](https://forums.opensuse.org/t/184172)
 

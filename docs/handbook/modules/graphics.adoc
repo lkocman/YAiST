@@ -57,7 +57,7 @@ driver.
 nomodeset:: When the system started with the `nomodeset` boot option. It
 keeps every graphics driver from starting: the screen works, at one
 resolution and without acceleration, and NVIDIA's driver can't run. Once
-the driver is set up, remove it with *Boot → Remove boot option*
+the driver is set up, remove it with *Kernel and boot → Remove boot option*
 (<<boot.remove_option>>) and restart.
 mesa:: *check* when parts of Mesa come from outside openSUSE, such as a
 home project on the Open Build Service. If graphics misbehave, disable

@@ -59,7 +59,7 @@ Confidence: low (answered by a moderator, but only says where to report); review
 
 The os-prober entry GRUB generated for the other system's btrfs root had the wrong kernel path: the other distribution's own GRUB had `/@/boot/vmlinuz...` and openSUSE's had `/boot/vmlinuz...`, missing the subvolume. The answer called it a bug in openSUSE's os-prober handling of btrfs and advised opening a bug report. The small EFI partition was not the cause.
 
-In YAiST: Community → Report a problem prepares the Bugzilla report; Boot → Boot by default changes what boots first, but it cannot add a missing entry.
+In YAiST: Community → Report a problem prepares the Bugzilla report; Kernel and boot → Boot by default changes what boots first, but it cannot add a missing entry.
 
 Threads: [Add cachy os to grub on 100Mb Efi-partition](https://forums.opensuse.org/t/188433)
 
@@ -75,7 +75,7 @@ sudo blkid
 
 The thread does not say where the boot loader was installed; check the EFI partition is on the drive you keep.
 
-In YAiST: "Boot → Boot overview" shows the boot loader and kernels.
+In YAiST: "Kernel and boot → Boot overview" shows the boot loader and kernels.
 
 Threads: [Installed on nvme0, renamed nvme1](https://forums.opensuse.org/t/196082)
 

@@ -26,7 +26,7 @@ Confidence: medium (accepted, asker confirmed, but the answerer is not sure; Tum
 
 After a software update on Leap 16.0 the boot stopped with `systemd[1]: Failed to load SELinux policy: input/output error` and `freezing execution`. A way in: at the boot menu press `E`, set `selinux=0`, delete `security=selinux` from the line, and boot with `F10`. Then repeat, carefully and in order, every step of the openSUSE wiki's SELinux setup page. A fresh Leap 16.0 install should already be set up; an upgrade from an older Leap should not have touched SELinux. This only boots one time; the change in the boot menu is not permanent.
 
-In YAiST: helps: "Boot → Add boot option" / "Remove a boot option" for `selinux=` and `security=` once booted; "SELinux → Status".
+In YAiST: helps: "Kernel and boot → Add boot option" / "Remove a boot option" for `selinux=` and `security=` once booted; "SELinux → Status".
 
 Threads: [SELinux issue freezing startup](https://forums.opensuse.org/t/190619)
 

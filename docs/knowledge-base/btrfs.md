@@ -6,7 +6,7 @@ Btrfs and snapper came up 146 times over the past two years, mostly as the way o
 
 Since snapshot 20250123, which brought kernel 6.13, a user's mouse and keyboard froze while sound and video played on. Starting the older working kernel fixed it; the user then learned where the kernels are kept and kept the old one installed until choosing to remove it. Pick the older kernel in the GRUB menu (Advanced options), and make it the default if you want to stay on it.
 
-In YAiST: Boot → Kernels and Set the default boot entry; Troubleshoot → Collect logs logs for "freeze" for a bug report.
+In YAiST: Kernel and boot → Kernels and Set the default boot entry; Troubleshoot → Collect logs logs for "freeze" for a bug report.
 
 Threads: [System freezing/crashing since snapshot 20250123-0](https://forums.opensuse.org/t/182567)
 

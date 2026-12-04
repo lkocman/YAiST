@@ -1361,7 +1361,12 @@ You will get a note with the outcome.",
                     let reboot = self.sh.ctx.distro.transactional || std::path::Path::new("/run/reboot-needed").exists();
                     (format!("{} finished", spec.title), reboot)
                 };
-                let detail = if reboot { format!("{line}. We suggest rebooting now, to start using it.") } else { line };
+                let mut detail = if reboot { format!("{line}. We suggest rebooting now, to start using it.") } else { line };
+                // The old release's kernels usually go at that boot; if not,
+                // the health check says so and offers to remove them.
+                if spec.module() == "upgrade" {
+                    detail.push_str(" After the reboot, Kernel and boot → Boot overview checks that the old release's kernels are gone.");
+                }
                 FinishedBanner { title, detail, ok: true, reboot }
             }
             PlanStatus::Failed(_) => FinishedBanner {

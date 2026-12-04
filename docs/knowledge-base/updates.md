@@ -32,7 +32,7 @@ Confidence: high (accepted, asker confirmed, answer has 2 likes, Tumbleweed 2025
 
 The tainted message itself is not the cause (the poster had a stray symlink under /usr/bin). The suggestion that the asker followed was to change the kernel command line: set `splash=none`, remove `quiet` and add `plymouth.enable=0`, so the splash screen does not hide what hangs. The asker confirmed, but the thread does not say how the hang was resolved.
 
-In YAiST: Boot → Add boot option and Remove a boot option with a snapshot first.
+In YAiST: Kernel and boot → Add boot option and Remove a boot option with a snapshot first.
 
 Threads: [System is tainted : unmerged bin - boot hangs after update](https://forums.opensuse.org/t/180790)
 

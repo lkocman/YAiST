@@ -16,7 +16,7 @@ Confidence: medium (accepted, answered by a moderator with 2 likes, but written 
 
 The migration tool had been used with an option for Agama ticked; the system then hung at boot, and the 16.0 installer showed a black screen with a blinking cursor. What fixed it: a fresh install keeping `/home` and the other partitions, started with the `nomodeset` boot option to get Agama's web interface. The new system also needed `nomodeset` to boot with a usable screen (800x600 at best), so the display problem stayed open. Leap 16.0.
 
-In YAiST: helps: "Boot → Add boot option" (`nomodeset`); "Snapshots → Roll back" if the migration had taken a snapshot first.
+In YAiST: helps: "Kernel and boot → Add boot option" (`nomodeset`); "Snapshots → Roll back" if the migration had taken a snapshot first.
 
 Threads: [Migration to Leap 16.0 failed](https://forums.opensuse.org/t/189529)
 

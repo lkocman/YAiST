@@ -6,7 +6,7 @@ Kernel updates that break something come up in 268 topics over the past two year
 
 A new kernel can break out-of-tree drivers (NVIDIA, 6.12 in December 2024) or a graphics driver (AMD Radeon 9070/9060 with 7.1.6, white lines in video). What helped: pick the previous kernel in the GRUB menu (Advanced options), or roll back to the snapshot before the update, and wait for the fix; for the AMD case it was in kernel 7.1.8 (snapshot 20260812). Check the thread for your driver before running `zypper dup`.
 
-In YAiST: "Boot → Kernels" and "Boot → Boot by default" start the older kernel, "Snapshots → Roll back" goes back to before the update.
+In YAiST: "Kernel and boot → Kernels" and "Kernel and boot → Boot by default" start the older kernel, "Snapshots → Roll back" goes back to before the update.
 
 Threads: [No GUI on boot with kernel 6.12 and CUDA](https://forums.opensuse.org/t/181277), [Kernel 7.1.6 glitching on 9070/9060](https://forums.opensuse.org/t/195365)
 
@@ -22,7 +22,7 @@ kvm.enable_virt_at_load=0
 
 Caveat: later VirtualBox versions may not need it; and the option stops KVM (virt-manager) from using virtualisation at the same time as VirtualBox.
 
-In YAiST: "Boot → Add boot option" (fixes).
+In YAiST: "Kernel and boot → Add boot option" (fixes).
 
 Threads: [VirtualBox cannot boot Windows VM, VMX mode](https://forums.opensuse.org/t/181363)
 

@@ -8,7 +8,7 @@ The "tainted" note itself was only something the poster noticed in the journal; 
 
 Remove `quiet`, set `splash=none` and add `plymouth.enable=0` to the kernel command line (YaST: Boot Loader → Kernel Parameters → Optional Kernel Command Line Parameter), then reboot and read where it stops. Booting a previous snapshot is the usual way back to a working system.
 
-In YAiST: "Boot → Remove boot option" for `quiet` and `splash`, "Boot → Add boot option" for `splash=none` and `plymouth.enable=0` (takes a snapshot first). "Troubleshoot → Collect logs (Freeze) or hang" collects the previous boot's log.
+In YAiST: "Kernel and boot → Remove boot option" for `quiet` and `splash`, "Kernel and boot → Add boot option" for `splash=none` and `plymouth.enable=0` (takes a snapshot first). "Troubleshoot → Collect logs (Freeze) or hang" collects the previous boot's log.
 
 Threads: [System is tainted: unmerged bin](https://forums.opensuse.org/t/180790)
 

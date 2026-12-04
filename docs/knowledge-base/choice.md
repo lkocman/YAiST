@@ -33,7 +33,7 @@ sudo dracut --force
 
 The login screen now appears after a wait on a grey screen. Caveat: this hides the cause rather than finding it.
 
-In YAiST: "Boot → Add boot option" (fixes: it also updates the boot loader); "Troubleshoot → Collect logs (boot)" gathers the boot errors.
+In YAiST: "Kernel and boot → Add boot option" (fixes: it also updates the boot loader); "Troubleshoot → Collect logs (boot)" gathers the boot errors.
 
 Threads: [Help & advice on system recovery](https://forums.opensuse.org/t/196909)
 

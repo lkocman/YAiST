@@ -283,7 +283,7 @@ migrate-rolling tumbleweed|slowroll [repo-alias-to-disable …]
 migrate-sle <email> <regcode-file> [repo-alias-to-disable …]
 nvidia-setup leap|tumbleweed
 codecs-packman
-boot-repair                      (initrds and the boot menu; Boot → Repair boot files)
+boot-repair                      (initrds and the boot menu; Kernel and boot → Repair boot files)
 logs <section>[@<boot>] …        (reads the journal and zypper logs; Troubleshoot)
 selinux-set-mode enforcing|permissive
 selinux-allow-port <type> <port> tcp|udp | selinux-label-path <path> <type>

@@ -1,5 +1,5 @@
 [[boot]]
-== Boot
+== Kernel and boot
 
 When the computer starts, the *boot loader* (GRUB on most openSUSE
 installations) shows a menu and starts a *kernel*, the core of Linux, with
@@ -19,6 +19,7 @@ In this chapter you will learn:
 * why the computer may not start after an update, and how to repair it,
 * which kernels are installed, which one runs and which one starts by default,
 * how to make another kernel the default, or remove one you don't need,
+* how to remove old kernels, for example the ones left after an upgrade,
 * how to add or remove a boot option, and which ones are worth knowing,
 * how to turn on crash dumps, so that a kernel crash can be reported.
 
@@ -89,7 +90,17 @@ kernels zypper keeps, and whether crash dumps are on.
 
 *Kernels zypper keeps* is `multiversion.kernels` in zypper's configuration:
 by default `latest,latest-1,running`, the two newest kernels and the one
-that runs. Older kernels are removed by zypper itself after updates.
+that runs. Older kernels are removed at the next boot after a kernel
+update (`purge-kernels.service`), but not on immutable systems, where the
+root is read-only. On Leap 16.1 the configuration is
+`/usr/etc/zypp/zypp.conf`; your own setting goes in a file in
+`/etc/zypp/zypp.conf.d/`.
+
+When kernels zypper wouldn't keep are still installed, such as the old
+release's kernels after an upgrade from Leap 16.0 to 16.1, the overview
+says so under *Old kernels*, and *Next step* points to *Remove old
+kernels*. After an upgrade, the "upgrade finished" banner reminds you to
+look here once you've rebooted.
 
 With grub2-bls and systemd-boot the EFI system partition is readable by
 the administrator only, so YAiST can't check the boot entries without a
@@ -125,7 +136,9 @@ zypper needs-rebooting
 The panel lists every installed kernel, newest first, with its package and
 its entry in the boot menu. *running* marks the kernel the system runs now
 (`uname -r`), *default* the one the boot menu starts unless you pick
-another. A new kernel from an update is used from the next boot.
+another, and *old* the ones *Remove old kernels* would take (*old, from
+Leap 16.0* when it comes from an earlier release). A new kernel from an
+update is used from the next boot.
 
 // BEGIN GENERATED boot.kernels -- written by `yaist docs` from the module's code; edit the code, not this block
 [[boot.kernels]]
@@ -271,6 +284,44 @@ sudo reboot
 ----
 sudo transactional-update --continue run update-bootloader --del-option OPTION --config
 sudo reboot
+----
+****
+// END GENERATED
+
+[[boot-purge]]
+=== Remove old kernels
+
+Removes every kernel zypper doesn't keep, in one go (`zypper
+purge-kernels`): it keeps what *Kernels zypper keeps* says, usually the two
+newest and the running one, and removes the rest. Use it after an upgrade
+when the old release's kernels are still there, or when `/boot` or the EFI
+system partition is getting full. The kernel list marks what goes as
+*old*; if nothing is old, YAiST says there is nothing to remove. The
+running kernel always stays. On immutable systems the removal happens in a
+new snapshot, used from the next boot.
+
+Kernels for drivers built as kernel modules (KMPs, such as NVIDIA's or
+VirtualBox's) can hold on to the kernel they were built for; zypper then
+keeps it.
+
+// BEGIN GENERATED boot.purge_kernels -- written by `yaist docs` from the module's code; edit the code, not this block
+[[boot.purge_kernels]]
+[.operation]
+****
+Remove the kernels zypper doesn't keep (zypper purge-kernels): it keeps what multiversion.kernels says (usually the newest, the one before and the running one) and removes the rest, such as those left from before an upgrade (Leap 16.0 kernels on 16.1). Frees space in /boot or the EFI system partition. Lists what goes and what stays first; on immutable systems it runs in a new snapshot.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo zypper purge-kernels   # keeps what multiversion.kernels says
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue run zypper --non-interactive purge-kernels
 ----
 ****
 // END GENERATED
@@ -489,9 +540,9 @@ sudo tukit reboot auto
 
 // BEGIN GENERATED boot -- written by `yaist docs` from the module's code; edit the code, not this block
 [[boot-at-a-glance]]
-=== Boot at a glance
+=== Kernel and boot at a glance
 
-.Boot: every operation
+.Kernel and boot: every operation
 [cols="3,2",options="header"]
 |===
 |Operation |Runs
@@ -500,6 +551,7 @@ sudo tukit reboot auto
 |<<boot.set_default,Boot by default>> |after you confirm
 |<<boot.add_option,Add boot option>> |after you confirm (hard to undo)
 |<<boot.remove_option,Remove boot option>> |after you confirm (hard to undo)
+|<<boot.purge_kernels,Remove old kernels>> |after you confirm
 |<<boot.remove_kernel,Remove kernel>> |after you confirm (hard to undo)
 |<<boot.enable_kdump,Enable crash dumps>> |after you confirm
 |<<boot.repair,Repair boot files>> |after you confirm (hard to undo)

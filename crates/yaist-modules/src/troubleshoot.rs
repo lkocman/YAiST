@@ -69,7 +69,7 @@ const BOOT: Param = Param::text("boot", "Which boot: 0 is this one, -1 the one b
 
 /// Where to go when something broke with an update: Boot's repair and
 /// Snapshots' rollback.
-const AFTER_UPDATE_STEPS: &str = "If it started with an update: Boot → Boot overview (/boot overview) says whether the update finished and what is missing; Boot → Repair boot files (/boot repair) rebuilds the initrds and the boot menu; Snapshots (/snapshots list) shows the snapshot taken before the update, and Roll back (/snapshots rollback <number>) returns to it. If the system doesn't start at all, pick that snapshot in the boot menu (Start bootloader from a read-only snapshot) first, then roll back.";
+const AFTER_UPDATE_STEPS: &str = "If it started with an update: Kernel and boot → Boot overview (/boot overview) says whether the update finished and what is missing; Kernel and boot → Repair boot files (/boot repair) rebuilds the initrds and the boot menu; Snapshots (/snapshots list) shows the snapshot taken before the update, and Roll back (/snapshots rollback <number>) returns to it. If the system doesn't start at all, pick that snapshot in the boot menu (Start bootloader from a read-only snapshot) first, then roll back.";
 
 /// Why reading asks for a password, for errors and descriptions.
 const WHY_PASSWORD: &str = "the system logs are readable by administrators only; nothing is changed";
@@ -1159,7 +1159,7 @@ async fn overview(ctx: &Context) -> Result<Output> {
                     d.push_str(&format!("{}. ", capitalize(&h.problems.join("; "))));
                     match h.steps.first() {
                         Some(step) => d.push_str(&format!("Next: {step}")),
-                        None => d.push_str("Next: Boot → Repair boot files, or Snapshots → Roll back to the snapshot before the update."),
+                        None => d.push_str("Next: Kernel and boot → Repair boot files, or Snapshots → Roll back to the snapshot before the update."),
                     }
                     ("check".into(), d)
                 }
