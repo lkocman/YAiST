@@ -104,6 +104,18 @@ through HPLIP, like YaST's printer module), Snapshots (snapper: compare, create,
 (Tumbleweed/Slowroll: `zypper dup`; Leap: move to a newer release with the
 repositories switched to it, like opensuse-migration-tool).
 
+## How it works
+
+- **Rust,** in one workspace. Every module declares **actions**: an id, a title, a risk level (read, change, dangerous) and typed parameters. The same actions drive the panels, the `/commands` and the assistant's tool calls; the handbook's terminal commands are generated from them too.
+- **Crates:** `yaist-core` (actions, validation, running commands, D-Bus through zbus), `yaist-modules` (the modules and the knowledge base), `yaist-agent` (the assistant), `yaist-ui` (the session both clients share).
+- **Clients:** the window is [egui](https://github.com/emilk/egui)/eframe (OpenGL, Wayland and X11), the terminal UI [ratatui](https://ratatui.rs); the same layout in both. `yaist run` and `yaist ask` work from a shell.
+- **Safety:** reading runs as you. A change becomes a plan you confirm, with the commands it stands for. Root comes only through polkit: D-Bus calls the services check themselves, pkexec for single commands, and `yaist-helper` for multi-step changes (upgrades, snapper), which runs one fixed operation per call and checks every argument again.
+- **The model:** Qwen3-4B-Instruct-2507 (GGUF, Q4_K_M) on llama.cpp's `llama-server` with Vulkan, from the `yaist-offline` package, through the OpenAI-compatible API with tool calling and a 32k context. It uses the discrete GPU (through switcheroo on machines with two), or the CPU when there is none, and says so. Nothing leaves the machine.
+- **The knowledge base** is Markdown built from forum threads and project documentation, compiled in and searched locally.
+- **Packaging:** the packages are git repositories on src.opensuse.org, built in the Open Build Service project home:lkocman:YAiST; a bot proposes the new snapshot after every change here.
+
+More: [PLAN.md](PLAN.md) (design and security model), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (building and settings), [docs/SYSTEM-INTERFACES.md](docs/SYSTEM-INTERFACES.md) (what YAiST runs and calls).
+
 ## Installing
 
 Packages are built in the OBS project
