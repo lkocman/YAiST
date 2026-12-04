@@ -22,7 +22,7 @@ Update the firmware first when the boot entry is lost. Check the version with:
 sudo dmidecode | grep -A3 "BIOS Information"
 ```
 
-In YAiST: Boot → Boot overview shows the loader and entries; updating firmware is not yet.
+In YAiST: Kernel and boot → Boot overview shows the loader and entries; updating firmware is not yet.
 
 Threads: [GRUB fallido en OpenSUSE Tumbleweed](https://forums.opensuse.org/t/189517), [Old HP laptop shows only GRUB after install](https://forums.opensuse.org/t/196142)
 
@@ -56,7 +56,7 @@ Confidence: high (accepted, asker confirmed, answer has 3 likes, vendor informat
 
 After a Slowroll update that hung, the T400's Wi-Fi adapter was no longer found (it still worked in Windows). Per the bug report, a kernel patch was tested and went into the next kernel update. Boot an older kernel until it arrives, then update.
 
-In YAiST: Troubleshoot → Collect logs logs for "network"; Boot → Boot by default for the older kernel.
+In YAiST: Troubleshoot → Collect logs logs for "network"; Kernel and boot → Boot by default for the older kernel.
 
 Threads: [Thinkpad T400 kein WLAN mehr](https://forums.opensuse.org/t/190427)
 

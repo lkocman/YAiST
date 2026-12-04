@@ -550,7 +550,7 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
                 ["vulkan", "installed", "Vulkan (Mesa) for Intel: games, Steam and the AI assistant can use the GPU"],
                 ["session", "wayland", "Wayland session"],
                 ["displays", "connected", "eDP-1 1920x1080, HDMI-A-1 2560x1440"],
-                ["kernel module", "broken", "The running kernel 6.17.1-1-default has no NVIDIA kernel module, so the driver can't start. This happens when a kernel update arrives before the matching driver: update the system again (the driver usually follows soon), or start the previous kernel from the boot menu (Boot → Boot by default keeps it). Set up driver installs the module again"],
+                ["kernel module", "broken", "The running kernel 6.17.1-1-default has no NVIDIA kernel module, so the driver can't start. This happens when a kernel update arrives before the matching driver: update the system again (the driver usually follows soon), or start the previous kernel from the boot menu (Kernel and boot → Boot by default keeps it). Set up driver installs the module again"],
                 ["secure boot", "check", "Secure Boot is on and a key waits to be enrolled. At the next boot a blue screen (MOK manager) appears: choose Enroll MOK, Continue, Yes, type the password that was set for it, then reboot. Until the key is enrolled, Secure Boot refuses to load the driver"],
                 ["driver hold", "no", "Updates bring newer NVIDIA drivers. Hold driver version keeps this one"],
                 ["mesa", "ok", "Mesa comes from openSUSE"],

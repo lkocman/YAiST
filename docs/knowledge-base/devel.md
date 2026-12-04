@@ -10,7 +10,7 @@ With the legacy 470 driver (G05) the kernel module package failed with depmod er
 sudo zypper dup
 ```
 
-In YAiST: Packages → Update system; Boot → Boot by default for an older kernel if the driver is still missing.
+In YAiST: Packages → Update system; Kernel and boot → Boot by default for an older kernel if the driver is still missing.
 
 Threads: [Nvidia G05 driver compile fail, X11 start fail following zypper dup](https://forums.opensuse.org/t/184378)
 

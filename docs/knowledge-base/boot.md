@@ -6,7 +6,7 @@ Boot problems (GRUB, UEFI, Secure Boot, emergency mode, dual boot) came up in 62
 
 Windows was installed for EFI booting, but openSUSE was installed in legacy BIOS mode. The two don't work together. Boot the openSUSE installer in UEFI mode (check the firmware's boot mode and the USB stick entry marked UEFI) and install again in that mode, so it uses the same EFI system partition as Windows. Editing `/etc/grub.d/40_custom` did not help the person who asked. The answer names the cause; it does not list the reinstall steps. Seen on Leap 15.6.
 
-In YAiST: not yet: it would need to detect the legacy/EFI mismatch and guide a reinstall. "Boot → Boot overview" shows the boot loader and boot options.
+In YAiST: not yet: it would need to detect the legacy/EFI mismatch and guide a reinstall. "Kernel and boot → Boot overview" shows the boot loader and boot options.
 
 Threads: [Windows 11 / openSUSE dual boot, Windows invisible](https://forums.opensuse.org/t/181762)
 
@@ -16,7 +16,7 @@ Confidence: medium (accepted, answered by a moderator, asker confirmed, but Leap
 
 Kernel 6.12 turned on KVM's virtualization at load, which locks VirtualBox out (VERR_VMX_IN_VMX_ROOT_MODE). The fix people used is the kernel boot option `kvm.enable_virt_at_load=0`, added to the boot line (the thread edited `/etc/default/grub`). Reboot afterwards. It affects VirtualBox 7.1.4 and the kernel in Tumbleweed at the end of 2024; newer VirtualBox versions may not need it. Running VMs in KVM and VirtualBox at the same time is not possible with this option off for KVM.
 
-In YAiST: helps: "Boot → Add boot option" with `kvm.enable_virt_at_load=0`. It takes a snapshot first and applies after a reboot.
+In YAiST: helps: "Kernel and boot → Add boot option" with `kvm.enable_virt_at_load=0`. It takes a snapshot first and applies after a reboot.
 
 Threads: [VirtualBox: cannot operate in VMX mode](https://forums.opensuse.org/t/181363)
 
@@ -36,7 +36,7 @@ Confidence: low (accepted, but the answer is a thank-you after a reinstall; Leap
 
 The asker saw the hang after an update and found the "tainted: unmerged bin" message in the journal. What people tried: changing the splash/quiet kernel options (`splash=none`, removing `quiet`, adding `plymouth.enable=0`) so the real messages are visible. The thread does not show what fixed the hang itself, so this is open.
 
-In YAiST: helps: "Boot → Add boot option" / "Remove a boot option" for these options; "Troubleshoot → Boot log" to read the log.
+In YAiST: helps: "Kernel and boot → Add boot option" / "Remove a boot option" for these options; "Troubleshoot → Boot log" to read the log.
 
 Threads: [System is tainted: unmerged bin, boot hangs](https://forums.opensuse.org/t/180790)
 

@@ -98,7 +98,7 @@ impl Level {
             )),
             Level::Unknown => Some(
                 "YAiST can't tell whether a soft reboot is enough: nothing records what the last updates need. Turn it on \
-(Boot → Turn on soft reboot); after the next update it knows. Until then, use System → Reboot."
+(Kernel and boot → Turn on soft reboot); after the next update it knows. Until then, use System → Reboot."
                     .into(),
             ),
         }

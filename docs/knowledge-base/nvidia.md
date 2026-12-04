@@ -6,7 +6,7 @@ NVIDIA problems are the most common hardware topic on the forum: 434 topics over
 
 On Tumbleweed a new kernel (6.18 in December 2025, 7.0 in April 2026) can arrive before the matching NVIDIA kernel module works with it. The usual symptom is a black screen as soon as the nvidia module loads, or a system that no longer reaches the desktop. What helped: boot the previous kernel from the GRUB menu (Advanced options) or roll back to the snapshot from before the update, hold off on further updates, then update again once a fixed driver (`nvidia-open-driver-G06-signed-kmp-default`) or snapshot is out. One thread was fixed in the 20260529 snapshot, another by driver 580.119.02.
 
-In YAiST: "Graphics → Graphics status" tells whether the running kernel has no NVIDIA module; "Snapshots → Roll back" (roll back to the snapshot "before ..." the update), "Boot → Kernels" and "Boot → Boot by default" to start the older kernel, "Packages → Update system" once the fix is out.
+In YAiST: "Graphics → Graphics status" tells whether the running kernel has no NVIDIA module; "Snapshots → Roll back" (roll back to the snapshot "before ..." the update), "Kernel and boot → Kernels" and "Kernel and boot → Boot by default" to start the older kernel, "Packages → Update system" once the fix is out.
 
 Threads: [Black screen after 20260428](https://forums.opensuse.org/t/193454), [Drivers after kernel update to 6.18](https://forums.opensuse.org/t/190209)
 

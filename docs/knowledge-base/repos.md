@@ -58,7 +58,7 @@ Confidence: medium (accepted, 2 likes, but a transient snapshot problem from Oct
 
 In December 2024 a user with NVIDIA's open CUDA driver got no GUI on the new Tumbleweed kernel 6.12 but could use TTY2; booting kernel 6.11 worked. The suspected cause was an upstream NVIDIA open module issue with kernel 6.12 whose patches were not yet applied. It is a warning, not a fix: choose the older kernel at the boot menu until the driver catches up.
 
-In YAiST: Boot → Boot by default with the entry from Boot → Kernels.
+In YAiST: Kernel and boot → Boot by default with the entry from Kernel and boot → Kernels.
 
 Threads: [No GUI on boot with new kernel 6.12 and CUDA repository](https://forums.opensuse.org/t/181277)
 

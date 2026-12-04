@@ -107,11 +107,11 @@ computer starts badly, or starts an old kernel, or something stopped
 working, right after an update. When the row says *check*, it names what
 did not finish and the next step. In general:
 
-. Look at <<boot.overview,Boot → Boot overview>>: it says whether the
+. Look at <<boot.overview,Kernel and boot → Boot overview>>: it says whether the
   update finished and what is missing.
 . If a package step failed or packages are installed twice, run the update
   again (*Packages → Update system*): zypper finishes what was left.
-. Rebuild the boot files with <<boot.repair,Boot → Repair boot files>>.
+. Rebuild the boot files with <<boot.repair,Kernel and boot → Repair boot files>>.
   It takes a snapshot first.
 . If that does not help, go back: <<snapshots,Snapshots>> lists the
   snapshot zypper took before the update, and *Roll back* returns to it.

@@ -15,7 +15,7 @@ sudo update-bootloader --config
 
 Use the numbers from your own `efibootmgr` output; `blkid` shows which partition openSUSE uses. The new menu has a Windows entry only if `os-prober` (run as root) sees Windows. Caveat: do not delete entries you cannot identify.
 
-In YAiST: not yet: boot-order changes with efibootmgr and regenerating the menu. "Boot → Boot overview" shows the boot loader and entries.
+In YAiST: not yet: boot-order changes with efibootmgr and regenerating the menu. "Kernel and boot → Boot overview" shows the boot loader and entries.
 
 Threads: [Boot entry for Windows is missing](https://forums.opensuse.org/t/193030)
 

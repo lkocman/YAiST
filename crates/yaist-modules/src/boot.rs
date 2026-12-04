@@ -94,6 +94,14 @@ const REMOVE_OPTION: ActionSpec = ActionSpec {
     params: &[OPTION],
 };
 
+const PURGE_KERNELS: ActionSpec = ActionSpec {
+    id: "boot.purge_kernels",
+    title: "Remove old kernels",
+    description: "Remove the kernels zypper doesn't keep (zypper purge-kernels): it keeps what multiversion.kernels says (usually the newest, the one before and the running one) and removes the rest, such as those left from before an upgrade (Leap 16.0 kernels on 16.1). Frees space in /boot or the EFI system partition. Lists what goes and what stays first; on immutable systems it runs in a new snapshot.",
+    risk: Risk::Change,
+    params: &[],
+};
+
 const REMOVE_KERNEL: ActionSpec = ActionSpec {
     id: "boot.remove_kernel",
     title: "Remove kernel",
@@ -121,7 +129,7 @@ const ENABLE_KDUMP: ActionSpec = ActionSpec {
 pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "boot",
-        title: "Boot",
+        title: "Kernel and boot",
         tagline: "Kernels and boot options",
         overview: KERNELS.id,
         row_actions: &[SET_DEFAULT.id, REMOVE_KERNEL.id],
@@ -151,6 +159,20 @@ pub fn register(reg: &mut Registry) {
     reg.action(ADD_OPTION, |ctx, args| async move { set_option(&ctx, args.str("option"), true).await });
     reg.action(REMOVE_OPTION, |ctx, args| async move { set_option(&ctx, args.str("option"), false).await });
 
+    reg.action(PURGE_KERNELS, |ctx, _| async move { purge(&ctx).await });
+    reg.already_done(PURGE_KERNELS.id, |ctx, _| async move {
+        let kernels = installed_kernels(&ctx).await;
+        let gone = purge_plan(&kernels, &running_kernel(), &multiversion_kernels())?;
+        gone.is_empty()
+            .then(|| format!("no old kernel to remove: the {} installed are the ones zypper keeps ({})", kernels.len(), multiversion_kernels()))
+    });
+    reg.shell(PURGE_KERNELS.id, |_, d| {
+        vec![if d.transactional {
+            "sudo transactional-update --continue run zypper --non-interactive purge-kernels".into()
+        } else {
+            "sudo zypper purge-kernels   # keeps what multiversion.kernels says".into()
+        }]
+    });
     reg.action(REMOVE_KERNEL, |ctx, args| async move {
         let version = args.str("version");
         let package = removable(&ctx, version).await?;
@@ -387,7 +409,7 @@ async fn set_option(ctx: &Context, opt: &str, add: bool) -> Result<Output> {
     let snapshot = if ctx.distro.transactional { None } else { snapshot_first(ctx, &format!("before boot option {opt}")).await? };
     change(ctx, &[if add { "--add-option" } else { "--del-option" }, opt, "--config"]).await.map_err(|e| {
         // pbl edits the options before it rewrites the boot menu.
-        anyhow!("{e:#}\nThe boot options may have changed without the boot menu being rewritten; check Boot → Boot overview")
+        anyhow!("{e:#}\nThe boot options may have changed without the boot menu being rewritten; check Kernel and boot → Boot overview")
     })?;
     let after = if ctx.distro.transactional { apply_option(&before, opt, add) } else { default_settings(ctx).await.append };
     let snap = match snapshot {
@@ -881,12 +903,101 @@ fn old_kernels(kernels: &[Kernel], running: &str, default: Option<&str>) -> Vec<
     kernels.iter().skip(1).filter(|k| k.version != running && Some(k.version.as_str()) != default).map(|k| k.version.clone()).collect()
 }
 
+/// The kernels `zypper purge-kernels` would remove, by `multiversion.kernels`
+/// (`spec`): per kernel package (default, longterm, …), newest first, it
+/// keeps `latest`, `latest-N`, `oldest`, `oldest+N`, `running` and versions
+/// named outright. The running kernel always stays, as do kernels no
+/// package owns. None when the spec has a word YAiST doesn't know.
+fn purge_plan(kernels: &[Kernel], running: &str, spec: &str) -> Option<Vec<String>> {
+    let tokens: Vec<&str> = spec.split(',').map(str::trim).filter(|t| !t.is_empty()).collect();
+    if tokens.is_empty() || spec.starts_with("not set") {
+        // Unset, zypper keeps only the newest of each.
+        return purge_plan(kernels, running, "latest,running");
+    }
+    let name = |k: &Kernel| k.package.as_deref().and_then(|p| p.split_once('=')).map(|(n, _)| n.to_owned());
+    let mut names: Vec<String> = kernels.iter().filter_map(name).collect();
+    names.sort();
+    names.dedup();
+    let mut gone = Vec::new();
+    for n in names {
+        let group: Vec<&Kernel> = kernels.iter().filter(|k| name(k).as_deref() == Some(n.as_str())).collect();
+        let last = group.len() - 1;
+        let mut keep = vec![false; group.len()];
+        for t in &tokens {
+            let index = match *t {
+                "running" => continue,
+                "latest" => Some(0),
+                "oldest" => Some(last),
+                t if t.starts_with("latest-") => t["latest-".len()..].parse::<usize>().ok().filter(|&n| n <= last),
+                t if t.starts_with("oldest+") => t["oldest+".len()..].parse::<usize>().ok().and_then(|n| last.checked_sub(n)),
+                // A version named outright, in uname or package form.
+                t if t.starts_with(|c: char| c.is_ascii_digit()) => {
+                    for (i, k) in group.iter().enumerate() {
+                        let pkg = k.package.as_deref().and_then(|p| p.split_once('=')).map_or("", |(_, v)| v);
+                        if k.version.starts_with(t) || pkg.starts_with(t) {
+                            keep[i] = true;
+                        }
+                    }
+                    continue;
+                }
+                _ => return None,
+            };
+            if let Some(i) = index {
+                keep[i] = true;
+            }
+        }
+        for (i, k) in group.iter().enumerate() {
+            if !keep[i] && k.version != running {
+                gone.push(k.version.clone());
+            }
+        }
+    }
+    Some(gone)
+}
+
+/// The release a Leap kernel was built for, from its version
+/// (6.12.0-160000.5-default: Leap 16.0); None for other kernels.
+fn leap_release(version: &str) -> Option<(u32, u32)> {
+    let release: u32 = version.split('-').nth(1)?.split('.').next()?.parse().ok()?;
+    (release >= 150_000).then_some((release / 10_000, (release % 10_000) / 100))
+}
+
+/// "from Leap 16.0" for a kernel of an older Leap release than `distro`'s.
+fn older_release(version: &str, distro: &yaist_core::Distro) -> Option<String> {
+    if distro.rolling || distro.id != "opensuse-leap" {
+        return None;
+    }
+    let (major, minor) = leap_release(version)?;
+    let (want_major, want_minor) = distro.version.split_once('.').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))?;
+    ((major, minor) < (want_major, want_minor)).then(|| format!("from Leap {major}.{minor}"))
+}
+
+/// Removes the kernels zypper doesn't keep.
+async fn purge(ctx: &Context) -> Result<Output> {
+    let kernels = installed_kernels(ctx).await;
+    let spec = multiversion_kernels();
+    let gone = purge_plan(&kernels, &running_kernel(), &spec).unwrap_or_default();
+    if ctx.distro.transactional {
+        zypper::transactional(ctx, &["run", "/usr/bin/zypper", "--non-interactive", "purge-kernels"]).await?;
+    } else {
+        zypper::change(ctx, &["purge-kernels"]).await?;
+    }
+    let left: Vec<String> = if ctx.distro.transactional {
+        kernels.iter().map(|k| k.version.clone()).filter(|v| !gone.contains(v)).collect()
+    } else {
+        installed_kernels(ctx).await.into_iter().map(|k| k.version).collect()
+    };
+    let removed = if gone.is_empty() { "zypper found nothing to remove".to_owned() } else { format!("removed {}", gone.join(", ")) };
+    let when = if ctx.distro.transactional { " (in a new snapshot: reboot to use it)" } else { "" };
+    Ok(Output::Done(format!("Old kernels: {removed}{when}. Kept: {} ({spec})", left.join(", "))))
+}
+
 fn remove_kernels_hint(old: &[String]) -> String {
     if old.is_empty() {
         "no kernel can go: only the running, the default and the newest are installed".into()
     } else {
         format!(
-            "remove kernels you don't need with Boot → Remove kernel ({})",
+            "remove kernels you don't need with Kernel and boot → Remove kernel ({})",
             old.iter().map(|v| format!("/boot remove-kernel {v}")).collect::<Vec<_>>().join(", ")
         )
     }
@@ -923,6 +1034,26 @@ async fn health_of(ctx: &Context, loader: &str, defaults: &Defaults, entries: &[
     let running = running_kernel();
     let default = default_kernel(loader, defaults, entries);
     let old = old_kernels(kernels, &running, default.as_deref());
+    // Kernels zypper wouldn't keep, e.g. left from before an upgrade: the
+    // boot-time purge (purge-kernels.service) removes them unless the root
+    // is read-only (immutable) or it didn't run.
+    let spec = multiversion_kernels();
+    if let Some(gone) = purge_plan(kernels, &running, &spec).filter(|g| !g.is_empty()) {
+        let older = gone.iter().filter(|v| older_release(v, &ctx.distro).is_some()).count();
+        let what = if older > 0 {
+            format!("{} old kernels, {older} of them from an earlier release", gone.len())
+        } else {
+            format!("{} old kernels", gone.len())
+        };
+        facts.push(("Old kernels".to_owned(), format!("{what}: {}", gone.join(", "))));
+        if Path::new("/boot/do_purge_kernels").exists() && !ctx.distro.transactional {
+            steps.push(format!(
+                "{what} go at the next boot by themselves (purge-kernels.service); Kernel and boot → Remove old kernels removes them now."
+            ));
+        } else {
+            steps.push(format!("{what} are still installed: Kernel and boot → Remove old kernels removes them ({spec})."));
+        }
+    }
 
     let mut mode = if efi { "UEFI".to_owned() } else { "legacy BIOS".to_owned() };
     if efi && loader == "grub2" {
@@ -1055,11 +1186,11 @@ async fn health_of(ctx: &Context, loader: &str, defaults: &Defaults, entries: &[
             steps.push("Run the update again (Packages → Update system): zypper finishes what was left.".into());
         }
         steps.push(
-            "Rebuild the initrds and the boot menu with Boot → Repair boot files (/boot repair). If the system doesn't start, pick the snapshot from before the update in the boot menu (Start bootloader from a read-only snapshot), then Snapshots → Roll back."
+            "Rebuild the initrds and the boot menu with Kernel and boot → Repair boot files (/boot repair). If the system doesn't start, pick the snapshot from before the update in the boot menu (Start bootloader from a read-only snapshot), then Snapshots → Roll back."
                 .into(),
         );
     } else if !notes.is_empty() {
-        steps.push("Reboot to start the updated system. If it doesn't start, choose the previous kernel in the boot menu (Advanced options), then Boot → Repair boot files.".into());
+        steps.push("Reboot to start the updated system. If it doesn't start, choose the previous kernel in the boot menu (Advanced options), then Kernel and boot → Repair boot files.".into());
     }
     problems.extend(update_problems);
     Health { facts, problems, steps, last_change: last }
@@ -1143,15 +1274,21 @@ async fn kernels_table(ctx: &Context) -> Result<Output> {
     let distributor = if is_grub(&loader) { grub_distributor() } else { String::new() };
     let running = running_kernel();
     let default = default_kernel(&loader, &defaults, &entries);
+    let kernels = installed_kernels(ctx).await;
+    let gone = purge_plan(&kernels, &running, &multiversion_kernels()).unwrap_or_default();
     let mut t =
         Table::new(&[("version", "Kernel"), ("state", "State"), ("package", "Package"), ("entry", "Boot entry")]).essential(&["version", "state"]);
-    for k in installed_kernels(ctx).await {
-        let mut state = Vec::new();
+    for k in kernels {
+        let mut state: Vec<String> = Vec::new();
         if k.version == running {
-            state.push("running");
+            state.push("running".into());
         }
         if default.as_deref() == Some(k.version.as_str()) {
-            state.push("default");
+            state.push("default".into());
+        }
+        // What Remove old kernels would take, and why it's old.
+        if gone.contains(&k.version) {
+            state.push(older_release(&k.version, &ctx.distro).map_or_else(|| "old".to_owned(), |r| format!("old, {r}")));
         }
         let entry = entry_for(&loader, &k.version, &distributor, &entries).unwrap_or_default();
         t.push(vec![k.version, state.join(", "), k.package.unwrap_or_default(), entry]);
@@ -1311,6 +1448,42 @@ mod tests {
         assert_eq!(old_kernels(&kernels, "6.12.9-1-default", Some("6.12.8-1-default")), ["6.12.7-1-default"]);
         assert!(remove_kernels_hint(&[]).starts_with("no kernel can go"));
         assert!(remove_kernels_hint(&["6.12.7-1-default".into()]).contains("/boot remove-kernel 6.12.7-1-default"));
+    }
+
+    #[test]
+    fn purge_keeps_what_multiversion_says() {
+        let k = |v: &str, p: &str| Kernel { version: v.into(), package: Some(p.into()) };
+        // After 16.0 -> 16.1: two 16.1 kernels and two left from 16.0.
+        let kernels = [
+            k("6.12.0-160100.9-default", "kernel-default=6.12.0-160100.9.1"),
+            k("6.12.0-160100.8-default", "kernel-default=6.12.0-160100.8.1"),
+            k("6.12.0-160000.27-default", "kernel-default=6.12.0-160000.27.1"),
+            k("6.12.0-160000.5-default", "kernel-default=6.12.0-160000.5.1"),
+        ];
+        let run = "6.12.0-160100.9-default";
+        assert_eq!(purge_plan(&kernels, run, "latest,latest-1,running").unwrap(), ["6.12.0-160000.27-default", "6.12.0-160000.5-default"]);
+        assert_eq!(purge_plan(&kernels, run, "latest,running").unwrap().len(), 3);
+        assert_eq!(purge_plan(&kernels, run, "oldest,latest").unwrap(), ["6.12.0-160100.8-default", "6.12.0-160000.27-default"]);
+        assert_eq!(purge_plan(&kernels, run, "latest,6.12.0-160000.5").unwrap().len(), 2, "an explicit version stays");
+        // The running kernel always stays, even an old one.
+        assert!(!purge_plan(&kernels, "6.12.0-160000.5-default", "latest").unwrap().contains(&"6.12.0-160000.5-default".to_owned()));
+        // Unset: only the newest (and the running one).
+        assert_eq!(purge_plan(&kernels, run, "not set (zypper keeps only the newest kernel)").unwrap().len(), 3);
+        // Flavours count separately: the longterm kernel is its own latest.
+        let mixed = [kernels[0].clone(), kernels[1].clone(), k("6.18.65-1-longterm", "kernel-longterm=6.18.65-1.1")];
+        assert!(purge_plan(&mixed, run, "latest,running").unwrap() == ["6.12.0-160100.8-default"]);
+        assert_eq!(purge_plan(&kernels, run, "latest,something-new"), None);
+    }
+
+    #[test]
+    fn kernels_from_an_earlier_leap() {
+        let leap161 = yaist_core::Distro::from_os_release("ID=opensuse-leap\nVERSION_ID=16.1\n", false);
+        let tw = yaist_core::Distro::from_os_release("ID=opensuse-tumbleweed\n", false);
+        assert_eq!(leap_release("6.12.0-160000.5-default"), Some((16, 0)));
+        assert_eq!(older_release("6.12.0-160000.5-default", &leap161).as_deref(), Some("from Leap 16.0"));
+        assert_eq!(older_release("6.12.0-160100.9-default", &leap161), None);
+        assert_eq!(older_release("6.4.0-150600.23-default", &leap161).as_deref(), Some("from Leap 15.6"));
+        assert_eq!(older_release("7.3.6-2-default", &tw), None);
     }
 
     #[test]

@@ -34,7 +34,7 @@ Confidence: low (asker's own workaround, not confirmed by others, nouveau-specif
 
 After snapshot 20250211 (kernel 6.13) the external monitor of a laptop with NVIDIA graphics showed nothing. What worked: roll back to the snapshot from before the update and boot the previous kernel (6.11), which still worked; the asker then waited for later updates. Keep an older kernel installed for this.
 
-In YAiST: fixes (as a way back): "Snapshots → Roll back" to the snapshot before the update, and "Boot → Boot by default" to choose the older kernel.
+In YAiST: fixes (as a way back): "Snapshots → Roll back" to the snapshot before the update, and "Kernel and boot → Boot by default" to choose the older kernel.
 
 Threads: [Second monitor stopped working after update 20250211](https://forums.opensuse.org/t/182626)
 

@@ -6,7 +6,7 @@ Desktop questions are the biggest group on the forum: 1,102 topics over the past
 
 A new NVIDIA driver (or the kernel it was built for) did not work with the card: the system boots, but the screen turns black once the NVIDIA module loads. In early 2025 going back from driver 570 to 550 helped; in April 2026 the combination of kernel 7.0.1 and NVIDIA open module 595.58.03 failed, and a later snapshot (20260529) fixed it. Reports say to boot a snapshot from before the update (or roll back with snapper), keep the kernel and NVIDIA packages as they were, and update again when a newer snapshot has the fix. The threads from 2025 do not spell out the downgrade steps.
 
-In YAiST: Snapshots → Roll back; Boot → Boot by default for an older kernel; Troubleshoot → Collect logs logs for "graphics" for a bug report.
+In YAiST: Snapshots → Roll back; Kernel and boot → Boot by default for an older kernel; Troubleshoot → Collect logs logs for "graphics" for a bug report.
 
 Threads: [Black screen after Nvidia 570.86.16](https://forums.opensuse.org/t/182283), [Black screen on Nvidia after 20260428](https://forums.opensuse.org/t/193454)
 

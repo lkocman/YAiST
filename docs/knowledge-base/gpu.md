@@ -32,7 +32,7 @@ Confidence: medium (accepted, asker confirmed, Tumbleweed 2025; the Blender part
 
 On a Ryzen 8600G with Radeon 760M the machine froze completely on kernel 6.18.0 (Tumbleweed, December 2025) and only a hard reset helped. The reply: roll back to before 6.18. That is a workaround while the kernel bug is open; the thread does not say if a later kernel fixed it.
 
-In YAiST: "Boot → Boot by default" to boot an older installed kernel, or "Snapshots → Roll back"; "Boot → Kernels" shows what is installed.
+In YAiST: "Kernel and boot → Boot by default" to boot an older installed kernel, or "Snapshots → Roll back"; "Kernel and boot → Kernels" shows what is installed.
 
 Threads: [System unusable / freeze amdgpu 6.18.0](https://forums.opensuse.org/t/190319)
 

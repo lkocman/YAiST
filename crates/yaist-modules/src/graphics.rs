@@ -535,7 +535,7 @@ fn rows(f: &Facts) -> Vec<[String; 3]> {
             row(
                 "nomodeset",
                 "check",
-                "This boot has nomodeset: the graphics drivers don't start, so the screen runs on a basic framebuffer (one resolution, no acceleration) and NVIDIA's driver can't work. Once the driver is set up, Boot → Remove boot option nomodeset takes it out".into(),
+                "This boot has nomodeset: the graphics drivers don't start, so the screen runs on a basic framebuffer (one resolution, no acceleration) and NVIDIA's driver can't work. Once the driver is set up, Kernel and boot → Remove boot option nomodeset takes it out".into(),
             );
         }
     }
@@ -604,7 +604,7 @@ fn nvidia_rows(f: &Facts, row: &mut impl FnMut(&str, &str, String)) {
             "kernel module",
             "broken",
             format!(
-                "The running kernel {} has no NVIDIA kernel module, so the driver can't start. This happens when a kernel update arrives before the matching driver: update the system again (the driver usually follows soon), or start the previous kernel from the boot menu (Boot → Boot by default keeps it). Set up driver installs the module again",
+                "The running kernel {} has no NVIDIA kernel module, so the driver can't start. This happens when a kernel update arrives before the matching driver: update the system again (the driver usually follows soon), or start the previous kernel from the boot menu (Kernel and boot → Boot by default keeps it). Set up driver installs the module again",
                 f.kernel
             ),
         ),

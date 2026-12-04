@@ -29,7 +29,7 @@ sudo reboot
 
 On Leap, YAiST installs Steam as a Flatpak instead, which avoids the 32-bit libraries.
 
-In YAiST: Boot → Add boot option with a snapshot first; Gaming & media → Set up (steam) or Set up everything for gaming.
+In YAiST: Kernel and boot → Add boot option with a snapshot first; Gaming & media → Set up (steam) or Set up everything for gaming.
 
 Threads: [Steam and libc.so.6](https://forums.opensuse.org/t/189505)
 
