@@ -1,7 +1,11 @@
-//! SELinux: mode, booleans, recent denials with a likely fix, and the usual
-//! fixes (labels, ports). Reading uses selinuxfs, /etc/selinux/config and the
-//! journal; changes go through setsebool/setenforce/restorecon as root, and
-//! yaist-helper for the ones of several steps (the mode for good, semanage).
+//! SELinux and AppArmor, the two security frameworks openSUSE offers; a
+//! system runs one or the other (users never read "LSM" here). SELinux:
+//! mode, booleans, recent denials with a likely fix, and the usual fixes
+//! (labels, ports). AppArmor: its profiles. Switching between them changes
+//! the kernel options (security=, selinux=, lsm=, kept in sync both ways)
+//! after a snapshot. Reading uses selinuxfs, securityfs, /etc/selinux/config
+//! and the journal; changes go through setsebool/setenforce/restorecon as
+//! root, and yaist-helper for the ones of several steps.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -13,9 +17,37 @@ use yaist_core::{validate, ActionSpec, Context, ModuleSpec, Output, Param, Regis
 use crate::{boot, helper, packages};
 
 const SELINUXFS: &str = "/sys/fs/selinux";
+/// The security modules the kernel runs, comma-separated.
+const LSM: &str = "/sys/kernel/security/lsm";
+/// AppArmor's loaded profiles, "name (mode)" per line; readable by anyone.
+const AA_PROFILES: &str = "/sys/kernel/security/apparmor/profiles";
 /// openSUSE's selinux-autorelabel relabels everything at boot when this exists.
 const RELABEL_FLAG: &str = "/etc/selinux/.autorelabel";
 const AUDIT2WHY: &str = "/usr/bin/audit2why";
+
+const OVERVIEW: ActionSpec = ActionSpec {
+    id: "selinux.overview",
+    title: "Overview",
+    description: "Which security framework protects this system, SELinux or AppArmor (one or the other), its kernel boot options, and its state: the SELinux mode and policy, or how many AppArmor profiles enforce or only complain.",
+    risk: Risk::Read,
+    params: &[],
+};
+
+const APPARMOR_PROFILES: ActionSpec = ActionSpec {
+    id: "selinux.apparmor_profiles",
+    title: "AppArmor profiles",
+    description: "List the AppArmor profiles the kernel has loaded, each enforcing (blocks what it doesn't allow) or complaining (only logs). Only while AppArmor protects the system.",
+    risk: Risk::Read,
+    params: &[],
+};
+
+pub const USE_APPARMOR: ActionSpec = ActionSpec {
+    id: "selinux.use_apparmor",
+    title: "Switch to AppArmor",
+    description: "Move this system from SELinux to AppArmor, for those who know why they want it: take a snapshot, install the AppArmor pattern (patterns-base-apparmor), set the kernel option security=apparmor and take out selinux=, enforcing= and lsm=, and enable apparmor.service; AppArmor protects the system from the next boot. SELinux stays installed but stops: its confinement, booleans and labels no longer apply, and going back (Set up SELinux) relabels every file at boot, which takes long. Not for immutable systems.",
+    risk: Risk::Dangerous,
+    params: &[],
+};
 
 const BOOLEANS: ActionSpec = ActionSpec {
     id: "selinux.booleans",
@@ -68,7 +100,7 @@ const SET_MODE: ActionSpec = ActionSpec {
 pub const SET_UP: ActionSpec = ActionSpec {
     id: "selinux.set_up",
     title: "Set up SELinux",
-    description: "Move this system to SELinux, e.g. from AppArmor: take a snapshot, install the SELinux pattern (patterns-base-selinux, with the targeted policy), set the kernel options security=selinux and selinux=1 (and enforcing=0 where an enforcing option is set), and start permissive at the next boot, which relabels every file and takes long. Afterwards check Recent denials, then turn enforcing on. Not for immutable systems: they come with SELinux.",
+    description: "Move this system to SELinux, e.g. from AppArmor: take a snapshot, install the SELinux pattern (patterns-base-selinux, with the targeted policy), set the kernel options security=selinux and selinux=1 (and enforcing=0 where an enforcing option is set), take out lsm= and apparmor=, and start permissive at the next boot, which relabels every file and takes long. Afterwards check Recent denials, then turn enforcing on. Not for immutable systems: they come with SELinux.",
     risk: Risk::Dangerous,
     params: &[],
 };
@@ -135,13 +167,32 @@ const RELABEL: ActionSpec = ActionSpec {
 pub fn register(reg: &mut Registry) {
     reg.module(ModuleSpec {
         id: "selinux",
-        title: "SELinux",
-        tagline: "Mode, booleans and denials",
-        overview: BOOLEANS.id,
+        title: "SELinux and AppArmor",
+        tagline: "The security framework: SELinux or AppArmor",
+        overview: OVERVIEW.id,
         row_actions: &[SET_BOOLEAN.id],
         overview_needs_admin: false,
     });
 
+    reg.action(OVERVIEW, |_, _| async move { Ok(overview()) });
+    reg.action(APPARMOR_PROFILES, |_, _| async move { apparmor_profiles_table() });
+    reg.action(USE_APPARMOR, |ctx, _| async move { use_apparmor(&ctx).await });
+    reg.already_done(
+        USE_APPARMOR.id,
+        |_, _| async move { (active() == Active::AppArmor).then(|| "AppArmor already protects this system".to_owned()) },
+    );
+    reg.shell(OVERVIEW.id, |_, _| vec![format!("cat {LSM}"), "cat /proc/cmdline".into(), "sestatus   # or: sudo aa-status".into()]);
+    reg.shell(APPARMOR_PROFILES.id, |_, _| vec!["sudo aa-status".into()]);
+    reg.shell(USE_APPARMOR.id, |_, _| {
+        vec![
+            "sudo snapper create --description 'before switching to AppArmor'".into(),
+            "sudo zypper install patterns-base-apparmor".into(),
+            "sudo update-bootloader --add-option security=apparmor --config".into(),
+            "sudo update-bootloader --del-option selinux --config   # and enforcing, lsm where set".into(),
+            "sudo systemctl enable apparmor.service".into(),
+            "sudo reboot".into(),
+        ]
+    });
     reg.action(BOOLEANS, |_, args| async move { booleans(args.opt_str("filter")) });
     reg.action(STATUS, |_, _| async move { Ok(status()) });
     reg.action(DENIALS, |ctx, args| async move { denials(&ctx, args.int("limit").clamp(1, 50) as usize).await });
@@ -344,6 +395,9 @@ pub(crate) fn enabled() -> bool {
 
 fn require_enabled() -> Result<()> {
     if !enabled() {
+        if active() == Active::AppArmor {
+            bail!("SELinux isn't active: this system uses AppArmor (see SELinux and AppArmor → Overview)");
+        }
         bail!("SELinux is not enabled on this system ({})", lsm_summary());
     }
     Ok(())
@@ -423,6 +477,198 @@ pub fn state() -> State {
     State::Off
 }
 
+/// Which security framework protects the system now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Active {
+    SELinux,
+    AppArmor,
+    Neither,
+}
+
+impl Active {
+    pub fn label(self) -> &'static str {
+        match self {
+            Active::SELinux => "SELinux",
+            Active::AppArmor => "AppArmor",
+            Active::Neither => "neither",
+        }
+    }
+}
+
+fn active_in(lsm: &str) -> Active {
+    let has = |m: &str| lsm.split(',').any(|x| x.trim() == m);
+    if has("selinux") {
+        Active::SELinux
+    } else if has("apparmor") {
+        Active::AppArmor
+    } else {
+        Active::Neither
+    }
+}
+
+pub fn active() -> Active {
+    if enabled() {
+        return Active::SELinux;
+    }
+    active_in(&std::fs::read_to_string(LSM).unwrap_or_default())
+}
+
+/// The kernel options to take out (bare keys) and to set, to boot `to`
+/// from the options `cmdline` has. Both ways stay in sync: security= picks
+/// the framework (update-bootloader replaces its value), selinux= and
+/// enforcing= only mean something to SELinux, and an lsm= list would
+/// override security= altogether, so it goes (the kernel's own list then
+/// applies, which security= narrows down).
+pub fn switch_options(cmdline: &str, to: Active) -> (Vec<&'static str>, Vec<&'static str>) {
+    let has = |key: &str| kernel_param(cmdline, key).is_some();
+    match to {
+        Active::AppArmor => {
+            let remove = ["selinux", "enforcing", "lsm"].into_iter().filter(|k| has(k)).collect();
+            let mut add = vec!["security=apparmor"];
+            if kernel_param(cmdline, "apparmor") == Some("0") {
+                add.push("apparmor=1");
+            }
+            (remove, add)
+        }
+        _ => {
+            let remove = ["lsm", "apparmor"].into_iter().filter(|k| has(k)).collect();
+            let mut add = vec!["security=selinux", "selinux=1"];
+            // An enforcing= option overrides the config at boot: start permissive.
+            if has("enforcing") {
+                add.push("enforcing=0");
+            }
+            (remove, add)
+        }
+    }
+}
+
+/// The loaded AppArmor profiles: (name, mode) from "name (mode)" lines.
+fn parse_profiles(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|l| {
+            let (name, mode) = l.trim().rsplit_once(" (")?;
+            Some((name.to_owned(), mode.strip_suffix(')')?.to_owned()))
+        })
+        .collect()
+}
+
+fn apparmor_profiles() -> Vec<(String, String)> {
+    parse_profiles(&std::fs::read_to_string(AA_PROFILES).unwrap_or_default())
+}
+
+fn apparmor_profiles_table() -> Result<Output> {
+    if active() != Active::AppArmor {
+        bail!("AppArmor isn't active: this system uses {} (see SELinux and AppArmor → Overview)", active().label());
+    }
+    let mut t = Table::new(&[("profile", "Profile"), ("mode", "Mode")]);
+    for (name, mode) in apparmor_profiles() {
+        t.push(vec![name, mode]);
+    }
+    if t.rows.is_empty() {
+        return Ok(Output::Text("AppArmor runs, but no profiles are loaded: is apparmor.service enabled?".into()));
+    }
+    Ok(Output::Table(t))
+}
+
+/// The kernel options that pick the framework, as the running system got them.
+fn framework_options(cmdline: &str) -> String {
+    let opts: Vec<String> =
+        ["security", "lsm", "selinux", "enforcing", "apparmor"].iter().filter_map(|k| kernel_param(cmdline, k).map(|v| format!("{k}={v}"))).collect();
+    if opts.is_empty() {
+        "none (the kernel's default)".into()
+    } else {
+        opts.join(" ")
+    }
+}
+
+fn overview() -> Output {
+    let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let now = active();
+    let mut facts = vec![("Protected by".to_owned(), now.label().to_owned()), ("Kernel options".to_owned(), framework_options(&cmdline))];
+    match now {
+        Active::SELinux => {
+            facts.push(("SELinux mode".into(), current_mode().into()));
+            let policy = configured("SELINUXTYPE");
+            facts.push(("Policy".into(), if policy.is_empty() { "targeted".into() } else { policy }));
+            facts.push(("Other framework".into(), "AppArmor: Switch to AppArmor, if you know why you want it".into()));
+        }
+        Active::AppArmor => {
+            let profiles = apparmor_profiles();
+            let count = |m: &str| profiles.iter().filter(|(_, mode)| mode == m).count();
+            facts.push((
+                "AppArmor profiles".into(),
+                format!("{} loaded: {} enforcing, {} complaining", profiles.len(), count("enforce"), count("complain")),
+            ));
+            facts.push(("Other framework".into(), "SELinux: Set up SELinux (relabels every file at the next boot)".into()));
+        }
+        Active::Neither => {
+            facts.push(("Other framework".into(), "Neither runs: Set up SELinux, or Switch to AppArmor".into()));
+        }
+    }
+    Output::Facts(facts)
+}
+
+/// Why an action of this module can't run now, for greying it out: the
+/// SELinux ones while AppArmor protects the system, and the other way round.
+pub fn unavailable(action: &str) -> Option<&'static str> {
+    let selinux_only = [
+        BOOLEANS.id,
+        STATUS.id,
+        DENIALS.id,
+        SET_BOOLEAN.id,
+        SET_MODE.id,
+        RESTORE_LABELS.id,
+        ALLOW_PORT.id,
+        LABEL_PATH.id,
+        CHECK_LABELS.id,
+        REPORT_PROBLEM.id,
+        RELABEL.id,
+    ];
+    match active() {
+        Active::AppArmor if selinux_only.contains(&action) => Some("SELinux isn't active: this system uses AppArmor"),
+        Active::AppArmor if action == USE_APPARMOR.id => Some("AppArmor already protects this system"),
+        Active::SELinux if action == APPARMOR_PROFILES.id => Some("AppArmor isn't active: this system uses SELinux"),
+        Active::Neither if action == APPARMOR_PROFILES.id => Some("AppArmor isn't running"),
+        _ => None,
+    }
+}
+
+/// AppArmor's profiles: (loaded, enforcing, complaining).
+pub fn apparmor_counts() -> (usize, usize, usize) {
+    let p = apparmor_profiles();
+    let count = |m: &str| p.iter().filter(|(_, mode)| mode == m).count();
+    (p.len(), count("enforce"), count("complain"))
+}
+
+/// The booleans with their values, for the booleans dialog.
+pub fn boolean_list() -> Vec<(String, bool)> {
+    let Ok(dir) = std::fs::read_dir(format!("{SELINUXFS}/booleans")) else { return Vec::new() };
+    let mut names: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names.into_iter().map(|n| (n.clone(), boolean_value(&n).unwrap_or(false))).collect()
+}
+
+/// Switch to AppArmor: snapshot, pattern, kernel options, the service.
+async fn use_apparmor(ctx: &Context) -> Result<Output> {
+    if ctx.distro.transactional {
+        bail!("Immutable systems come with SELinux; YAiST doesn't switch them to AppArmor");
+    }
+    let snapshot = boot::snapshot_first(ctx, "before switching to AppArmor").await?;
+    packages::pkg_op(ctx, "install", &["patterns-base-apparmor"]).await?;
+    let before = boot::next_boot_options(ctx).await;
+    let (remove, add) = switch_options(&before, Active::AppArmor);
+    boot::del_options(ctx, &remove).await?;
+    boot::set_options(ctx, &add).await?;
+    crate::systemd::enable(ctx, "apparmor.service", false).await?;
+    let after = boot::next_boot_options(ctx).await;
+    let snap = snapshot.map(|n| format!(" (snapshot {n} taken first)")).unwrap_or_default();
+    Ok(Output::Done(format!(
+        "AppArmor protects this system from the next boot{snap}: reboot to use it. Kernel options: {} → {}. SELinux stays installed but stops; Set up SELinux goes back, and relabels every file at that boot.",
+        framework_options(&before),
+        framework_options(&after)
+    )))
+}
+
 /// Set up SELinux: snapshot, pattern, kernel options, permissive at the
 /// next boot with a relabel.
 async fn set_up(ctx: &Context) -> Result<Output> {
@@ -431,12 +677,9 @@ async fn set_up(ctx: &Context) -> Result<Output> {
     }
     let snapshot = boot::snapshot_first(ctx, "before setting up SELinux").await?;
     packages::pkg_op(ctx, "install", &["patterns-base-selinux"]).await?;
-    let mut opts = vec!["security=selinux", "selinux=1"];
-    // An enforcing= option overrides the config at boot: start permissive.
-    if kernel_param(&boot::next_boot_options(ctx).await, "enforcing").is_some() {
-        opts.push("enforcing=0");
-    }
-    boot::set_options(ctx, &opts).await?;
+    let (remove, add) = switch_options(&boot::next_boot_options(ctx).await, Active::SELinux);
+    boot::del_options(ctx, &remove).await?;
+    boot::set_options(ctx, &add).await?;
     helper::run(ctx, &["selinux-set-mode", "permissive", "--next-boot"]).await?;
     let snap = snapshot.map(|n| format!(" (snapshot {n} taken first)")).unwrap_or_default();
     Ok(Output::Done(format!(
@@ -917,5 +1160,39 @@ Would relabel /srv/my files from a to b from system_u:object_r:default_t:s0 to s
         assert!(cannot_start("quiet selinux=0", "lockdown,selinux").is_some_and(|w| w.contains("selinux=0")));
         assert!(cannot_start("quiet", "lockdown,capability,apparmor").is_some_and(|w| w.contains("AppArmor")));
         assert!(cannot_start("quiet", "lockdown,capability,landlock,selinux,bpf").is_none());
+    }
+
+    #[test]
+    fn switching_keeps_the_kernel_options_in_sync() {
+        let (remove, add) = switch_options("quiet security=selinux selinux=1 enforcing=1", Active::AppArmor);
+        assert_eq!(remove, ["selinux", "enforcing"]);
+        assert_eq!(add, ["security=apparmor"]);
+        // An lsm= list would override security=, and apparmor=0 would keep it off.
+        let (remove, add) = switch_options("lsm=landlock,selinux apparmor=0", Active::AppArmor);
+        assert_eq!(remove, ["lsm"]);
+        assert_eq!(add, ["security=apparmor", "apparmor=1"]);
+        let (remove, add) = switch_options("quiet security=apparmor lsm=apparmor apparmor=1", Active::SELinux);
+        assert_eq!(remove, ["lsm", "apparmor"]);
+        assert_eq!(add, ["security=selinux", "selinux=1"]);
+        let (remove, add) = switch_options("security=apparmor enforcing=1", Active::SELinux);
+        assert!(remove.is_empty());
+        assert_eq!(add, ["security=selinux", "selinux=1", "enforcing=0"]);
+    }
+
+    #[test]
+    fn which_framework_runs() {
+        assert_eq!(active_in("lockdown,capability,landlock,yama,selinux,bpf,ima,evm"), Active::SELinux);
+        assert_eq!(active_in("lockdown,capability,landlock,yama,apparmor,bpf"), Active::AppArmor);
+        assert_eq!(active_in("capability,yama"), Active::Neither);
+        assert_eq!(framework_options("quiet security=selinux selinux=1 splash"), "security=selinux selinux=1");
+        assert_eq!(framework_options("quiet"), "none (the kernel's default)");
+    }
+
+    #[test]
+    fn reads_apparmor_profiles() {
+        let p = parse_profiles("/usr/sbin/cupsd (enforce)\nnvidia_modprobe (complain)\nfirefox (unconfined)\n");
+        assert_eq!(p.len(), 3);
+        assert_eq!(p[0], ("/usr/sbin/cupsd".to_owned(), "enforce".to_owned()));
+        assert_eq!(p[1].1, "complain");
     }
 }

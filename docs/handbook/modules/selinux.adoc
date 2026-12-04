@@ -1,17 +1,22 @@
 [[selinux]]
-== SELinux
+== SELinux and AppArmor
 
-SELinux is an extra lock on top of the usual file permissions. Every
-program and every file carries a *label*, and the SELinux *policy* says
-which labels may touch which: the web server may read web pages, but not
-your home directory, even when the file permissions would let it. New
-openSUSE installations use SELinux. When something fails with
-"permission denied" although the permissions look right, SELinux is often
-the reason, and usually one small change fixes it, not switching SELinux
-off.
+openSUSE protects the system with one of two security frameworks:
+*SELinux* or *AppArmor*. Both confine programs to what they need, so a
+program that misbehaves, or is attacked, can't reach the rest of the
+system. A system runs one or the other, never both. New openSUSE
+installations use SELinux; many older ones, and those upgraded from them,
+use AppArmor, which has a small but active community in openSUSE. This
+chapter covers both, and switching between them.
+
+The page starts with the framework that runs: SELinux's switch, or
+AppArmor's card with its profiles. The settings of the framework that
+doesn't run are greyed out, and hovering over one says why.
 
 In this chapter you will learn:
 
+* which framework protects the system, and AppArmor's profiles,
+* how to switch between SELinux and AppArmor, and why to be careful,
 * how to see whether SELinux is on and in which mode,
 * how to find out what SELinux blocked, and the likely fix for it,
 * how to fix the three common causes: a boolean, a file label, a port,
@@ -26,6 +31,69 @@ In this chapter you will learn:
   installed by default. Install it with
   `sudo zypper install policycoreutils-python-utils`. The same package
   gives *Recent denials* its boolean hints (`audit2why`).
+
+[[selinux-overview]]
+=== Overview
+
+The *Overview* shows which framework protects the system, the kernel
+options that choose it (`security=`, `selinux=`, `lsm=`, `enforcing=`,
+`apparmor=`; "none" means the kernel's default), and its state: the SELinux
+mode and policy, or how many AppArmor profiles enforce or only complain.
+
+// BEGIN GENERATED selinux.overview -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.overview]]
+[.operation]
+****
+Which security framework protects this system, SELinux or AppArmor (one or the other), its kernel boot options, and its state: the SELinux mode and policy, or how many AppArmor profiles enforce or only complain.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+cat /sys/kernel/security/lsm
+cat /proc/cmdline
+sestatus   # or: sudo aa-status
+----
+****
+// END GENERATED
+
+[[apparmor]]
+=== AppArmor
+
+AppArmor confines programs by path: each *profile* lists the files and
+capabilities one program may use. A profile either *enforces* (blocks
+what it doesn't allow, and logs it) or only *complains* (logs). While
+AppArmor runs, the page shows how many profiles are loaded, and *AppArmor
+profiles* lists them with their mode. Reading them needs no password.
+
+// BEGIN GENERATED selinux.apparmor_profiles -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.apparmor_profiles]]
+[.operation]
+****
+List the AppArmor profiles the kernel has loaded, each enforcing (blocks what it doesn't allow) or complaining (only logs). Only while AppArmor protects the system.
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+sudo aa-status
+----
+****
+// END GENERATED
+
+[[selinux-intro]]
+=== What SELinux does
+
+SELinux is an extra lock on top of the usual file permissions. Every
+program and every file carries a *label*, and the SELinux *policy* says
+which labels may touch which: the web server may read web pages, but not
+your home directory, even when the file permissions would let it. New
+openSUSE installations use SELinux. When something fails with
+"permission denied" although the permissions look right, SELinux is often
+the reason, and usually one small change fixes it, not switching SELinux
+off.
 
 [[selinux-modes]]
 === Enforcing and permissive
@@ -59,18 +127,22 @@ SELinux is enforcing:
   with AppArmor, the switch only shows, and *Set up SELinux* below it moves
   the system to SELinux.
 
-Both directions show a plan first, marked in red. While SELinux isn't
-running, the page shows only the switch: labels, ports and denials have
-nothing to work on until it does.
+Both directions show a plan first, marked in red. While neither SELinux
+nor AppArmor runs, the page shows only the switch: labels, ports and
+denials have nothing to work on until SELinux does. Below the switch,
+*Switch to AppArmor…* moves the system to AppArmor instead
+(<<selinux-use-apparmor>>).
 
 === Booleans
 
 A boolean is an on/off switch in the policy for a common need, such as
 `httpd_can_network_connect` (let the web server connect to other
 computers) or `samba_enable_home_dirs` (share home directories with
-Samba). The SELinux panel lists them all, with their values; type part of a
-name to narrow the list. Turning a boolean on is the right fix whenever one
-exists for your case.
+Samba). There are hundreds, and most people never need one, so they have a
+dialog of their own: *Booleans…* opens it, with every boolean and a switch
+for each; type part of a name to narrow the list. A switch proposes the
+change, which you confirm in the conversation, and it stays after reboots.
+Turning a boolean on is the right fix whenever one exists for your case.
 
 // BEGIN GENERATED selinux.booleans -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux.booleans]]
@@ -488,7 +560,8 @@ system to SELinux, the way openSUSE documents it:
   targeted policy and the tool that relabels the files at boot.
 . It sets the kernel options `security=selinux selinux=1` (replacing
   `security=apparmor` or `selinux=0`), and `enforcing=0` where the kernel
-  options already have an `enforcing=` option.
+  options already have an `enforcing=` option. It takes out `lsm=`, a list
+  that would override `security=`, and `apparmor=`.
 . It sets SELinux to start **permissive** at the next boot and asks for a
   full relabel.
 
@@ -501,11 +574,14 @@ switch on (enforcing).
 Immutable systems come with SELinux set up; YAiST doesn't offer this
 there.
 
+On a system with AppArmor, the AppArmor card offers this as *Switch to
+SELinux…*.
+
 // BEGIN GENERATED selinux.set_up -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux.set_up]]
 [.operation]
 ****
-Move this system to SELinux, e.g. from AppArmor: take a snapshot, install the SELinux pattern (patterns-base-selinux, with the targeted policy), set the kernel options security=selinux and selinux=1 (and enforcing=0 where an enforcing option is set), and start permissive at the next boot, which relabels every file and takes long. Afterwards check Recent denials, then turn enforcing on. Not for immutable systems: they come with SELinux.
+Move this system to SELinux, e.g. from AppArmor: take a snapshot, install the SELinux pattern (patterns-base-selinux, with the targeted policy), set the kernel options security=selinux and selinux=1 (and enforcing=0 where an enforcing option is set), take out lsm= and apparmor=, and start permissive at the next boot, which relabels every file and takes long. Afterwards check Recent denials, then turn enforcing on. Not for immutable systems: they come with SELinux.
 
 *Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
 
@@ -523,14 +599,64 @@ sudo reboot   # the first boot relabels every file
 ****
 // END GENERATED
 
+[[selinux-use-apparmor]]
+=== Switch to AppArmor
+
+WARNING: Switch only if you know why you want AppArmor, for example to
+use profiles you already have, or to work on AppArmor in openSUSE.
+SELinux's protection stops with the switch: its policy, booleans and the
+labels you fixed no longer apply.
+
+*Switch to AppArmor…*, below SELinux's switch, does the reverse of *Set up
+SELinux*:
+
+. It takes a snapshot to roll back to.
+. It installs the AppArmor pattern (`patterns-base-apparmor`).
+. It sets the kernel option `security=apparmor`, and takes out
+  `selinux=`, `enforcing=` and `lsm=`, so the kernel options agree with
+  the switch. The kernel's built-in choice is SELinux, so without
+  `security=apparmor` it would come back.
+. It enables `apparmor.service`, which loads the profiles at boot.
+
+Reboot to use AppArmor. SELinux stays installed. Going back later is *Set
+up SELinux*: that boot gives every file its SELinux *label* again
+(*relabeling*), because files created or changed under AppArmor have none
+or old ones. It can take many minutes on a big disk, so plan for it.
+
+Immutable systems come with SELinux; YAiST doesn't switch them.
+
+// BEGIN GENERATED selinux.use_apparmor -- written by `yaist docs` from the module's code; edit the code, not this block
+[[selinux.use_apparmor]]
+[.operation]
+****
+Move this system from SELinux to AppArmor, for those who know why they want it: take a snapshot, install the AppArmor pattern (patterns-base-apparmor), set the kernel option security=apparmor and take out selinux=, enforcing= and lsm=, and enable apparmor.service; AppArmor protects the system from the next boot. SELinux stays installed but stops: its confinement, booleans and labels no longer apply, and going back (Set up SELinux) relabels every file at boot, which takes long. Not for immutable systems.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+.In the terminal
+[source,shell]
+----
+sudo snapper create --description 'before switching to AppArmor'
+sudo zypper install patterns-base-apparmor
+sudo update-bootloader --add-option security=apparmor --config
+sudo update-bootloader --del-option selinux --config   # and enforcing, lsm where set
+sudo systemctl enable apparmor.service
+sudo reboot
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED selinux -- written by `yaist docs` from the module's code; edit the code, not this block
 [[selinux-at-a-glance]]
-=== SELinux at a glance
+=== SELinux and AppArmor at a glance
 
-.SELinux: every operation
+.SELinux and AppArmor: every operation
 [cols="3,2",options="header"]
 |===
 |Operation |Runs
+|<<selinux.overview,Overview>> |straight away
+|<<selinux.apparmor_profiles,AppArmor profiles>> |straight away
+|<<selinux.use_apparmor,Switch to AppArmor>> |after you confirm (hard to undo)
 |<<selinux.booleans,Booleans>> |straight away
 |<<selinux.status,Status>> |straight away
 |<<selinux.denials,Recent denials>> |straight away

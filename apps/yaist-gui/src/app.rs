@@ -98,6 +98,8 @@ pub struct App {
     /// when, how far it can scroll (from the last frame), and whether
     /// someone scrolled by hand (then it stops).
     demo_scroll: Option<DemoScroll>,
+    /// The SELinux booleans dialog, open, with its filter.
+    booleans: Option<String>,
 }
 
 struct DemoScroll {
@@ -188,6 +190,7 @@ impl App {
             opened: std::time::Instant::now(),
             greeting_since: None,
             demo_scroll: None,
+            booleans: None,
         }
     }
 
@@ -347,6 +350,7 @@ impl eframe::App for App {
 
         self.form_dialog(&ctx);
         self.detail_dialog(&ctx);
+        self.booleans_dialog(&ctx);
         if let Some(q) = &v.question {
             self.question_dialog(&ctx, q);
         }
@@ -611,23 +615,41 @@ impl App {
         // isn't); the state is read from the system, cheaply, each frame.
         let selinux = m.spec.id == "selinux";
         if selinux {
-            let state = yaist_ui::selinux_state();
-            self.selinux_switch(ui, &state);
-            ui.add_space(18.0);
-            // Not running: the switch says it all (the overview would only
-            // fail with "not enabled"), and labels, ports and denials have
-            // nothing to work on yet.
-            if !matches!(state, yaist_ui::SelinuxState::Enforcing | yaist_ui::SelinuxState::Permissive { .. }) {
-                return;
+            if yaist_ui::security_framework() == yaist_ui::SecurityFramework::AppArmor {
+                // AppArmor runs: its card, and SELinux's buttons greyed below.
+                self.apparmor_card(ui);
+                ui.add_space(18.0);
+            } else {
+                let state = yaist_ui::selinux_state();
+                self.selinux_switch(ui, &state);
+                ui.add_space(18.0);
+                // Not running: the switch says it all, and labels, ports and
+                // denials have nothing to work on yet.
+                if !matches!(state, yaist_ui::SelinuxState::Enforcing | yaist_ui::SelinuxState::Permissive { .. }) {
+                    return;
+                }
             }
         }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             // The switches above do that.
-            let actions = m.actions.iter().filter(|a| !(snapshots && a.id == SET_UP_ACTION) && !(selinux && a.id == yaist_ui::SELINUX_SET_UP.id));
+            let in_card = |id: &str| selinux && (id == yaist_ui::SELINUX_SET_UP.id || id == yaist_ui::USE_APPARMOR.id);
+            let actions = m.actions.iter().filter(|a| !(snapshots && a.id == SET_UP_ACTION) && !in_card(a.id));
             for (k, a) in actions.enumerate() {
                 let kind = if k == 0 { Kind::Primary } else { Kind::Secondary };
-                if widgets::button(ui, a.title, kind, 0.0).on_hover_text(a.description).clicked() {
+                // SELinux's while AppArmor runs, and the other way round: greyed, saying why.
+                let unavailable = if selinux { yaist_ui::security_unavailable(a.id) } else { None };
+                let booleans = selinux && a.id == "selinux.booleans";
+                let label = if booleans { "Booleans…" } else { a.title };
+                let resp = ui.add_enabled_ui(unavailable.is_none(), |ui| widgets::button(ui, label, kind, 0.0)).inner;
+                let resp = match unavailable {
+                    Some(why) => resp.on_disabled_hover_text(why),
+                    None => resp.on_hover_text(a.description),
+                };
+                if resp.clicked() && booleans {
+                    // A dialog of their own: hundreds of switches few people need.
+                    self.booleans = Some(String::new());
+                } else if resp.clicked() {
                     if a.params.is_empty() {
                         self.acts.push(Act::Propose(a.id, Map::new()));
                     } else {
@@ -1454,7 +1476,107 @@ impl App {
                         .color(t.muted),
                 );
             }
+            // The other framework, for those who know they want it.
+            if !matches!(s, S::AtNextBoot(_)) {
+                ui.add_space(12.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    let a = yaist_ui::USE_APPARMOR;
+                    if widgets::button_sized(ui, "Switch to AppArmor…", Kind::Secondary, 0.0, 26.0).on_hover_text(a.description).clicked() {
+                        self.acts.push(Act::Propose(a.id, Map::new()));
+                    }
+                    ui.label(RichText::new("Only if you know why you want it: SELinux's protection stops.").size(12.5).color(t.muted));
+                });
+            }
         });
+    }
+
+    /// The head of the SELinux and AppArmor panel while AppArmor runs: its
+    /// profiles, and the way to SELinux.
+    fn apparmor_card(&mut self, ui: &mut Ui) {
+        let t = Tokens::get(ui.ctx());
+        let (loaded, enforcing, complaining) = yaist_ui::apparmor_counts();
+        Frame::new().fill(t.bg).stroke(t.hairline()).inner_margin(Margin::same(18)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                ui.label(RichText::new("AppArmor").font(FontId::new(22.0, theme::display())).color(t.ink_strong));
+                widgets::badge(ui, "Active", t.good);
+            });
+            let profiles = if loaded == 0 {
+                "No profiles are loaded: is apparmor.service enabled?".to_owned()
+            } else {
+                format!("{loaded} profiles loaded: {enforcing} enforcing, {complaining} only complaining.")
+            };
+            ui.label(
+                RichText::new(format!("AppArmor protects this system. {profiles} SELinux's settings below are greyed out while AppArmor runs."))
+                    .size(13.5)
+                    .color(t.ink),
+            );
+            ui.add_space(12.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let a = yaist_ui::SELINUX_SET_UP;
+                if widgets::button_sized(ui, "Switch to SELinux…", Kind::Secondary, 0.0, 26.0).on_hover_text(a.description).clicked() {
+                    self.acts.push(Act::Propose(a.id, Map::new()));
+                }
+                ui.label(RichText::new("Relabels every file at the next boot, which takes long.").size(12.5).color(t.muted));
+            });
+        });
+    }
+
+    /// SELinux's booleans in a dialog: each with a switch that proposes the
+    /// change (persistent), and a filter, since there are hundreds.
+    fn booleans_dialog(&mut self, ctx: &egui::Context) {
+        let Some(filter) = self.booleans.as_mut() else { return };
+        let t = Tokens::get(ctx);
+        let list = yaist_ui::selinux_booleans();
+        let modal = egui::Modal::new(egui::Id::unique("selinux-booleans"))
+            .frame(Frame::new().fill(t.bg).stroke(Stroke::new(1.0, t.line_strong)).shadow(theme::shadow(&t)).inner_margin(theme::PAD as i8));
+        let (mut chosen, mut close) = (None, false);
+        let resp = modal.show(ctx, |ui| {
+            ui.set_width(560.0);
+            ui.label(RichText::new("SELinux booleans").font(FontId::new(22.0, theme::display())).color(t.ink_strong));
+            ui.label(
+                RichText::new("Switches the policy offers for common needs, such as letting a web server make network connections. A change asks you to confirm and stays after reboots.")
+                    .size(13.0)
+                    .color(t.muted),
+            );
+            ui.add_space(10.0);
+            ui.add(egui::TextEdit::singleline(filter).hint_text("Filter, e.g. httpd").desired_width(f32::INFINITY));
+            ui.add_space(8.0);
+            let shown: Vec<&(String, bool)> = list.iter().filter(|(n, _)| n.contains(filter.trim())).collect();
+            egui::ScrollArea::vertical().max_height(420.0).auto_shrink([false, true]).show(ui, |ui| {
+                if shown.is_empty() {
+                    widgets::hud(ui, "no boolean matches", t.faint);
+                }
+                for (name, on) in shown {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        if widgets::switch(ui, *on, t.good, 30.0).on_hover_text(if *on { "Turn off" } else { "Turn on" }).clicked() {
+                            chosen = Some((name.clone(), !on));
+                        }
+                        ui.label(RichText::new(name).family(theme::mono()).size(13.0).color(t.ink));
+                    });
+                }
+            });
+            ui.add_space(12.0);
+            if widgets::button(ui, "Close", Kind::Primary, 0.0).clicked() {
+                close = true;
+            }
+        });
+        if let Some((name, value)) = chosen {
+            let mut raw = Map::new();
+            raw.insert("boolean".into(), Value::String(name));
+            raw.insert("value".into(), Value::String(value.to_string()));
+            raw.insert("persistent".into(), Value::String("true".into()));
+            self.acts.push(Act::Propose("selinux.set_boolean", raw));
+            // The plan card waits in the conversation, behind the dialog.
+            close = true;
+        }
+        if close || resp.should_close() {
+            self.booleans = None;
+        }
     }
 
     /// Above the upgrade options when an upgrade couldn't be rolled back.

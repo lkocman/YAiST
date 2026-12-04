@@ -302,7 +302,7 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
             "Is SELinux enforcing?",
             "Show recent SELinux denials",
             "Allow the web server to make network connections",
-            "Which SELinux booleans are on?",
+            "Does this system use SELinux or AppArmor?",
         ],
         "printers" => vec!["Find my printer", "Print a test page", "Set up my HP printer", "Cancel all print jobs"],
         "containers" => {
