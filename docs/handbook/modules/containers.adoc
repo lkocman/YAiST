@@ -348,6 +348,15 @@ is ready: its window opens, and the first start takes a few minutes. If it
 still isn't ready after five minutes, YAiST stops and tells you; once
 Rancher Desktop says it's ready, run *Run Rancher* again.
 
+The bootstrap password only works until your first login, where Rancher
+asks you to set your own. Running *Run Rancher* again later shows the
+address and the user name, and reminds you of that. Forgot your
+password, or the bootstrap one doesn't work any more? *Reset Rancher
+password* gives `admin` a new one and shows it, with a *Copy* button
+(Rancher's own `reset-password`, run in its container). The old password
+stops working; you can change the new one in Rancher, under your user
+menu → *Account & API Keys*.
+
 This is for testing and learning, not a production deployment. It needs
 Rancher Desktop installed (<<containers-rancher>>), and runs as
 your user, inside Rancher Desktop's virtual machine.
@@ -373,6 +382,23 @@ xdg-open https://localhost:8443
 ****
 // END GENERATED
 
+// BEGIN GENERATED containers.reset_rancher_password -- written by `yaist docs` from the module's code; edit the code, not this block
+[[containers.reset_rancher_password]]
+[.operation]
+****
+Give Rancher's admin user a new password, when it's forgotten or the bootstrap password no longer works (it only does until the first login sets your own): runs reset-password in the rancher container on Rancher Desktop and shows the new one. The old password stops working. Runs as your user.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+export PATH="$HOME/.rd/bin:$PATH" DOCKER_HOST="unix://$HOME/.rd/docker.sock"   # Rancher Desktop's tools
+docker exec rancher reset-password   # prints the new password for admin
+----
+****
+// END GENERATED
+
 // BEGIN GENERATED containers -- written by `yaist docs` from the module's code; edit the code, not this block
 [[containers-at-a-glance]]
 === Containers and Rancher at a glance
@@ -386,6 +412,7 @@ xdg-open https://localhost:8443
 |<<containers.install,Install distrobox>> |after you confirm
 |<<containers.install_rancher,Install Rancher Desktop>> |after you confirm (hard to undo)
 |<<containers.run_rancher,Run Rancher (single node)>> |after you confirm
+|<<containers.reset_rancher_password,Reset Rancher password>> |after you confirm
 |<<containers.create,Create box>> |after you confirm
 |<<containers.enter,Open terminal>> |after you confirm
 |<<containers.export_app,Add app to menu>> |after you confirm

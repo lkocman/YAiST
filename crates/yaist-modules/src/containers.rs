@@ -101,6 +101,14 @@ fn bootstrap_password(log: &str) -> Option<String> {
     log.lines().rev().find_map(|l| l.split("Bootstrap Password:").nth(1)).map(|p| p.trim().to_owned()).filter(|p| !p.is_empty())
 }
 
+/// The new password `reset-password` prints: the line after "New password
+/// for default admin…" (log lines may come first).
+fn reset_password(out: &str) -> Option<String> {
+    let mut lines = out.lines().map(str::trim).filter(|l| !l.is_empty());
+    lines.find(|l| l.starts_with("New password"))?;
+    lines.next().filter(|p| !p.contains(' ')).map(str::to_owned)
+}
+
 /// The package for a channel: stable is Rancher Desktop 1.x, development
 /// the 2.0 preview.
 fn rancher_package(channel: &str) -> &'static str {
@@ -230,6 +238,14 @@ const RUN_RANCHER: ActionSpec = ActionSpec {
     params: &[],
 };
 
+const RESET_RANCHER_PASSWORD: ActionSpec = ActionSpec {
+    id: "containers.reset_rancher_password",
+    title: "Reset Rancher password",
+    description: "Give Rancher's admin user a new password, when it's forgotten or the bootstrap password no longer works (it only does until the first login sets your own): runs reset-password in the rancher container on Rancher Desktop and shows the new one. The old password stops working. Runs as your user.",
+    risk: Risk::Change,
+    params: &[],
+};
+
 const REMOVE: ActionSpec = ActionSpec {
     id: "containers.remove",
     title: "Remove",
@@ -347,8 +363,34 @@ pub fn register(reg: &mut Registry) {
             return None;
         }
         let log = rd(&ctx, &cli, &["logs", RANCHER_CONTAINER], false).await.unwrap_or_default();
-        let login = bootstrap_password(&log).map(|p| format!("; log in as `admin` with the bootstrap password `{p}`")).unwrap_or_default();
+        // The bootstrap password only works until the first login sets a new one.
+        let login = bootstrap_password(&log)
+            .map(|p| format!("; log in as `admin`: with the bootstrap password `{p}` the first time, afterwards with your own (forgot it? Reset Rancher password)"))
+            .unwrap_or_default();
         Some(format!("Rancher is already running: {RANCHER_URL}{login}"))
+    });
+    reg.action(RESET_RANCHER_PASSWORD, |ctx, _| async move {
+        let Some(cli) = rd_cli() else {
+            bail!("Rancher runs on Rancher Desktop, which isn't installed: see Install Rancher Desktop");
+        };
+        let filter = format!("name=^{RANCHER_CONTAINER}$");
+        let running = rd(&ctx, &cli, &["ps", "--filter", &filter, "--format", "{{.Names}}"], false).await.unwrap_or_default();
+        if running.trim().is_empty() {
+            bail!("Rancher isn't running: use Run Rancher (single node) first");
+        }
+        let out = rd(&ctx, &cli, &["exec", RANCHER_CONTAINER, "reset-password"], false).await?;
+        let Some(password) = reset_password(&out) else {
+            bail!("reset-password ran, but its output had no new password:\n{}", yaist_core::last_lines(&out, 5));
+        };
+        Ok(Output::Done(format!(
+            "Rancher has a new password: log in at {RANCHER_URL} as `admin` with `{password}`. The old one no longer works; you can change it in Rancher (your user menu → Account & API Keys)."
+        )))
+    });
+    reg.shell(RESET_RANCHER_PASSWORD.id, |_, _| {
+        vec![
+            "export PATH=\"$HOME/.rd/bin:$PATH\" DOCKER_HOST=\"unix://$HOME/.rd/docker.sock\"   # Rancher Desktop's tools".into(),
+            format!("docker exec {RANCHER_CONTAINER} reset-password   # prints the new password for admin"),
+        ]
     });
     reg.shell(RUN_RANCHER.id, |_, _| {
         vec![
@@ -671,6 +713,13 @@ async fn enter(ctx: &Context, name: &str) -> Result<Output> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn rancher_reset_password() {
+        let out = "W1204 10:41:02.123 warnings.go:70] something\nNew password for default admin user (user-x7k2p):\nq8Zr-2mYvT9pLw4sKd1c\n";
+        assert_eq!(super::reset_password(out).as_deref(), Some("q8Zr-2mYvT9pLw4sKd1c"));
+        assert_eq!(super::reset_password("error: no such user"), None);
+    }
 
     #[test]
     fn rancher_bootstrap_password() {
