@@ -3,11 +3,12 @@
 //! from installing distrobox and podman themselves. A box shares the user's
 //! home directory, which is why removing one leaves the files alone.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{bail, Result};
 use yaist_core::shell_quote as sq;
-use yaist_core::{validate, ActionSpec, Context, Distro, ModuleSpec, Output, Param, Registry, Risk, Table};
+use yaist_core::{validate, ActionSpec, Context, Distro, ModuleSpec, Output, Param, Registry, Risk, Table, OFFERS};
 
 use crate::packages;
 
@@ -33,6 +34,40 @@ const RANCHER_URL: &str = "https://localhost:8443";
 fn rd_cli() -> Option<String> {
     let bin = std::path::PathBuf::from(std::env::var_os("HOME")?).join(".rd/bin");
     ["docker", "nerdctl"].iter().map(|c| bin.join(c)).find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Rancher Desktop's own command line, which can start the app.
+fn rdctl() -> Option<std::path::PathBuf> {
+    Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".rd/bin/rdctl")).filter(|p| p.is_file())
+}
+
+/// How long Rancher Desktop gets to come up after `rdctl start`: its VM
+/// boots first, and the very first start sets everything up.
+const RD_START_POLLS: u32 = 60;
+const RD_POLL: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Starts Rancher Desktop (as the user, with the desktop's environment, like
+/// the terminal in [`enter`]) and waits until its engine answers. `rdctl
+/// start` is not waited for: it hands over to the app, which keeps running.
+async fn start_rancher_desktop(ctx: &Context, cli: &str) -> Result<()> {
+    let not_running = "Rancher Desktop isn't running: start it from your applications menu, wait until it says it's ready, then try again";
+    let Some(rdctl) = rdctl() else { bail!("{not_running}") };
+    yaist_core::log::line("Rancher Desktop isn't running: starting it (rdctl start); this takes a minute or two, longer the first time");
+    tokio::process::Command::new(&rdctl)
+        .arg("start")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("could not start Rancher Desktop ({e}). {not_running}"))?;
+    for _ in 0..RD_START_POLLS {
+        tokio::time::sleep(RD_POLL).await;
+        if rd(ctx, cli, &["info"], false).await.is_ok() {
+            yaist_core::log::line("Rancher Desktop is ready");
+            return Ok(());
+        }
+    }
+    bail!("Rancher Desktop was started but isn't ready after 5 minutes: watch its window, and once it says it's ready, run this again")
 }
 
 /// What Rancher Desktop's docker and nerdctl need besides YAiST's bare
@@ -64,6 +99,14 @@ async fn rd(ctx: &Context, cli: &str, args: &[&str], show: bool) -> Result<Strin
 /// The bootstrap password in Rancher's log ("Bootstrap Password: …").
 fn bootstrap_password(log: &str) -> Option<String> {
     log.lines().rev().find_map(|l| l.split("Bootstrap Password:").nth(1)).map(|p| p.trim().to_owned()).filter(|p| !p.is_empty())
+}
+
+/// The new password `reset-password` prints: the line after "New password
+/// for default admin…" (log lines may come first).
+fn reset_password(out: &str) -> Option<String> {
+    let mut lines = out.lines().map(str::trim).filter(|l| !l.is_empty());
+    lines.find(|l| l.starts_with("New password"))?;
+    lines.next().filter(|p| !p.contains(' ')).map(str::to_owned)
 }
 
 /// The package for a channel: stable is Rancher Desktop 1.x, development
@@ -120,7 +163,18 @@ const NAME: Param = Param::text("name", "Name of the box, as listed").check(vali
 const OVERVIEW: ActionSpec = ActionSpec {
     id: "containers.overview",
     title: "Boxes",
-    description: "List your distrobox containers (boxes) with their state and image. Says when distrobox or podman is missing.",
+    description: "List your distrobox containers (boxes) with their state, when each was last used, and image, most recently used first. Says when distrobox or podman is missing.",
+    risk: Risk::Read,
+    params: &[],
+};
+
+/// A box unused for this long is offered for clean-up.
+const UNUSED_DAYS: i64 = 90;
+
+const CLEAN_UP: ActionSpec = ActionSpec {
+    id: "containers.clean_up",
+    title: "Clean up boxes",
+    description: "List boxes that could go: never started, or not used for 3 months or more, longest unused first. Reads only; each row offers Remove, which deletes the box and what was installed in it but leaves your home directory alone. When the user wants to free disk space or tidy up containers, offer this.",
     risk: Risk::Read,
     params: &[],
 };
@@ -179,7 +233,15 @@ const RANCHER: ActionSpec = ActionSpec {
 const RUN_RANCHER: ActionSpec = ActionSpec {
     id: "containers.run_rancher",
     title: "Run Rancher (single node)",
-    description: "Run Rancher, the Kubernetes management server, as a single container on Rancher Desktop, to try it out: pulls the latest rancher/rancher, starts it on https://localhost:8443 and tells the bootstrap password to log in with. Needs Rancher Desktop installed and running; runs as your user. Not for production.",
+    description: "Run Rancher, the Kubernetes management server, as a single container on Rancher Desktop, to try it out: pulls the latest rancher/rancher, starts it on https://localhost:8443 and tells the bootstrap password to log in with (user admin; Rancher then asks for a new password). Needs Rancher Desktop installed; starts it first when it isn't running. Runs as your user. Not for production.",
+    risk: Risk::Change,
+    params: &[],
+};
+
+const RESET_RANCHER_PASSWORD: ActionSpec = ActionSpec {
+    id: "containers.reset_rancher_password",
+    title: "Reset Rancher password",
+    description: "Give Rancher's admin user a new password, when it's forgotten or the bootstrap password no longer works (it only does until the first login sets your own): runs reset-password in the rancher container on Rancher Desktop and shows the new one. The old password stops working. Runs as your user.",
     risk: Risk::Change,
     params: &[],
 };
@@ -203,6 +265,7 @@ pub fn register(reg: &mut Registry) {
     });
 
     reg.action(OVERVIEW, |ctx, _| async move { overview(&ctx).await });
+    reg.action(CLEAN_UP, |ctx, _| async move { clean_up(&ctx).await });
     reg.action(INSTALL, |ctx, _| async move {
         packages::install_rpms(&ctx, RPMS).await?;
         Ok(Output::Done(if ctx.distro.transactional {
@@ -257,7 +320,7 @@ pub fn register(reg: &mut Registry) {
             bail!("Rancher runs on Rancher Desktop: install it first (Containers and Rancher → Install Rancher Desktop), start it once, then try again");
         };
         if rd(&ctx, &cli, &["info"], false).await.is_err() {
-            bail!("Rancher Desktop isn't running: start it from your applications menu, wait until it says it's ready, then try again");
+            start_rancher_desktop(&ctx, &cli).await?;
         }
         // Always the latest Rancher, then the container as the guide runs it.
         rd(&ctx, &cli, &["pull", RANCHER_IMAGE], true).await?;
@@ -285,8 +348,8 @@ pub fn register(reg: &mut Registry) {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         }
         let login = match password {
-            Some(p) => format!("log in with the bootstrap password `{p}`"),
-            None => format!("it's still starting; the bootstrap password appears in `{cli} logs {RANCHER_CONTAINER}` (Bootstrap Password:)"),
+            Some(p) => format!("log in as `admin` with the bootstrap password `{p}`"),
+            None => format!("log in as `admin` once it's up; the bootstrap password appears in `{cli} logs {RANCHER_CONTAINER}` (Bootstrap Password:)"),
         };
         Ok(Output::Done(format!(
             "Rancher runs on Rancher Desktop: open {RANCHER_URL} (accept the self-signed certificate) and {login}. For testing only. Rancher's docs: https://ranchermanager.docs.rancher.com/"
@@ -300,12 +363,39 @@ pub fn register(reg: &mut Registry) {
             return None;
         }
         let log = rd(&ctx, &cli, &["logs", RANCHER_CONTAINER], false).await.unwrap_or_default();
-        let login = bootstrap_password(&log).map(|p| format!("; bootstrap password `{p}`")).unwrap_or_default();
+        // The bootstrap password only works until the first login sets a new one.
+        let login = bootstrap_password(&log)
+            .map(|p| format!("; log in as `admin`: with the bootstrap password `{p}` the first time, afterwards with your own (forgot it? Reset Rancher password)"))
+            .unwrap_or_default();
         Some(format!("Rancher is already running: {RANCHER_URL}{login}"))
+    });
+    reg.action(RESET_RANCHER_PASSWORD, |ctx, _| async move {
+        let Some(cli) = rd_cli() else {
+            bail!("Rancher runs on Rancher Desktop, which isn't installed: see Install Rancher Desktop");
+        };
+        let filter = format!("name=^{RANCHER_CONTAINER}$");
+        let running = rd(&ctx, &cli, &["ps", "--filter", &filter, "--format", "{{.Names}}"], false).await.unwrap_or_default();
+        if running.trim().is_empty() {
+            bail!("Rancher isn't running: use Run Rancher (single node) first");
+        }
+        let out = rd(&ctx, &cli, &["exec", RANCHER_CONTAINER, "reset-password"], false).await?;
+        let Some(password) = reset_password(&out) else {
+            bail!("reset-password ran, but its output had no new password:\n{}", yaist_core::last_lines(&out, 5));
+        };
+        Ok(Output::Done(format!(
+            "Rancher has a new password: log in at {RANCHER_URL} as `admin` with `{password}`. The old one no longer works; you can change it in Rancher (your user menu → Account & API Keys)."
+        )))
+    });
+    reg.shell(RESET_RANCHER_PASSWORD.id, |_, _| {
+        vec![
+            "export PATH=\"$HOME/.rd/bin:$PATH\" DOCKER_HOST=\"unix://$HOME/.rd/docker.sock\"   # Rancher Desktop's tools".into(),
+            format!("docker exec {RANCHER_CONTAINER} reset-password   # prints the new password for admin"),
+        ]
     });
     reg.shell(RUN_RANCHER.id, |_, _| {
         vec![
             "export PATH=\"$HOME/.rd/bin:$PATH\" DOCKER_HOST=\"unix://$HOME/.rd/docker.sock\"   # Rancher Desktop's tools".into(),
+            "rdctl start   # when Rancher Desktop isn't running; wait until it's ready".into(),
             format!("docker pull {RANCHER_IMAGE}   # nerdctl with the containerd engine"),
             format!("docker run --privileged -d --restart=always --name {RANCHER_CONTAINER} -p 8080:80 -p 8443:443 {RANCHER_IMAGE}"),
             format!("docker logs {RANCHER_CONTAINER} 2>&1 | grep 'Bootstrap Password:'"),
@@ -348,6 +438,10 @@ pub fn register(reg: &mut Registry) {
     });
 
     reg.shell(OVERVIEW.id, |_, _| vec!["distrobox list".into()]);
+    reg.shell(CLEAN_UP.id, |_, _| {
+        vec!["podman ps --all --filter label=manager=distrobox --format '{{.Names}} {{.State}} {{.StartedAt}} {{.ExitedAt}}'   # last start and stop"
+            .into()]
+    });
     reg.shell(INSTALL.id, |_, d| vec![install_cmd(d)]);
     reg.shell(CREATE.id, |a, _| {
         let p = preset(a.str("image"));
@@ -443,17 +537,136 @@ async fn overview(ctx: &Context) -> Result<Output> {
         )));
     }
     let list = boxes(ctx).await?;
-    let mut t = Table::new(&[("name", "Box"), ("distribution", "Distribution"), ("state", "State"), ("image", "Image")]).essential(&[
-        "name",
-        "distribution",
-        "state",
-    ]);
-    for b in list {
-        let label = label_of(&b.image).to_owned();
-        t.push(vec![b.name, label, state_of(&b.status).into(), b.image]);
+    let used = last_used(ctx).await;
+    let now = now();
+    let mut rows: Vec<(Used, Vec<String>)> = list
+        .into_iter()
+        .map(|b| {
+            let u = used.get(&b.name).copied().unwrap_or(if state_of(&b.status) == "running" { Used::Now } else { Used::Unknown });
+            let label = label_of(&b.image).to_owned();
+            (u, vec![b.name, label, state_of(&b.status).into(), u.describe(now), b.image])
+        })
+        .collect();
+    // Most recently used first; the order of `Used` is oldest first.
+    rows.sort_by_key(|r| std::cmp::Reverse(r.0));
+    let mut t = Table::new(&[("name", "Box"), ("distribution", "Distribution"), ("state", "State"), ("used", "Last used"), ("image", "Image")])
+        .essential(&["name", "distribution", "used"]);
+    for (_, row) in rows {
+        t.push(row);
     }
     if t.rows.is_empty() {
         return Ok(Output::Text("You have no boxes yet. Use Create box to run another distribution next to openSUSE.".into()));
+    }
+    Ok(Output::Table(t))
+}
+
+/// When a box was last used, from podman's start and stop times. Ordered
+/// from the longest unused to in use now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Used {
+    /// Created but never started.
+    Never,
+    /// podman doesn't say (another engine, an odd timestamp).
+    Unknown,
+    /// Last started or stopped at this Unix time.
+    At(i64),
+    /// Running now.
+    Now,
+}
+
+impl Used {
+    /// Seconds since the last use, for the stopped ones.
+    fn idle(self, now: i64) -> Option<i64> {
+        match self {
+            Used::At(t) => Some((now - t).max(0)),
+            _ => None,
+        }
+    }
+
+    fn describe(self, now: i64) -> String {
+        match self {
+            Used::Never => "never".into(),
+            Used::Unknown => String::new(),
+            Used::Now => "running now".into(),
+            Used::At(_) => ago(self.idle(now).unwrap_or(0)),
+        }
+    }
+
+    /// Worth offering for clean-up: never started or long unused.
+    fn unused(self, now: i64) -> bool {
+        self == Used::Never || self.idle(now).is_some_and(|s| s >= UNUSED_DAYS * DAY)
+    }
+}
+
+const DAY: i64 = 24 * 3600;
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+/// "5 minutes ago", "3 days ago", "4 months ago", "over a year ago".
+fn ago(secs: i64) -> String {
+    let plural = |n: i64, unit: &str| format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" });
+    match secs {
+        s if s < 60 => "just now".into(),
+        s if s < 3600 => plural(s / 60, "minute"),
+        s if s < DAY => plural(s / 3600, "hour"),
+        s if s < 60 * DAY => plural(s / DAY, "day"),
+        s if s < 365 * DAY => plural(s / (30 * DAY), "month"),
+        s => plural(s / (365 * DAY), "year"),
+    }
+}
+
+/// Parses `podman ps --all --format '{{.Names}}\t{{.State}}\t{{.StartedAt}}\t{{.ExitedAt}}'`.
+/// The later of the two times counts: after a crash or a reboot podman
+/// keeps the old stop time. Times before 2000 are podman's "never" (year 1).
+fn parse_used(out: &str) -> HashMap<String, Used> {
+    const Y2000: i64 = 946_684_800;
+    out.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').map(str::trim).collect();
+            let [name, state, started, exited] = f[..] else { return None };
+            let latest = [started, exited].iter().filter_map(|t| t.parse::<i64>().ok()).filter(|&t| t > Y2000).max();
+            let used = match (state, latest) {
+                ("running", _) => Used::Now,
+                (_, Some(t)) => Used::At(t),
+                ("created", None) => Used::Never,
+                _ => Used::Unknown,
+            };
+            (!name.is_empty()).then(|| (name.to_owned(), used))
+        })
+        .collect()
+}
+
+/// When each distrobox box was last used; empty when podman can't tell.
+async fn last_used(ctx: &Context) -> HashMap<String, Used> {
+    let format = "{{.Names}}\t{{.State}}\t{{.StartedAt}}\t{{.ExitedAt}}";
+    let out = ctx.read_ok(&[PODMAN, "ps", "--all", "--filter", "label=manager=distrobox", "--format", format], &[0]).await.unwrap_or_default();
+    parse_used(&out)
+}
+
+async fn clean_up(ctx: &Context) -> Result<Output> {
+    if !installed() {
+        return Ok(Output::Text("Nothing to clean up: distrobox isn't installed, so there are no boxes.".into()));
+    }
+    let list = boxes(ctx).await?;
+    let used = last_used(ctx).await;
+    let now = now();
+    let mut stale: Vec<(Used, Box_)> =
+        list.into_iter().filter_map(|b| used.get(&b.name).copied().filter(|u| u.unused(now)).map(|u| (u, b))).collect();
+    if stale.is_empty() {
+        return Ok(Output::Text(format!("Nothing to clean up: every box was used in the last {} months.", UNUSED_DAYS / 30)));
+    }
+    stale.sort_by_key(|s| s.0);
+    let mut t = Table::new(&[("name", "Box"), ("reason", "Why"), ("distribution", "Distribution"), ("image", "Image"), (OFFERS, "")])
+        .essential(&["name", "reason"]);
+    for (u, b) in stale {
+        let reason = match u {
+            Used::Never => "created, never started".to_owned(),
+            _ => format!("last used {}", u.describe(now)),
+        };
+        let label = label_of(&b.image).to_owned();
+        t.push(vec![b.name, reason, label, b.image, REMOVE.id.to_owned()]);
     }
     Ok(Output::Table(t))
 }
@@ -502,6 +715,13 @@ async fn enter(ctx: &Context, name: &str) -> Result<Output> {
 mod tests {
 
     #[test]
+    fn rancher_reset_password() {
+        let out = "W1204 10:41:02.123 warnings.go:70] something\nNew password for default admin user (user-x7k2p):\nq8Zr-2mYvT9pLw4sKd1c\n";
+        assert_eq!(super::reset_password(out).as_deref(), Some("q8Zr-2mYvT9pLw4sKd1c"));
+        assert_eq!(super::reset_password("error: no such user"), None);
+    }
+
+    #[test]
     fn rancher_bootstrap_password() {
         let log = "2026/12/03 14:01:02 [INFO] Rancher version v2.13.1\n2026/12/03 14:01:40 [INFO] Bootstrap Password: k8s-pw-1234abcd\n";
         assert_eq!(super::bootstrap_password(log).as_deref(), Some("k8s-pw-1234abcd"));
@@ -538,6 +758,40 @@ mod tests {
         assert_eq!(label_of(&b[1].image), "Ubuntu 24.04 LTS");
         assert_eq!(label_of("docker.io/library/alpine:latest"), "");
         assert!(parse_list("").is_empty());
+    }
+
+    #[test]
+    fn last_used_takes_the_later_time() {
+        // From a real machine: a crash left get-o-o's stop time before its
+        // last start; sc was never started; wordpress has no stop time.
+        let out = "osc\texited\t1796308439\t1796334549\n\
+                   get-o-o\texited\t1777900630\t1763740395\n\
+                   sc\tcreated\t-62135596800\t-62135596800\n\
+                   wordpress\texited\t1781867972\t-62135596800\n\
+                   tw\trunning\t1796334549\t-62135596800\n";
+        let u = parse_used(out);
+        assert_eq!(u["osc"], Used::At(1796334549));
+        assert_eq!(u["get-o-o"], Used::At(1777900630));
+        assert_eq!(u["sc"], Used::Never);
+        assert_eq!(u["wordpress"], Used::At(1781867972));
+        assert_eq!(u["tw"], Used::Now);
+        assert!(parse_used("").is_empty());
+
+        let now = 1796334549 + 3600;
+        assert_eq!(u["osc"].describe(now), "1 hour ago");
+        assert!(!u["osc"].unused(now) && !u["tw"].unused(now));
+        assert!(u["sc"].unused(now) && u["get-o-o"].unused(now) && u["wordpress"].unused(now));
+        assert!(Used::Never < Used::At(1) && Used::At(1) < Used::At(2) && Used::At(2) < Used::Now);
+    }
+
+    #[test]
+    fn ago_reads_naturally() {
+        assert_eq!(ago(5), "just now");
+        assert_eq!(ago(120), "2 minutes ago");
+        assert_eq!(ago(DAY), "1 day ago");
+        assert_eq!(ago(45 * DAY), "45 days ago");
+        assert_eq!(ago(100 * DAY), "3 months ago");
+        assert_eq!(ago(800 * DAY), "2 years ago");
     }
 
     #[test]
