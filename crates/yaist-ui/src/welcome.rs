@@ -320,12 +320,17 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
         "assistant" => {
             vec!["Can this computer run the assistant?", "Install the NVIDIA driver", "Make the assistant use my NVIDIA card", "Set up the assistant"]
         }
-        "community" => vec!["Where can I chat with other users?", "Any openSUSE events coming up?", "Where do I get help?", "Report a problem"],
+        "community" => vec![
+            "How can I get involved in openSUSE?",
+            "Any openSUSE events coming up?",
+            "Set up a box for packaging",
+            "How do I become an openSUSE member?",
+        ],
         _ => suggestions(d),
     }
 }
 
-pub use yaist_modules::community::{link, Link, FEATURED, GROUPS, LINKS};
+pub use yaist_modules::community::{day_tile, for_this_system, link, meeting_note, Link, FEATURED, GROUPS, LINKS};
 
 /// The chameleon for terminals: our own drawing, not the Geeko logo.
 pub const ASCII_CHAMELEON: &[&str] = &[

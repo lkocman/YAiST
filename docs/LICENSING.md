@@ -24,6 +24,8 @@ what ends up in the binaries, and what is only downloaded at runtime.
 | `apps/yaist-gui/src/theme.rs`, `widgets.rs` | Apache-2.0 | adapted from the ArtCraft launcher (MIT OR Apache-2.0, used under Apache-2.0); both copyright holders in `REUSE.toml` |
 | `assets/fonts/*.ttf` | OFL-1.1 | Inter, Archivo, Geist Mono; texts in `assets/fonts/OFL-*.txt` |
 | `assets/art/sinking.svg` | **GPL-3.0-or-later** | the welcome screen's pirate Geeko, from openSUSE-welcome; a separate data file loaded at run time (installed to `/usr/share/yaist/art/`), never compiled into the binaries |
+| `assets/lucide/` | ISC (a few also MIT) | Lucide's icons for the Get involved page; the ones derived from Feather are MIT too (`assets/lucide/LICENSE`, `REUSE.toml`) |
+| `assets/brand/` | owners' marks | Kudos, the Kudos member badge, the Open Build Service, Matrix: read at run time from `/usr/share/yaist/brand`, never compiled in, and not in git until their licences are confirmed (`assets/brand/README.md`) |
 | `assets/icons/` | Apache-2.0 | the YAiST icon, generated with ChatGPT by Lubos Kocman (OpenAI's terms assign the output to the user; purely AI-generated images may not be copyrightable, whatever rights exist are under Apache-2.0) |
 
 **Package impact of the welcome artwork:** the binaries stay Apache-2.0 (plus

@@ -214,6 +214,32 @@ const EXPORT_APP: ActionSpec = ActionSpec {
     params: &[NAME, Param::text("app", "App to export, e.g. code or org.gnome.gedit").check(validate::box_app)],
 };
 
+/// The packager box: a Tumbleweed box with openSUSE's packaging tools.
+const PACKAGER: &str = "packager";
+/// What goes into it: the osc build pattern (osc with git-obs, the osc
+/// services, quilt, spec-cleaner), openSUSE-release-tools, and the
+/// services packages commonly use.
+const PACKAGER_PATTERN: &str = "devel_osc_build";
+const PACKAGER_RPMS: &[&str] = &["openSUSE-release-tools", "obs-service-obs_scm", "obs-service-format_spec_file", "git"];
+/// The image template a first image starts from: Tumbleweed, minimal.
+const IMAGE_TEMPLATE: (&str, &str) = ("openSUSE:Templates:Images:Tumbleweed", "kiwi-templates-Minimal");
+
+const PACKAGER_BOX: ActionSpec = ActionSpec {
+    id: "containers.packager_box",
+    title: "Packager box",
+    description: "Set up a box for packaging for openSUSE: a Tumbleweed box called packager with osc (and git-obs), the osc services, quilt and spec-cleaner (the devel_osc_build pattern), openSUSE-release-tools and git. Packaging happens there, not on this system. Creates the box (installing distrobox first if needed), or completes an existing one.",
+    risk: Risk::Change,
+    params: &[],
+};
+
+const FIRST_IMAGE: ActionSpec = ActionSpec {
+    id: "containers.first_image",
+    title: "Your first image",
+    description: "Build a first openSUSE image of your own: opens a terminal in the packager box that branches the Tumbleweed minimal image template (openSUSE:Templates:Images:Tumbleweed/kiwi-templates-Minimal) into your home project on the Open Build Service and checks it out. osc asks for your openSUSE account the first time. Needs the packager box.",
+    risk: Risk::Change,
+    params: &[],
+};
+
 const UPGRADE: ActionSpec = ActionSpec {
     id: "containers.upgrade",
     title: "Update box",
@@ -420,7 +446,27 @@ pub fn register(reg: &mut Registry) {
         ctx.run(&[DISTROBOX, "enter", "--no-tty", name, "--", "true"]).await?;
         Ok(Output::Done(format!("Created the box {name} with {}", p.label)))
     });
-    reg.action(ENTER, |ctx, args| async move { enter(&ctx, args.str("name")).await });
+    reg.action(ENTER, |ctx, args| async move { enter(&ctx, args.str("name"), None).await });
+    reg.action(PACKAGER_BOX, |ctx, _| async move { packager_box(&ctx).await });
+    reg.action(FIRST_IMAGE, |ctx, _| async move {
+        if !installed() || !boxes(&ctx).await?.iter().any(|b| b.name == PACKAGER) {
+            bail!("your first image is built from the packager box: use Packager box first");
+        }
+        enter(&ctx, PACKAGER, Some(&first_image_script())).await
+    });
+    reg.shell(PACKAGER_BOX.id, |_, _| {
+        vec![
+            format!("distrobox create --yes --image {} --name {PACKAGER}", preset("tumbleweed").image),
+            format!("distrobox enter {PACKAGER} -- sudo zypper --non-interactive install -t pattern {PACKAGER_PATTERN}"),
+            format!("distrobox enter {PACKAGER} -- sudo zypper --non-interactive install {}", PACKAGER_RPMS.join(" ")),
+        ]
+    });
+    reg.shell(FIRST_IMAGE.id, |_, _| {
+        vec![
+            format!("distrobox enter {PACKAGER}"),
+            format!("osc branch -c {} {}   # asks for your openSUSE account the first time", IMAGE_TEMPLATE.0, IMAGE_TEMPLATE.1),
+        ]
+    });
     reg.action(EXPORT_APP, |ctx, args| async move {
         let (name, app) = (args.str("name"), args.str("app"));
         ctx.run(&[DISTROBOX, "enter", "--no-tty", name, "--", "distrobox-export", "--app", app]).await?;
@@ -685,7 +731,9 @@ const TERMINALS: &[(&str, &[&str])] = &[
 
 /// Opens a terminal window running `distrobox enter NAME`, or says what to
 /// type when there is no desktop session (the TUI over SSH) or no terminal.
-async fn enter(ctx: &Context, name: &str) -> Result<Output> {
+/// With `script`, a fixed shell script of YAiST's runs in the box first
+/// (then an interactive shell).
+async fn enter(ctx: &Context, name: &str, script: Option<&str>) -> Result<Output> {
     let cmd = format!("distrobox enter {}", sq(name));
     if !installed() {
         bail!("distrobox is not installed; use Install distrobox first");
@@ -700,15 +748,62 @@ async fn enter(ctx: &Context, name: &str) -> Result<Output> {
     };
     // Like the browser, the terminal keeps the environment (display, session
     // bus); the box name is validated.
+    let mut argv = vec![DISTROBOX, "enter", name];
+    if let Some(script) = script {
+        argv.extend(["--", "bash", "-lc", script]);
+    }
     tokio::process::Command::new(term)
         .args(flags.iter())
-        .args([DISTROBOX, "enter", name])
+        .args(&argv)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| anyhow::anyhow!("could not start {term}: {e}; run {cmd} in a terminal"))?;
     Ok(Output::Done(format!("Opened a terminal in the box {name} ({cmd})")))
+}
+
+/// Creates the packager box (distrobox first if needed) or completes an
+/// existing one, then installs the packaging tools in it.
+async fn packager_box(ctx: &Context) -> Result<Output> {
+    if !installed() {
+        packages::install_rpms(ctx, RPMS).await?;
+        if ctx.distro.transactional {
+            bail!("distrobox and podman were installed into a new snapshot; reboot, then use Packager box again");
+        }
+    }
+    let p = preset("tumbleweed");
+    let existed = boxes(ctx).await?.iter().any(|b| b.name == PACKAGER);
+    if !existed {
+        ctx.run(&[DISTROBOX, "create", "--yes", "--image", p.image, "--name", PACKAGER]).await?;
+    }
+    let zypper = |args: &[&str]| {
+        let mut argv = vec![DISTROBOX, "enter", "--no-tty", PACKAGER, "--", "sudo", "zypper", "--non-interactive"];
+        argv.extend_from_slice(args);
+        argv.into_iter().map(str::to_owned).collect::<Vec<_>>()
+    };
+    for argv in [zypper(&["install", "-t", "pattern", PACKAGER_PATTERN]), zypper(&[&["install"], PACKAGER_RPMS].concat())] {
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+        ctx.run(&argv).await?;
+    }
+    let how = if existed { "Completed the box" } else { "Created the box" };
+    Ok(Output::Done(format!(
+        "{how} {PACKAGER} (Tumbleweed) with osc, git-obs, the osc services and openSUSE-release-tools. Open a terminal in it (Open terminal on its row), or start with Your first image; osc asks for your openSUSE account the first time"
+    )))
+}
+
+/// What the first-image terminal runs: branch the Tumbleweed minimal
+/// template into the user's home project, check it out, and say what next.
+fn first_image_script() -> String {
+    let (project, package) = IMAGE_TEMPLATE;
+    format!(
+        "echo '== Your first image: the Tumbleweed minimal template, in your home project =='; \
+echo 'osc asks for your openSUSE account the first time.'; echo; \
+osc branch -c {project} {package} && cd home:*:branches:{project}/{package} && {{ echo; \
+echo 'This is your copy. Change the .kiwi file (packages, users, the image name), then: osc commit'; \
+echo 'The Build Service builds it; osc results shows how far it got, and the image is published in your home project.'; }}; \
+exec bash -l"
+    )
 }
 
 #[cfg(test)]

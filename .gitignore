@@ -1,2 +1,5 @@
 /target/
 *.ppm
+# The marks themselves are not in git until their licences are confirmed.
+/assets/brand/*
+!/assets/brand/README.md

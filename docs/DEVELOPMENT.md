@@ -182,6 +182,7 @@ The GUI takes one shot and quits when told:
 | `YAIST_SCREENSHOT` | saves a frame to this `.ppm` file, then quits |
 | `YAIST_SCREENSHOT_DELAY` | seconds before the shot (default 4) |
 | `YAIST_MODULE` | selects module N at start |
+| `YAIST_WINDOW_SIZE` | the window's size at start, `WIDTHxHEIGHT` (e.g. `1360x2400` for a shot of a whole page); default 1360x860 |
 | `YAIST_DEMO` | submits this request at start, as if typed |
 | `YAIST_DEMO_CONFIRM` | `1` confirms the plan the request raises |
 | `YAIST_DEMO_CLICK` | `x,y[,clicks[,seconds]]` clicks there (2 for a double-click), after 2 seconds or as given |
