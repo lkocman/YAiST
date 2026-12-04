@@ -96,15 +96,8 @@ pub fn register(reg: &mut Registry) {
     });
 
     reg.action(ALLOW_SERVICE, |ctx, args| async move {
-        let zone = zone_or_default(&ctx, args.opt_str("zone")).await?;
         let service = args.str("service");
-        let known: Vec<String> = ctx.call(FIREWALLD, PATH, FIREWALLD, "listServices", &(), true).await?;
-        if !known.iter().any(|k| k == service) {
-            anyhow::bail!("firewalld has no service called '{service}' (see firewall.available_services)");
-        }
-        tolerate(ctx.call::<_, String>(FIREWALLD, PATH, ZONE, "addService", &(zone.as_str(), service, 0i32), true).await)?;
-        let zpath = config_zone(&ctx, &zone).await?;
-        tolerate(ctx.call::<_, ()>(FIREWALLD, zpath.as_str(), CONFIG_ZONE, "addService", &(service,), true).await)?;
+        let zone = allow_service(&ctx, args.opt_str("zone"), service).await?;
         Ok(Output::Done(format!("Allowed {service} in zone {zone}")))
     });
 
@@ -117,10 +110,7 @@ pub fn register(reg: &mut Registry) {
                 tolerate(ctx.call::<_, String>(FIREWALLD, PATH, ZONE, "removePort", &(zone.as_str(), port, proto), true).await)?;
                 tolerate(ctx.call::<_, ()>(FIREWALLD, zpath.as_str(), CONFIG_ZONE, "removePort", &(port, proto), true).await)?;
             }
-            None => {
-                tolerate(ctx.call::<_, String>(FIREWALLD, PATH, ZONE, "removeService", &(zone.as_str(), rule), true).await)?;
-                tolerate(ctx.call::<_, ()>(FIREWALLD, zpath.as_str(), CONFIG_ZONE, "removeService", &(rule,), true).await)?;
-            }
+            None => remove_service_from(&ctx, &zone, &zpath, rule).await?,
         }
         Ok(Output::Done(format!("Removed {rule} from zone {zone}")))
     });
@@ -134,6 +124,57 @@ pub fn register(reg: &mut Registry) {
         let op = if rule.contains('/') { format!("--remove-port={}", sq(rule)) } else { format!("--remove-service={}", sq(rule)) };
         firewall_cmd(a.opt_str("zone"), &op)
     });
+}
+
+/// Allows a firewalld service now and permanently, in `zone` or the default
+/// zone; returns the zone.
+pub(crate) async fn allow_service(ctx: &Context, zone: Option<&str>, service: &str) -> Result<String> {
+    let zone = zone_or_default(ctx, zone).await?;
+    let known: Vec<String> = ctx.call(FIREWALLD, PATH, FIREWALLD, "listServices", &(), true).await?;
+    if !known.iter().any(|k| k == service) {
+        anyhow::bail!("firewalld has no service called '{service}' (see firewall.available_services)");
+    }
+    tolerate(ctx.call::<_, String>(FIREWALLD, PATH, ZONE, "addService", &(zone.as_str(), service, 0i32), true).await)?;
+    let zpath = config_zone(ctx, &zone).await?;
+    tolerate(ctx.call::<_, ()>(FIREWALLD, zpath.as_str(), CONFIG_ZONE, "addService", &(service,), true).await)?;
+    Ok(zone)
+}
+
+async fn remove_service_from(ctx: &Context, zone: &str, zpath: &OwnedObjectPath, service: &str) -> Result<()> {
+    tolerate(ctx.call::<_, String>(FIREWALLD, PATH, ZONE, "removeService", &(zone, service), true).await)?;
+    tolerate(ctx.call::<_, ()>(FIREWALLD, zpath.as_str(), CONFIG_ZONE, "removeService", &(service,), true).await)
+}
+
+/// Takes a service out of every zone that allows it, now and permanently;
+/// returns those zones.
+pub(crate) async fn remove_service_everywhere(ctx: &Context, service: &str) -> Result<Vec<String>> {
+    let zones = zones_allowing(ctx, service, true).await?;
+    for zone in &zones {
+        let zpath = config_zone(ctx, zone).await?;
+        remove_service_from(ctx, zone, &zpath, service).await?;
+    }
+    Ok(zones)
+}
+
+/// The active zones (and the default zone) that allow `service` right now.
+/// With `interactive` false nobody is asked for a password: an error then
+/// means firewalld couldn't be asked (not running, or not allowed).
+pub(crate) async fn zones_allowing(ctx: &Context, service: &str, interactive: bool) -> Result<Vec<String>> {
+    let default: String = ctx.call(FIREWALLD, PATH, FIREWALLD, "getDefaultZone", &(), interactive).await?;
+    let active: HashMap<String, HashMap<String, Vec<String>>> = ctx.call(FIREWALLD, PATH, ZONE, "getActiveZones", &(), interactive).await?;
+    let mut zones: Vec<String> = active.into_keys().collect();
+    if !zones.contains(&default) {
+        zones.push(default);
+    }
+    zones.sort();
+    let mut allowing = Vec::new();
+    for zone in zones {
+        let services: Vec<String> = ctx.call(FIREWALLD, PATH, ZONE, "getServices", &(zone.as_str(),), interactive).await?;
+        if services.iter().any(|s| s == service) {
+            allowing.push(zone);
+        }
+    }
+    Ok(allowing)
 }
 
 /// `firewall-cmd` for the running and the permanent configuration.

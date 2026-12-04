@@ -3,6 +3,7 @@
 
 mod assistant;
 mod boot;
+mod cockpit;
 pub mod community;
 mod containers;
 mod firewall;
@@ -73,6 +74,7 @@ pub fn registry() -> Registry {
     selinux::register(&mut reg);
     system::register(&mut reg);
     containers::register(&mut reg);
+    cockpit::register(&mut reg);
     assistant::register(&mut reg);
     community::register(&mut reg);
     report::register(&mut reg);

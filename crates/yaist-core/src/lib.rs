@@ -5,6 +5,7 @@
 
 mod action;
 pub mod ask;
+pub mod cockpit;
 pub mod command;
 mod context;
 pub mod date;

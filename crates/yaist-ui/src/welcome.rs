@@ -215,6 +215,7 @@ const PICK_FROM: &[&str] = &[
     "system",
     "network",
     "containers",
+    "cockpit",
     "printers",
     "users",
     "selinux",
@@ -308,6 +309,7 @@ pub fn prompts(module: &str, d: &Distro) -> Vec<&'static str> {
         "containers" => {
             vec!["Give me an Ubuntu box", "Which boxes do I have?", "Which boxes haven't I used in months?", "Add VS Code from my box to the menu"]
         }
+        "cockpit" => vec!["Set up Cockpit", "Is Cockpit on?", "Open Cockpit", "Don't let root log in to Cockpit"],
         "media" => vec!["Set up Steam", "Play all video formats", "Set up streaming with OBS", "What's set up for gaming?"],
         "graphics" => vec![
             "Is my graphics driver working?",

@@ -1,0 +1,269 @@
+[[cockpit]]
+== Cockpit
+
+https://cockpit-project.org[Cockpit] lets you manage this computer in a
+window: services and their logs, storage, networking, updates, accounts
+and a terminal, with graphs of what the computer is doing. YAiST installs
+it, turns it on, and keeps it safe: by default only this computer can
+reach it, and root can't log in.
+
+You use Cockpit in the *Cockpit Client*, an app from Flathub, or in your
+browser at https://localhost:9090. The Cockpit Client can also manage
+other computers: it connects to them over SSH, so they need neither
+Cockpit's web service nor an open port.
+
+In this chapter you will learn:
+
+* how to install Cockpit and open it,
+* how to turn it on and off,
+* whether root may log in, and
+* why YAiST advises against letting other computers reach it.
+
+.Before you start
+* Installing asks for the administrator password, and so do turning
+  Cockpit on or off, root login and the firewall.
+* On Leap 16.1 Immutable, Cockpit goes into a new snapshot: reboot, then
+  use *Turn on*.
+
+=== Cockpit at a glance
+
+Open *Cockpit* in the sidebar. Before Cockpit is installed, the panel says
+so and offers *Install Cockpit*. Afterwards it shows:
+
+* *Cockpit*: on, or installed but off;
+* *Address*: https://localhost:9090;
+* *Client*: the Cockpit Client from Flathub, the Cockpit launcher, or none;
+* *Root login*: allowed or not;
+* *Reachable from the network*: whether the firewall lets other computers
+  in. YAiST asks firewalld without a password prompt; when firewalld
+  won't say, the panel says *unknown* and the *Firewall* module shows the
+  rules;
+* *One-time password*: whether you set up a one-time password (two-factor
+  login) for your account.
+
+// BEGIN GENERATED cockpit.overview -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit.overview]]
+[.operation]
+****
+Show whether Cockpit is installed and turned on (cockpit.socket), which Cockpit Client there is (Flatpak or the launcher), whether root may log in, whether the firewall lets other computers reach it, and the address to open (https://localhost:9090).
+
+*Runs:* straight away; it only reads the system.
+
+.In the terminal
+[source,shell]
+----
+rpm -q cockpit
+systemctl is-enabled cockpit.socket
+flatpak info --user org.cockpit_project.CockpitClient
+cat /etc/cockpit/disallowed-users
+firewall-cmd --list-services
+----
+****
+// END GENERATED
+
+=== Install Cockpit
+
+Installs Cockpit (the `cockpit` pattern), turns it on, and asks two
+things in the form:
+
+* *Client*: *flatpak* (recommended) installs the Cockpit Client from
+  Flathub. *launcher* installs the Cockpit launcher (the `cockpit_client`
+  pattern) instead, for those who don't use Flatpak apps. *none* installs
+  neither: use the browser. YAiST never installs both clients, which would
+  only be confusing.
+* *Root login*: *deny* (recommended) or *allow*. With *deny* you log in
+  with your own account, which can use `sudo` for administration.
+
+Cockpit stays reachable from this computer only: installing it doesn't
+open the firewall.
+
+// BEGIN GENERATED cockpit.install -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit.install]]
+[.operation]
+****
+Install Cockpit (the cockpit pattern), turn it on (cockpit.socket) and set whether root may log in. client: flatpak installs the Cockpit Client from Flathub (recommended), launcher the cockpit_client pattern's launcher instead, for those who don't use Flatpak, none neither. <<cockpit.root_login,Root login>>: deny (recommended: log in with your own account, which uses sudo) or allow. Cockpit stays reachable from this computer only; the firewall isn't opened.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`client`:: flatpak: the Cockpit Client from Flathub (recommended); launcher: the cockpit_client pattern, without Flatpak: `flatpak`, `launcher`, `none` (default: `flatpak`)
+`root_login`:: Whether root may log in to Cockpit; deny is safer: your own account uses sudo: `deny`, `allow` (default: `deny`)
+
+.In the terminal, on Tumbleweed and Leap 16.0
+[source,shell]
+----
+sudo zypper install patterns-cockpit
+sudo sh -c 'grep -qx root /etc/cockpit/disallowed-users || echo root >> /etc/cockpit/disallowed-users'   # root may not log in
+flatpak install --user flathub org.cockpit_project.CockpitClient
+sudo systemctl enable --now cockpit.socket
+----
+
+.In the terminal, on Leap 16.1 Immutable
+[source,shell]
+----
+sudo transactional-update --continue pkg install patterns-cockpit
+sudo sh -c 'grep -qx root /etc/cockpit/disallowed-users || echo root >> /etc/cockpit/disallowed-users'   # root may not log in
+flatpak install --user flathub org.cockpit_project.CockpitClient
+sudo systemctl enable --now cockpit.socket
+----
+****
+// END GENERATED
+
+=== Open Cockpit
+
+Opens Cockpit for this computer: in the Cockpit Client, or in the Cockpit
+launcher, when one is installed, otherwise at https://localhost:9090 in
+your browser. The browser warns about the certificate the first time:
+Cockpit made it itself. Log in with your own account.
+
+If Cockpit is off, YAiST says so: use *Turn on* first.
+
+// BEGIN GENERATED cockpit.open -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit.open]]
+[.operation]
+****
+Open Cockpit for this computer: in the Cockpit Client when it is installed (Flatpak or the launcher), otherwise https://localhost:9090 in the browser. Needs Cockpit turned on.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+flatpak run org.cockpit_project.CockpitClient --external-ws=http://127.0.0.1:9090/   # or: xdg-open https://localhost:9090
+----
+****
+// END GENERATED
+
+=== Turn on and Turn off
+
+*Turn on* starts Cockpit and starts it at boot. Cockpit itself only runs
+while someone uses it: `cockpit.socket` waits for a connection and starts
+it then. *Turn off* stops it and leaves it installed.
+
+// BEGIN GENERATED cockpit.turn_on -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit.turn_on]]
+[.operation]
+****
+Start Cockpit and start it at boot (enables cockpit.socket; Cockpit itself runs only while someone uses it).
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+sudo systemctl enable --now cockpit.socket
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED cockpit.turn_off -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit.turn_off]]
+[.operation]
+****
+Stop Cockpit and don't start it at boot (disables cockpit.socket). Cockpit stays installed.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+sudo systemctl disable --now cockpit.socket
+----
+****
+// END GENERATED
+
+=== Root login
+
+Cockpit asks for a user name and password. Out of the box root may not log
+in (Cockpit's own list, `/etc/cockpit/disallowed-users`, names root), and
+that is the safer setting: log in with your own account, which can use
+`sudo`. *Root login* changes only that line; other names in the list stay.
+
+// BEGIN GENERATED cockpit.root_login -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit.root_login]]
+[.operation]
+****
+Allow or deny logging in to Cockpit as root (the root line in /etc/cockpit/disallowed-users). deny is the default and safer: log in with your own account, which can use sudo.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+[horizontal]
+`root_login`:: deny: root may not log in (safer); allow: root may: `deny`, `allow` (required)
+
+.In the terminal
+[source,shell]
+----
+sudo sh -c 'grep -qx root /etc/cockpit/disallowed-users || echo root >> /etc/cockpit/disallowed-users'
+----
+****
+// END GENERATED
+
+[[cockpit-network]]
+=== Allow from the network
+
+WARNING: Letting other computers reach Cockpit is risky. Anyone on the
+network can then try passwords against the full administration of this
+computer. YAiST advises against it, and it never happens on its own.
+
+To manage this computer from another one, use the Cockpit Client on that
+other computer: it connects over SSH and needs no open port. If you still
+want to open it, *Allow from the network* allows firewalld's `cockpit`
+service (port 9090) in the default zone, after you confirm. Then:
+
+* keep passwords strong, and leave root login denied;
+* don't do it on networks you don't trust (public Wi-Fi);
+* use *Only this computer* as soon as you no longer need it. It removes
+  the `cockpit` service from every zone that allows it.
+
+// BEGIN GENERATED cockpit.open_firewall -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit.open_firewall]]
+[.operation]
+****
+Let other computers reach Cockpit: allows firewalld's cockpit service (port 9090) in the default zone. Not recommended: anyone on the network can then try passwords against the full administration of this computer. Prefer the Cockpit Client, which reaches other computers over SSH; if you open it, use strong passwords, deny root login and, on untrusted networks, don't.
+
+*Runs:* after you confirm. The plan is marked in red: this is hard to undo or changes what the system trusts, so read it before you agree.
+
+.In the terminal
+[source,shell]
+----
+sudo firewall-cmd --add-service=cockpit
+sudo firewall-cmd --permanent --add-service=cockpit
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED cockpit.close_firewall -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit.close_firewall]]
+[.operation]
+****
+Keep Cockpit to this computer: removes firewalld's cockpit service from every zone that allows it. Cockpit keeps working on https://localhost:9090.
+
+*Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
+
+.In the terminal
+[source,shell]
+----
+sudo firewall-cmd --remove-service=cockpit
+sudo firewall-cmd --permanent --remove-service=cockpit
+----
+****
+// END GENERATED
+
+// BEGIN GENERATED cockpit -- written by `yaist docs` from the module's code; edit the code, not this block
+[[cockpit-at-a-glance]]
+=== Cockpit at a glance
+
+.Cockpit: every operation
+[cols="3,2",options="header"]
+|===
+|Operation |Runs
+|<<cockpit.overview,Cockpit>> |straight away
+|<<cockpit.install,Install Cockpit>> |after you confirm
+|<<cockpit.open,Open Cockpit>> |after you confirm
+|<<cockpit.turn_on,Turn on>> |after you confirm
+|<<cockpit.turn_off,Turn off>> |after you confirm
+|<<cockpit.root_login,Root login>> |after you confirm
+|<<cockpit.open_firewall,Allow from the network>> |after you confirm (hard to undo)
+|<<cockpit.close_firewall,Only this computer>> |after you confirm
+|===
+// END GENERATED
