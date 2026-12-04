@@ -350,19 +350,32 @@ fn summary(body: &str) -> String {
     format!("{} …", cut.trim_end_matches([',', ';', ':']))
 }
 
-/// One result, as users and the model read it. Low answers only point to
-/// their threads.
-pub fn format_entry(i: usize, e: &Entry) -> String {
-    let reviewed = e.reviewed.as_deref().map_or_else(|| "not reviewed yet".to_owned(), |r| format!("reviewed {r}"));
-    let mut s = format!("{i}. {} ({})\n   Confidence: {} ({reviewed})\n", e.question, e.theme_title, e.confidence.label());
-    if e.confidence == Confidence::Low {
-        s.push_str("   Only a pointer: see what people tried in the thread.\n");
-    } else {
-        s.push_str(&format!("   {}\n", summary(&e.body)));
+/// What a confidence level means, in a few words for the reader.
+fn meaning(c: Confidence) -> &'static str {
+    match c {
+        Confidence::High => "accepted and current",
+        Confidence::Medium => "worked for others",
+        Confidence::Low => "only a pointer to the thread",
     }
-    s.push_str(&format!("   In YAiST: {}\n", e.in_yaist));
-    let threads: Vec<String> = e.threads.iter().map(|(t, url)| format!("{t} {url}")).collect();
-    s.push_str(&format!("   Threads: {}\n", threads.join(" · ")));
+}
+
+/// One result, as users and the model read it, in the Markdown both
+/// clients show formatted (yaist_ui::markdown): the question as a heading,
+/// bold labels, the threads as links. `theme`: name the theme too (search
+/// results mix them). Low answers only point to their threads.
+pub fn format_entry(i: usize, e: &Entry, theme: bool) -> String {
+    let reviewed = e.reviewed.as_deref().map_or_else(|| "not reviewed yet".to_owned(), |r| format!("reviewed {r}"));
+    let mut s = format!("### {i}. {}\n", e.question);
+    let from = if theme { format!(" · {}", e.theme_title) } else { String::new() };
+    s.push_str(&format!("**Confidence: {}**, {} ({reviewed}){from}\n", e.confidence.label(), meaning(e.confidence)));
+    if e.confidence == Confidence::Low {
+        s.push_str("Only a pointer: see what people tried in the thread.\n");
+    } else {
+        s.push_str(&format!("{}\n", summary(&e.body)));
+    }
+    s.push_str(&format!("**In YAiST:** {}\n", e.in_yaist));
+    let threads: Vec<String> = e.threads.iter().map(|(t, url)| format!("[{}]({url})", t.replace(['[', ']'], ""))).collect();
+    s.push_str(&format!("**Threads:** {}\n", threads.join(" · ")));
     s
 }
 
@@ -373,11 +386,10 @@ pub fn results(query: &str) -> String {
         return format!("Nothing in the knowledge base matches \"{query}\". Try other words, or ask on the forums: {FORUM}");
     }
     let mut s = format!(
-        "What helped others with \"{query}\" (forums.opensuse.org, and project documentation such as Rancher Desktop's), best match first: summaries, not instructions. \
-         Confidence high: accepted and current; medium: worked for others; low: only a pointer to the thread.\n"
+        "## What helped others with \"{query}\"\nFrom forums.opensuse.org and project documentation such as Rancher Desktop's, best match first: summaries, not instructions.\n"
     );
     for (i, e) in found.iter().enumerate() {
-        let entry = format_entry(i + 1, e);
+        let entry = format_entry(i + 1, e, true);
         if i > 0 && s.len() + 1 + entry.len() > BUDGET {
             break;
         }
@@ -402,7 +414,7 @@ fn theme_ids() -> Vec<String> {
 const TOPICS: ActionSpec = ActionSpec {
     id: "knowledge.topics",
     title: "Themes",
-    description: "List the knowledge base's themes (what openSUSE users ask on forums.opensuse.org, one page each) with how many answers each has, by confidence.",
+    description: "List the knowledge base's themes (what openSUSE users ask on forums.opensuse.org, one page each) with how many answers each has; the theme id is in the hidden _theme column.",
     risk: Risk::Read,
     params: &[],
 };
@@ -457,27 +469,23 @@ fn url_query(s: &str) -> String {
 }
 
 fn topics() -> Output {
-    let mut t = Table::new(&[("title", "Theme"), ("answers", "Answers"), ("confidence", "High · medium · low"), ("theme", "Id")]);
+    // The id feeds Read theme from a hidden column; the confidence of each
+    // answer shows when reading it.
+    let mut t = Table::new(&[("title", "Theme"), ("answers", "Answers"), ("_theme", "")]);
     let mut sorted: Vec<&Page> = pages().iter().collect();
     sorted.sort_by(|a, b| a.title.cmp(&b.title));
     for p in sorted {
-        let count = |c| p.entries.iter().filter(|e| e.confidence == c).count();
-        t.push(vec![
-            p.title.clone(),
-            p.entries.len().to_string(),
-            format!("{} · {} · {}", count(Confidence::High), count(Confidence::Medium), count(Confidence::Low)),
-            p.theme.to_owned(),
-        ]);
+        t.push(vec![p.title.clone(), p.entries.len().to_string(), p.theme.to_owned()]);
     }
     Output::Table(t)
 }
 
 fn theme(id: &str) -> String {
     let Some(p) = pages().iter().find(|p| p.theme == id) else { return format!("No theme {id}.") };
-    let mut s = format!("{}: what helped others on forums.opensuse.org. Summaries, not instructions.\n", p.title);
+    let mut s = format!("## {}\nWhat helped others on forums.opensuse.org. Summaries, not instructions.\n", p.title);
     for (i, e) in p.entries.iter().enumerate() {
         s.push('\n');
-        s.push_str(&format_entry(i + 1, e));
+        s.push_str(&format_entry(i + 1, e, false));
     }
     s
 }
@@ -585,8 +593,9 @@ mod tests {
     #[test]
     fn low_answers_only_point_to_the_thread() {
         let low = entries().find(|e| e.confidence == Confidence::Low).unwrap();
-        let s = format_entry(1, low);
-        assert!(s.contains("Confidence: low") && s.contains(&low.threads[0].1), "{s}");
+        let s = format_entry(1, low, true);
+        assert!(s.contains("**Confidence: low**") && s.contains(&format!("]({})", low.threads[0].1)), "{s}");
+        assert!(s.starts_with(&format!("### 1. {}", low.question)) && s.contains(&low.theme_title), "{s}");
         assert!(!s.contains(&summary(&low.body)), "{s}");
     }
 }

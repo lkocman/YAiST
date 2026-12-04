@@ -1122,7 +1122,7 @@ impl App {
                     }
                 }
             }
-            Entry::Result { title, shell, output, .. } => {
+            Entry::Result { title, action, shell, output } => {
                 out.push(Line::from(vec![Span::raw(" "), self.hud(title, t.faint)]));
                 for c in shell {
                     out.push(Line::from(vec![
@@ -1174,6 +1174,8 @@ impl App {
                             }
                         }
                     }
+                    // Knowledge base answers: their Markdown formatted.
+                    Output::Text(s) if yaist_ui::is_reading(action) => out.extend(self.markdown_lines(s, width, 1)),
                     Output::Text(s) | Output::Done(s) => text(out, s, t.ink, 1),
                 }
             }
