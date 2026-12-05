@@ -4,17 +4,7 @@
 
 # YAiST
 
-A local, AI-assisted alternative to YaST for openSUSE. Manage the system by
-asking in plain language, by typing `/commands`, or in classic panels. All
-three run the same actions, and every change waits for your confirmation.
-
-- Runs on any openSUSE: Leap, Tumbleweed, Slowroll and the immutable variants
-  (immutable Leap, MicroOS, Aeon, Kalpa). Updates use `zypper up`,
-  `zypper dup` or `transactional-update --continue` as fits; on immutable
-  systems every change lands in one new snapshot, and YAiST shows when a
-  reboot is needed to use it.
-- The model runs locally (llama.cpp); nothing leaves the machine.
-- Terminal UI and desktop GUI with the same layout.
+A local, AI-assisted alternative to YaST for openSUSE. With a focus on great overage of most commonly asked forums.opensuse.org questions.
 
 Status: **prototype**.
 
