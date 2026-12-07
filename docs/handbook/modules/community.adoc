@@ -89,6 +89,10 @@ xdg-open LINK
 ****
 // END GENERATED
 
+[[fig-report]]
+.A failed install, with a bug report offered
+image::report.png[A failed package install: hplip's %post script failed, with "Report a Tumbleweed bug" suggested and "Report a YAiST issue" next to it,pdfwidth=100%]
+
 // BEGIN GENERATED community.report_problem -- written by `yaist docs` from the module's code; edit the code, not this block
 [[community.report_problem]]
 [.operation]
