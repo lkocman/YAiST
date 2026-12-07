@@ -281,45 +281,55 @@ pub fn title_bar_drag(ui: &mut Ui) {
 
 /// Minimize, maximize and close, for a right-to-left layout.
 pub fn window_buttons(ui: &mut Ui, height: f32) {
-    let ctx = ui.ctx().clone();
-    let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+    let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
     for (i, label) in ["Close", if maximized { "Restore" } else { "Maximize" }, "Minimize"].into_iter().enumerate() {
-        let t = Tokens::get(&ctx);
-        let k = unzoomed(ui);
-        let (rect, _) = ui.allocate_exact_size(vec2(46.0 * k, height), Sense::hover());
-        let hit = Rect::from_min_max(rect.min + vec2(0.0, RESIZE_EDGE), rect.max);
-        let resp = ui.interact(hit, ui.scope_id().with(("window-button", i)), Sense::click());
-        let (fill, ink) = match (i, resp.hovered()) {
-            (0, true) => (t.bad, t.invert_fg),
-            (_, true) => (t.line, t.ink_strong),
-            _ => (Color32::TRANSPARENT, t.muted),
-        };
-        let p = ui.painter();
-        p.rect_filled(rect, CornerRadius::ZERO, fill);
-        let c = rect.center();
-        let stroke = Stroke::new(k, ink);
-        let s = 5.0 * k;
-        match i {
-            0 => {
-                p.line_segment([c + vec2(-s, -s), c + vec2(s, s)], stroke);
-                p.line_segment([c + vec2(-s, s), c + vec2(s, -s)], stroke);
-            }
-            1 => {
-                p.rect_stroke(Rect::from_center_size(c, vec2(2.0 * s, 2.0 * s)), CornerRadius::ZERO, stroke, egui::StrokeKind::Inside);
-            }
-            _ => {
-                p.hline(c.x - s..=c.x + s, c.y, stroke);
-            }
-        }
-        if resp.on_hover_text(label).clicked() {
-            match i {
-                0 => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-                1 => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized)),
-                _ => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
-            }
-        }
+        window_button(ui, i, label, height, maximized);
     }
     rule(ui, height);
+}
+
+/// Only the close button, for the compact window.
+pub fn close_button(ui: &mut Ui, height: f32) {
+    window_button(ui, 0, "Close", height, false);
+}
+
+/// One title bar button: 0 closes, 1 maximizes or restores, 2 minimizes.
+fn window_button(ui: &mut Ui, i: usize, label: &str, height: f32, maximized: bool) {
+    let ctx = ui.ctx().clone();
+    let t = Tokens::get(&ctx);
+    let k = unzoomed(ui);
+    let (rect, _) = ui.allocate_exact_size(vec2(46.0 * k, height), Sense::hover());
+    let hit = Rect::from_min_max(rect.min + vec2(0.0, RESIZE_EDGE), rect.max);
+    let resp = ui.interact(hit, ui.scope_id().with(("window-button", i)), Sense::click());
+    let (fill, ink) = match (i, resp.hovered()) {
+        (0, true) => (t.bad, t.invert_fg),
+        (_, true) => (t.line, t.ink_strong),
+        _ => (Color32::TRANSPARENT, t.muted),
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::ZERO, fill);
+    let c = rect.center();
+    let stroke = Stroke::new(k, ink);
+    let s = 5.0 * k;
+    match i {
+        0 => {
+            p.line_segment([c + vec2(-s, -s), c + vec2(s, s)], stroke);
+            p.line_segment([c + vec2(-s, s), c + vec2(s, -s)], stroke);
+        }
+        1 => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(2.0 * s, 2.0 * s)), CornerRadius::ZERO, stroke, egui::StrokeKind::Inside);
+        }
+        _ => {
+            p.hline(c.x - s..=c.x + s, c.y, stroke);
+        }
+    }
+    if resp.on_hover_text(label).clicked() {
+        match i {
+            0 => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            1 => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized)),
+            _ => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+        }
+    }
 }
 
 /// A hairline round the borderless window, and resizing from its edges.

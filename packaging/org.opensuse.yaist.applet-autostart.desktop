@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=YAiST in the Panel
+Comment=The YAiST logo in the panel's tray: click it to ask YAiST
+Exec=yaist-applet --autostart
+Icon=org.opensuse.yaist
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=5
+X-KDE-autostart-phase=2

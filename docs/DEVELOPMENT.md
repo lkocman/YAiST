@@ -18,7 +18,20 @@ cargo build                      # or: scripts/build-in-container.sh build
 # 3. Use it
 target/debug/yaist-gui           # desktop
 target/debug/yaist               # terminal (ctrl-q quits)
+target/debug/yaist-gui --compact # only the conversation, in a small window
+scripts/applet.sh                # the panel icon (yaist-applet), once the desktop has a tray
 ```
+
+`yaist-applet` puts the YAiST logo in the panel's tray over the
+StatusNotifierItem protocol: KDE Plasma, Xfce's Status Tray plugin, GNOME
+with the AppIndicator extension (`gnome-shell-extension-appindicator`,
+version 60 or later for GNOME 48; neither Leap 16.1 nor Tumbleweed ships
+it, home:lkocman:YAiST does). A click starts `yaist-gui --compact` next to
+it, a second click sends that window SIGUSR1, which closes it unless a
+change runs or waits for an answer. `yaist-applet --autostart` (the login
+entry) waits for a tray that comes up after it. `scripts/applet.sh`
+checks for a tray first and on GNOME turns the extension on when it's
+installed.
 
 To get YAiST into the desktop's app menu with its icon (development build,
 no root): `scripts/dev-install-desktop.sh`.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=YAiST in the Panel
+GenericName=System Administration
+Comment=Ask YAiST about your openSUSE system from the panel
+Exec=yaist-applet
+Icon=org.opensuse.yaist
+Terminal=false
+Categories=System;Settings;
+Keywords=YaST;system;tray;applet;assistant;
