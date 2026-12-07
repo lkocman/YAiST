@@ -72,6 +72,28 @@ Threads: [No Wi-Fi on Leap 16 KDE](https://forums.opensuse.org/t/191013)
 
 Confidence: low (accepted but the answer is vague and mixes two problems); reviewed: no
 
+## No hotspot login page after connecting to hotel, train or café Wi-Fi on GNOME
+
+You connect to a public Wi-Fi with a login page (a captive portal), but nothing pops up, while a phone on the same network opens the login page at once. GNOME never opens the login page by itself: when NetworkManager detects the portal, GNOME shows a "Sign Into Wi-Fi Network" notification, and the "Hotspot Login" window only opens when you click it. With Do Not Disturb on, that notification shows no banner; it goes quietly into the notification list, so it is easy to miss. Check whether Do Not Disturb is on (`false` means it is on):
+
+```sh
+gsettings get org.gnome.desktop.notifications show-banners
+```
+
+Turn it off with the Do Not Disturb switch in the calendar menu (click the clock), or:
+
+```sh
+gsettings set org.gnome.desktop.notifications show-banners true
+```
+
+Then reconnect to the Wi-Fi, or open the notification list (Super+V) and click "Sign Into Wi-Fi Network". `nmcli networking connectivity check` says `portal` when NetworkManager has detected the login page; if it says `limited` instead, GNOME shows no notification at all, and opening http://neverssl.com in a browser usually brings up the login page.
+
+In YAiST: not yet: no action checks the Do Not Disturb setting or the portal state.
+
+Threads: [GNOME Shell: notification banners and Do Not Disturb (messageTray.js)](https://gitlab.gnome.org/GNOME/gnome-shell/-/blob/gnome-48/js/ui/messageTray.js), [GNOME Shell: the "Sign Into Wi-Fi Network" notification (network.js)](https://gitlab.gnome.org/GNOME/gnome-shell/-/blob/gnome-48/js/ui/status/network.js)
+
+Confidence: high (from GNOME Shell 48's code; reproduced on Leap 16.1 with a local fake portal: no banner with Do Not Disturb on, banner and login window with it off; 2026); reviewed: no
+
 ## NordVPN fails: "/usr/sbin/nordvpnd: error while loading shared libraries: libxml2.so.2"
 
 Tumbleweed moved to `libxml2-16`, but the NordVPN client wants the old `libxml2.so.2`. The `libxml2-2` package is gone from the repositories. What people tried: ask the vendor for a rebuilt client; an earlier thread about another app (Viber) with the same library need has workarounds. No tested fix in this thread, so it is open.
