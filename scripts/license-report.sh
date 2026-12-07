@@ -3,7 +3,7 @@
 # openSUSE packaging skill's Rust procedure: `cargo tree -e normal` scoped to
 # the built package and a Linux target, then every crate's `license` field.
 #
-#   scripts/license-report.sh            report for yaist and yaist-gui
+#   scripts/license-report.sh            report for yaist, yaist-gui and yaist-applet
 #   scripts/license-report.sh --offline  inside an rpmbuild with vendor/
 #
 # Prints the distinct licence expressions, flags copyleft that is not merely
@@ -18,12 +18,12 @@ if ! command -v cargo >/dev/null; then
 fi
 TARGET="${YAIST_LICENSE_TARGET:-x86_64-unknown-linux-gnu}"
 
-for pkg in yaist yaist-gui; do
+for pkg in yaist yaist-gui yaist-applet; do
     "${CARGO[@]}" tree "$@" -p "$pkg" -e normal --prefix none --no-dedupe --target "$TARGET" --format '{p}|{l}' 2>/dev/null |
         sort -u | python3 -c '
 import re, sys
 pkg = sys.argv[1]
-own = {"yaist", "yaist-core", "yaist-modules", "yaist-agent", "yaist-ui", "yaist-gui"}
+own = {"yaist", "yaist-core", "yaist-modules", "yaist-agent", "yaist-ui", "yaist-gui", "yaist-applet"}
 COPYLEFT = re.compile(r"\b(A?GPL|LGPL|MPL|EPL|CDDL|CC-BY-SA|SSPL|OSL)")
 OURS = "Apache-2.0"
 exprs, flagged, needed = {}, [], set()
