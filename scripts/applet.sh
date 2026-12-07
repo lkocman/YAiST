@@ -34,7 +34,20 @@ if ! has_tray; then
     case "${XDG_CURRENT_DESKTOP:-}" in
     *GNOME*)
         uuid=appindicatorsupport@rgcjonas.gmail.com
-        if gnome-extensions info "$uuid" >/dev/null 2>&1; then
+        if [ "$(gsettings get org.gnome.shell disable-user-extensions 2>/dev/null)" = true ]; then
+            cat >&2 <<EOF
+GNOME has all extensions turned off (the main switch in the Extensions app),
+so the AppIndicator extension can't add the tray. Turn them on:
+  gsettings set org.gnome.shell disable-user-extensions false
+then run this again.
+EOF
+            exit 1
+        fi
+        if [ -d "/usr/share/gnome-shell/extensions/$uuid" ] || [ -d "$HOME/.local/share/gnome-shell/extensions/$uuid" ]; then
+            if ! gnome-extensions info "$uuid" >/dev/null 2>&1; then
+                echo "The AppIndicator extension is installed, but GNOME loads new extensions only at login: log out and in, then run this again." >&2
+                exit 1
+            fi
             echo "Turning on the AppIndicator extension ($uuid)."
             gnome-extensions enable "$uuid"
             sleep 1
