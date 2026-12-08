@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use egui::{vec2, Color32, CornerRadius, FontId, Frame, Margin, RichText, Stroke, Ui};
@@ -106,6 +107,9 @@ pub struct App {
     reading: Option<Reading>,
     /// How many conversation entries there were last frame.
     seen: usize,
+    /// `--compact`: only the conversation, in a small window. The flag is
+    /// set when yaist-applet's icon is clicked again (close, unless busy).
+    compact: Option<&'static AtomicBool>,
 }
 
 /// A card on the Get involved page.
@@ -169,7 +173,7 @@ struct Shot {
 }
 
 impl App {
-    pub fn new(session: Session) -> Self {
+    pub fn new(session: Session, compact: Option<&'static AtomicBool>) -> Self {
         if let Some(i) = std::env::var("YAIST_MODULE").ok().and_then(|m| m.parse::<usize>().ok()) {
             session.select(i.saturating_sub(1));
         }
@@ -224,6 +228,7 @@ impl App {
             booleans: None,
             reading: None,
             seen: 0,
+            compact,
         }
     }
 
@@ -344,6 +349,10 @@ impl eframe::App for App {
         if v.busy.is_some() {
             ctx.request_repaint_after(Duration::from_millis(80));
         }
+        if let Some(close) = self.compact {
+            self.compact_ui(ui, &v, close);
+            return;
+        }
 
         egui::Panel::top("header").frame(Frame::new().fill(t.bg)).exact_size(theme::HEADER_H).resizable(false).show(ui, |ui| self.header(ui, &v));
         if let Some(demo) = &v.demo {
@@ -391,6 +400,85 @@ impl eframe::App for App {
         widgets::window_edges(&ctx);
         self.apply();
         self.screenshot(&ctx);
+    }
+}
+
+// ---- compact window (--compact) ------------------------------------------------------------------
+
+impl App {
+    /// Only the conversation, under a small header: the window yaist-applet
+    /// opens from the panel.
+    fn compact_ui(&mut self, ui: &mut Ui, v: &View, close: &AtomicBool) {
+        let ctx = ui.ctx().clone();
+        let t = Tokens::get(&ctx);
+        // The icon was clicked again: close, but not in the middle of a
+        // change, or with one waiting for an answer; come forward instead.
+        if close.swap(false, Ordering::Relaxed) {
+            if v.busy.is_none() && !v.pending && v.question.is_none() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+            }
+        }
+        egui::Panel::top("header")
+            .frame(Frame::new().fill(t.bg))
+            .exact_size(COMPACT_HEADER_H)
+            .resizable(false)
+            .show(ui, |ui| self.compact_header(ui, v));
+        egui::CentralPanel::default().frame(Frame::new().fill(t.bg)).show(ui, |ui| self.conversation(ui, v));
+        self.form_dialog(&ctx);
+        if let Some(q) = &v.question {
+            self.question_dialog(&ctx, q);
+        }
+        widgets::window_edges(&ctx);
+        self.apply();
+        self.screenshot(&ctx);
+    }
+
+    fn compact_header(&mut self, ui: &mut Ui, v: &View) {
+        let t = Tokens::get(ui.ctx());
+        widgets::title_bar_drag(ui);
+        let r = ui.max_rect();
+        ui.painter().hline(r.x_range(), r.bottom() - 0.5, t.hairline());
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(16.0);
+            ui.add(egui::Image::from_bytes("bytes://yaist-icon.svg", APP_ICON).fit_to_exact_size(vec2(26.0, 26.0))).on_hover_text(yaist_ui::NAME);
+            ui.add_space(12.0);
+            ui.label(RichText::new("Ask YAiST").size(15.0).family(theme::semibold()).color(t.ink_strong));
+            ui.add_space(10.0);
+            let (label, color) = match &v.llm {
+                LlmStatus::Ready { cpu: true, .. } => ("model · cpu", t.warn),
+                LlmStatus::Ready { .. } => ("model · ready", t.good),
+                LlmStatus::Checking => ("model · checking", t.muted),
+                LlmStatus::Offline => ("model · offline", t.warn),
+            };
+            let badge = widgets::badge(ui, label, color);
+            if let LlmStatus::Ready { name, .. } = &v.llm {
+                badge.on_hover_text(name);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // Close only: Maximize would make it the whole of YAiST
+                // without the modules; that's what Open YAiST is for.
+                widgets::close_button(ui, COMPACT_HEADER_H);
+                ui.add_space(10.0);
+                if widgets::button_sized(ui, "Open YAiST", Kind::Secondary, 0.0, 26.0).on_hover_text("The whole of YAiST, with its modules").clicked()
+                {
+                    open_full_window();
+                }
+            });
+        });
+    }
+}
+
+const COMPACT_HEADER_H: f32 = 44.0;
+
+/// Starts the whole of YAiST: this program without `--compact`.
+fn open_full_window() {
+    let exe = std::env::current_exe().unwrap_or_else(|_| "yaist-gui".into());
+    if let Err(e) = std::process::Command::new(&exe).spawn() {
+        eprintln!("yaist-gui: can't start {}: {e}", exe.display());
     }
 }
 
@@ -2003,6 +2091,7 @@ impl App {
                         self.acts.push(Act::Submit("/clear".into()));
                     }
                     if self.reading.is_some()
+                        && self.compact.is_none()
                         && widgets::button_sized(ui, "Narrower", Kind::Secondary, 0.0, 26.0)
                             .on_hover_text("Back to the usual width; the next request does that too")
                             .clicked()

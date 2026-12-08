@@ -1,5 +1,6 @@
 //! YAiST desktop client: modules on the left, the module's panel in the
-//! middle, the conversation on the right.
+//! middle, the conversation on the right. With `--compact`, only the
+//! conversation, in a small window (opened from yaist-applet).
 
 mod app;
 mod art;
@@ -19,12 +20,39 @@ fn window_size() -> [f32; 2] {
         .unwrap_or([1360.0, 860.0])
 }
 
+/// Set by SIGUSR1: yaist-applet's icon was clicked again (see
+/// App::close_requested).
+static CLOSE_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+extern "C" fn on_sigusr1(_: libc::c_int) {
+    CLOSE_REQUESTED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+const HELP: &str = "\
+yaist-gui: the YAiST desktop application
+
+Options:
+  --compact    only the conversation, in a small window
+  -h, --help   this text";
+
 fn main() -> eframe::Result {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{HELP}");
+        return Ok(());
+    }
+    let compact = args.iter().any(|a| a == "--compact");
+    if compact {
+        // SAFETY: the handler only stores to an atomic, which is
+        // async-signal-safe.
+        unsafe { libc::signal(libc::SIGUSR1, on_sigusr1 as *const () as libc::sighandler_t) };
+    }
+    let (title, size, min) = if compact { ("Ask YAiST", [440.0, 680.0], [360.0, 440.0]) } else { ("YAiST", window_size(), [980.0, 600.0]) };
     let viewport = egui::ViewportBuilder::default()
-        .with_title("YAiST")
+        .with_title(title)
         .with_app_id("org.opensuse.yaist")
-        .with_inner_size(window_size())
-        .with_min_inner_size([980.0, 600.0])
+        .with_inner_size(size)
+        .with_min_inner_size(min)
         // The header is the title bar, as in the ArtCraft launcher.
         .with_decorations(false)
         .with_icon(
@@ -44,7 +72,18 @@ fn main() -> eframe::Result {
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             let ctx = cc.egui_ctx.clone();
             let session = yaist_ui::Session::start_zoomable(move || ctx.request_repaint());
-            Ok(Box::new(app::App::new(session)))
+            if compact {
+                // The signal can't wake egui itself; look for it a few
+                // times a second.
+                let ctx = cc.egui_ctx.clone();
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                    if CLOSE_REQUESTED.load(std::sync::atomic::Ordering::Relaxed) {
+                        ctx.request_repaint();
+                    }
+                });
+            }
+            Ok(Box::new(app::App::new(session, compact.then_some(&CLOSE_REQUESTED))))
         }),
     )
 }

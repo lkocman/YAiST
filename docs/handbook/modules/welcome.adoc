@@ -166,6 +166,40 @@ that ran, their output, and the questions you answered. If something
 fails, YAiST offers to prepare a bug report from it
 (<<fig-report>>).
 
+[[welcome-panel]]
+=== YAiST in the panel
+
+To ask something without opening the whole window, put YAiST in the
+desktop's panel: install the package `yaist-applet`. After the next login
+the YAiST logo sits in the panel. Click it and a small window opens with
+only the conversation (<<fig-applet>>); click the logo again and it closes.
+
+[[fig-applet]]
+.Asking YAiST from the panel
+image::applet.png[The small Ask YAiST window: the question "my videos don't play" and the plan for full codecs from Packman, waiting for Confirm,pdfwidth=50%]
+
+The small window knows the same about the system and plans changes the
+same way as the whole of YAiST: nothing changes until you confirm. While a
+change runs, or one waits for your answer, a click on the logo doesn't
+close the window, it brings it forward. *Open YAiST* in its title opens
+the whole window; it starts with its own conversation.
+
+The logo's menu (right click) has *Ask YAiST*, *Open YAiST* and *Remove
+from panel*, which takes the logo away until the next login. To keep it
+away, turn YAiST off among the programs that start at login (in GNOME:
+the *Tweaks* app, *Startup Applications*; in KDE Plasma and Xfce: the
+*Autostart* settings), or remove the package.
+
+The panel needs a place for icons like this, the system tray:
+
+KDE Plasma:: Always has one.
+Xfce:: The *Status Tray* item of the panel. If the logo doesn't show up,
+add it: right click the panel, *Panel*, *Add New Items*, *Status Tray*.
+GNOME:: Has none of its own; the *AppIndicator* extension adds it.
+`yaist-applet` installs it (package
+`gnome-shell-extension-appindicator`). Turn it on in the *Extensions*
+app, after logging out and in once.
+
 [[welcome-terminal]]
 === YAiST in a terminal
 

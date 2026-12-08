@@ -43,7 +43,7 @@ shot() { # name delay [env...]
     fi
     start
     podman exec -e YAIST_SCREENSHOT="/shots/$name.ppm" -e YAIST_SCREENSHOT_DELAY="$delay" "$@" \
-        "$NAME" timeout 120 /src/target/debug/yaist-gui
+        "$NAME" timeout 120 /src/target/debug/yaist-gui ${GUI_ARGS:-}
     magick "$OUT/$name.ppm" -strip -define png:compression-level=9 "docs/screenshots/$name.png"
     echo "docs/screenshots/$name.png"
 }
@@ -63,3 +63,5 @@ shot completion 8 -e $'YAIST_DEMO_TYPE=/firewall \t\t\t\t'
 # The Containers panel; the container has no distrobox, so it offers to install it.
 shot containers 8 -e YAIST_MODULE=9
 shot demo 6 -e YAIST_DEMO=/demo
+# The small window yaist-applet opens from the panel.
+GUI_ARGS=--compact shot applet 8 -e YAIST_DEMO_SCENE=codecs
