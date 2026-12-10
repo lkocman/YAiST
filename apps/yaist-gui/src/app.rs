@@ -110,6 +110,9 @@ pub struct App {
     /// `--compact`: only the conversation, in a small window. The flag is
     /// set when yaist-applet's icon is clicked again (close, unless busy).
     compact: Option<&'static AtomicBool>,
+    /// `--at X,Y`: the point the compact window opens by, until it has
+    /// been placed there (see place_by_anchor).
+    pub anchor: Option<egui::Pos2>,
 }
 
 /// A card on the Get involved page.
@@ -229,6 +232,7 @@ impl App {
             reading: None,
             seen: 0,
             compact,
+            anchor: None,
         }
     }
 
@@ -411,6 +415,7 @@ impl App {
     fn compact_ui(&mut self, ui: &mut Ui, v: &View, close: &AtomicBool) {
         let ctx = ui.ctx().clone();
         let t = Tokens::get(&ctx);
+        self.place_by_anchor(&ctx);
         // The icon was clicked again: close, but not in the middle of a
         // change, or with one waiting for an answer; come forward instead.
         if close.swap(false, Ordering::Relaxed) {
@@ -434,6 +439,22 @@ impl App {
         widgets::window_edges(&ctx);
         self.apply();
         self.screenshot(&ctx);
+    }
+
+    /// The window opened under the clicked point; once the screen's size
+    /// is known, keep it on the screen and, when the point is in the lower
+    /// half (a panel at the bottom), put it above the point instead.
+    fn place_by_anchor(&mut self, ctx: &egui::Context) {
+        let Some(at) = self.anchor else { return };
+        let (screen, outer) = ctx.input(|i| (i.viewport().monitor_size, i.viewport().outer_rect));
+        let (Some(screen), Some(outer)) = (screen, outer) else { return };
+        self.anchor = None;
+        let size = outer.size();
+        let x = (at.x - size.x / 2.0).clamp(0.0, (screen.x - size.x).max(0.0));
+        let y = if at.y > screen.y / 2.0 { (at.y - size.y).max(0.0) } else { at.y };
+        if (egui::pos2(x, y) - outer.min).length() > 1.0 {
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
+        }
     }
 
     fn compact_header(&mut self, ui: &mut Ui, v: &View) {
@@ -2387,7 +2408,8 @@ impl App {
                 ui.label(RichText::new(s).family(theme::mono()).size(12.0).color(t.muted));
             }
             Entry::Notice(s) => {
-                ui.horizontal_wrapped(|ui| copyable_text(ui, s, 13.0, t.muted));
+                ui.horizontal_wrapped(|ui| message_text(ui, s, 13.0, t.muted));
+                copy_rows(ui, s);
             }
         }
     }
@@ -3024,21 +3046,28 @@ fn status_line(ui: &mut Ui, label: &str, color: Color32, msg: &str, msg_color: C
         widgets::badge(ui, label, color);
         if !msg.is_empty() {
             ui.add_space(8.0);
-            copyable_text(ui, msg, 13.0, msg_color);
+            message_text(ui, msg, 13.0, msg_color);
         }
     });
+    copy_rows(ui, msg);
 }
 
-/// A one-line message, in a wrapping row: its `code` (a password, a
-/// command) gets a Copy button, links open, **bold** shows.
-fn copyable_text(ui: &mut Ui, msg: &str, size: f32, color: Color32) {
+/// A message for a wrapping row: `code` in mono, links open, **bold**
+/// shows. What's worth copying goes underneath, in copy_rows.
+fn message_text(ui: &mut Ui, msg: &str, size: f32, color: Color32) {
     use yaist_ui::markdown::Inline;
     let t = Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing.x = 0.0;
     for piece in yaist_ui::markdown::inline(msg) {
         match piece {
             Inline::Text(s) => {
-                ui.label(RichText::new(s).size(size).color(color));
+                for (part, link) in yaist_ui::split_links(&s) {
+                    if link {
+                        ui.hyperlink_to(RichText::new(part).size(size), part);
+                    } else {
+                        ui.label(RichText::new(part).size(size).color(color));
+                    }
+                }
             }
             Inline::Bold(s) => {
                 ui.label(RichText::new(s).size(size).family(theme::semibold()).color(t.ink_strong));
@@ -3048,13 +3077,65 @@ fn copyable_text(ui: &mut Ui, msg: &str, size: f32, color: Color32) {
             }
             Inline::Code(code) => {
                 ui.label(RichText::new(&code).size(size * 0.95).family(theme::mono()).background_color(t.sunken).color(t.ink_strong));
-                ui.add_space(4.0);
-                if widgets::badge_button(ui, "Copy", None).on_hover_text("Copy to the clipboard").clicked() {
-                    ui.ctx().copy_text(code.clone());
-                }
-                ui.add_space(4.0);
             }
         }
+    }
+}
+
+/// The message's `code` values (a user name, a password, a command) and
+/// links, one per row with a Copy button, so that each is copied whole.
+fn copy_rows(ui: &mut Ui, msg: &str) {
+    use yaist_ui::markdown::Inline;
+    let mut values: Vec<(String, bool)> = Vec::new();
+    for piece in yaist_ui::markdown::inline(msg) {
+        let found: Vec<(String, bool)> = match piece {
+            Inline::Code(code) => vec![(code, false)],
+            Inline::Link(_, url) => vec![(url, true)],
+            Inline::Text(s) => yaist_ui::split_links(&s).into_iter().filter(|(_, link)| *link).map(|(u, _)| (u.to_owned(), true)).collect(),
+            Inline::Bold(_) => Vec::new(),
+        };
+        for v in found {
+            if !v.0.trim().is_empty() && !values.contains(&v) {
+                values.push(v);
+            }
+        }
+    }
+    if values.is_empty() {
+        return;
+    }
+    let t = Tokens::get(ui.ctx());
+    ui.add_space(6.0);
+    for (value, link) in &values {
+        let width = ui.available_width();
+        Frame::new().fill(t.sunken).inner_margin(Margin::symmetric(10, 5)).show(ui, |ui| {
+            ui.set_width(width - 20.0);
+            // The value wraps in what the Copy button leaves.
+            egui::Sides::new().shrink_left().wrap().show(
+                ui,
+                |ui| {
+                    let text = RichText::new(value).size(12.5).family(theme::mono());
+                    if *link {
+                        ui.add(egui::Hyperlink::from_label_and_url(text.color(t.accent), value).open_in_new_tab(true));
+                    } else {
+                        ui.add(egui::Label::new(text.color(t.ink_strong)));
+                    }
+                },
+                |ui| {
+                    // "copied" stays for a moment after a click, per value.
+                    let id = ui.make_persistent_id(("copy-value", value.as_str()));
+                    let now = ui.input(|i| i.time);
+                    let copied = ui.data(|d| d.get_temp::<f64>(id)).is_some_and(|at| now - at < 1.5);
+                    if widgets::badge_button(ui, if copied { "copied" } else { "copy" }, None).on_hover_text("Copy to the clipboard").clicked() {
+                        ui.ctx().copy_text(value.clone());
+                        ui.data_mut(|d| d.insert_temp(id, now));
+                    }
+                    if copied {
+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+                    }
+                },
+            );
+        });
+        ui.add_space(3.0);
     }
 }
 

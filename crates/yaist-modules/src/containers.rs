@@ -389,11 +389,14 @@ pub fn register(reg: &mut Registry) {
             return None;
         }
         let log = rd(&ctx, &cli, &["logs", RANCHER_CONTAINER], false).await.unwrap_or_default();
-        // The bootstrap password only works until the first login sets a new one.
-        let login = bootstrap_password(&log)
-            .map(|p| format!("; log in as `admin`: with the bootstrap password `{p}` the first time, afterwards with your own (forgot it? Reset Rancher password)"))
+        // The bootstrap password only works until the first login, where
+        // Rancher asks for a new one: most likely that's the one to know.
+        let first = bootstrap_password(&log)
+            .map(|p| format!(" (not logged in yet? The bootstrap password `{p}` works until the first login)"))
             .unwrap_or_default();
-        Some(format!("Rancher is already running: {RANCHER_URL}{login}"))
+        Some(format!(
+            "Rancher is already running: {RANCHER_URL}, user `admin`, with the password you set at the first login. Forgot it? Ask to reset the Rancher password: Reset Rancher password gives admin a new one{first}"
+        ))
     });
     reg.action(RESET_RANCHER_PASSWORD, |ctx, _| async move {
         let Some(cli) = rd_cli() else {
