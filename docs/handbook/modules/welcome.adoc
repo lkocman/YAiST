@@ -187,8 +187,12 @@ change runs, or one waits for your answer, a click on the logo doesn't
 close the window, it brings it forward. *Open YAiST* in its title opens
 the whole window; it starts with its own conversation.
 
-The logo's menu (right click) has *Ask YAiST*, *Open YAiST* and *Remove
-from panel*, which takes the logo away until the next login. To keep it
+The logo's menu (in GNOME a single click, elsewhere a right click) has
+*Ask YAiST* and *Remove from panel*. *Ask YAiST* opens the small window
+where you last clicked the logo; until you have, at the top right of the
+main screen, where GNOME keeps the panel's icons. The whole YAiST is one
+click further: *Open YAiST* in the small window's title. *Remove from
+panel* takes the logo away until the next login. To keep it
 away, turn YAiST off among the programs that start at login (in GNOME:
 the *Tweaks* app, *Startup Applications*; in KDE Plasma and Xfce: the
 *Autostart* settings), or remove the package.

@@ -18,6 +18,9 @@ egui = { workspace = true }
 egui_extras = { workspace = true, features = ["svg", "file", "image"] }
 # PNG decoding for the app icon.
 image = { version = "0.25", default-features = false, features = ["png"] }
+# The displays (RandR), to open the compact window by the panel icon
+# (yaist-applet's --at). Already in the tree through winit.
+x11rb = { version = "0.13", default-features = false, features = ["randr"] }
 
 [features]
 default = ["bundled-fonts"]

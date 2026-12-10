@@ -110,9 +110,6 @@ pub struct App {
     /// `--compact`: only the conversation, in a small window. The flag is
     /// set when yaist-applet's icon is clicked again (close, unless busy).
     compact: Option<&'static AtomicBool>,
-    /// `--at X,Y`: the point the compact window opens by, until it has
-    /// been placed there (see place_by_anchor).
-    pub anchor: Option<egui::Pos2>,
 }
 
 /// A card on the Get involved page.
@@ -232,7 +229,6 @@ impl App {
             reading: None,
             seen: 0,
             compact,
-            anchor: None,
         }
     }
 
@@ -415,7 +411,6 @@ impl App {
     fn compact_ui(&mut self, ui: &mut Ui, v: &View, close: &AtomicBool) {
         let ctx = ui.ctx().clone();
         let t = Tokens::get(&ctx);
-        self.place_by_anchor(&ctx);
         // The icon was clicked again: close, but not in the middle of a
         // change, or with one waiting for an answer; come forward instead.
         if close.swap(false, Ordering::Relaxed) {
@@ -441,22 +436,6 @@ impl App {
         self.screenshot(&ctx);
     }
 
-    /// The window opened under the clicked point; once the screen's size
-    /// is known, keep it on the screen and, when the point is in the lower
-    /// half (a panel at the bottom), put it above the point instead.
-    fn place_by_anchor(&mut self, ctx: &egui::Context) {
-        let Some(at) = self.anchor else { return };
-        let (screen, outer) = ctx.input(|i| (i.viewport().monitor_size, i.viewport().outer_rect));
-        let (Some(screen), Some(outer)) = (screen, outer) else { return };
-        self.anchor = None;
-        let size = outer.size();
-        let x = (at.x - size.x / 2.0).clamp(0.0, (screen.x - size.x).max(0.0));
-        let y = if at.y > screen.y / 2.0 { (at.y - size.y).max(0.0) } else { at.y };
-        if (egui::pos2(x, y) - outer.min).length() > 1.0 {
-            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
-        }
-    }
-
     fn compact_header(&mut self, ui: &mut Ui, v: &View) {
         let t = Tokens::get(ui.ctx());
         widgets::title_bar_drag(ui);
@@ -465,20 +444,17 @@ impl App {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.add_space(16.0);
-            ui.add(egui::Image::from_bytes("bytes://yaist-icon.svg", APP_ICON).fit_to_exact_size(vec2(26.0, 26.0))).on_hover_text(yaist_ui::NAME);
-            ui.add_space(12.0);
-            ui.label(RichText::new("Ask YAiST").size(15.0).family(theme::semibold()).color(t.ink_strong));
-            ui.add_space(10.0);
-            let (label, color) = match &v.llm {
-                LlmStatus::Ready { cpu: true, .. } => ("model · cpu", t.warn),
-                LlmStatus::Ready { .. } => ("model · ready", t.good),
-                LlmStatus::Checking => ("model · checking", t.muted),
-                LlmStatus::Offline => ("model · offline", t.warn),
+            // No model badge: Open YAiST leaves no room for it. The model's
+            // state shows on hover instead, and in the whole window.
+            let model = match &v.llm {
+                LlmStatus::Ready { name, cpu: true } => format!("Model: {name} (CPU mode, slower)"),
+                LlmStatus::Ready { name, .. } => format!("Model: {name}"),
+                LlmStatus::Checking => "Model: checking".to_owned(),
+                LlmStatus::Offline => "Model: offline".to_owned(),
             };
-            let badge = widgets::badge(ui, label, color);
-            if let LlmStatus::Ready { name, .. } = &v.llm {
-                badge.on_hover_text(name);
-            }
+            ui.add(egui::Image::from_bytes("bytes://yaist-icon.svg", APP_ICON).fit_to_exact_size(vec2(26.0, 26.0))).on_hover_text(&model);
+            ui.add_space(12.0);
+            ui.label(RichText::new("Ask YAiST").size(15.0).family(theme::semibold()).color(t.ink_strong)).on_hover_text(&model);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Close only: Maximize would make it the whole of YAiST
                 // without the modules; that's what Open YAiST is for.

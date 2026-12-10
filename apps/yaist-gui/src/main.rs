@@ -5,6 +5,7 @@
 mod app;
 mod art;
 mod icons;
+mod placement;
 mod theme;
 mod widgets;
 
@@ -35,16 +36,9 @@ Options:
   --compact    only the conversation, in a small window
   --at X,Y     with --compact: open by this point on the screen, as a
                panel's popup (yaist-applet passes where its icon was
-               clicked)
+               clicked); --at top-right: the primary display's top
+               right corner
   -h, --help   this text";
-
-/// `--at X,Y`: the point on the screen the compact window opens by.
-fn anchor(args: &[String]) -> Option<egui::Pos2> {
-    let i = args.iter().position(|a| a == "--at")?;
-    let (x, y) = args.get(i + 1)?.split_once(',')?;
-    let (x, y) = (x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?);
-    (x.is_finite() && y.is_finite()).then(|| egui::pos2(x, y))
-}
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -59,7 +53,7 @@ fn main() -> eframe::Result {
         unsafe { libc::signal(libc::SIGUSR1, on_sigusr1 as *const () as libc::sighandler_t) };
     }
     let (title, size, min) = if compact { ("Ask YAiST", [440.0, 680.0], [360.0, 440.0]) } else { ("YAiST", window_size(), [980.0, 600.0]) };
-    let anchor = anchor(&args).filter(|_| compact);
+    let anchor = placement::parse(&args).filter(|_| compact);
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(title)
         .with_app_id("org.opensuse.yaist")
@@ -71,15 +65,12 @@ fn main() -> eframe::Result {
             eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icons/hicolor/256x256/apps/org.opensuse.yaist.png"))
                 .unwrap_or_default(),
         );
-    if let Some(at) = anchor {
-        // A popup of the panel: centred under the point (above it, for a
-        // panel at the bottom: see App::place_by_anchor), on top, and not
-        // in the task bar. The window manager keeps it out of the panel.
-        viewport = viewport
-            .with_position(egui::pos2(at.x - size[0] / 2.0, at.y))
-            .with_taskbar(false)
-            .with_window_level(egui::WindowLevel::AlwaysOnTop)
-            .with_window_type(egui::X11WindowType::Utility);
+    if let Some(anchor) = anchor {
+        // A popup of the panel: on top, and not in the task bar.
+        if let Some(at) = placement::place(anchor, egui::Vec2::from(size), &placement::monitors()) {
+            viewport = viewport.with_position(at);
+        }
+        viewport = viewport.with_taskbar(false).with_window_level(egui::WindowLevel::AlwaysOnTop).with_window_type(egui::X11WindowType::Utility);
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
@@ -105,9 +96,7 @@ fn main() -> eframe::Result {
                     }
                 });
             }
-            let mut app = app::App::new(session, compact.then_some(&CLOSE_REQUESTED));
-            app.anchor = anchor;
-            Ok(Box::new(app))
+            Ok(Box::new(app::App::new(session, compact.then_some(&CLOSE_REQUESTED))))
         }),
     )
 }
