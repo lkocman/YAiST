@@ -48,7 +48,8 @@ what you do on screen. Times are where you should be by then.
 > - Everything runs locally, nothing leaves the machine. No GPU needed:
 >   CPU mode even sets up the NVIDIA driver, and then the model runs on
 >   the GPU.
-> - Desktop or terminal: a GUI and a TUI with the same layout and the
+> - Desktop or terminal: a GUI in egui, its look inspired by ArtCraft,
+>   and a TUI in ratatui (yes, really), with the same layout and the
 >   same actions, so it works over SSH too, like YaST's ncurses mode did.
 > - And it's in your panel: a GNOME panel plugin, also for Plasma and
 >   Xfce.
@@ -124,7 +125,7 @@ what you do on screen. Times are where you should be by then.
 - Why: "When is YaST coming back?" at every news item and every booth.
 - SMIT (F6) → SMAT, my rewrite for Solaris and Linux → YAiST, that tool in 2026.
 - Every change: a card with its commands, waiting for you.
-- GUI and TUI, same layout; the TUI works over SSH.
+- GUI (egui, inspired by ArtCraft) and TUI (ratatui), same layout; the TUI works over SSH.
 - The AI can only do what you could pick yourself.
 - Local; no GPU needed; CPU mode sets up NVIDIA.
 - The GNOME panel plugin (yaist-applet): ask from the top bar.
