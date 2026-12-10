@@ -356,6 +356,8 @@ pub const WORDS: &[&str] = &[
     "graphics-nvidia",
     "knowledge",
     "packagekit-lock",
+    "rancher",
+    "rancher-done",
     "report-disk-full",
     "report-distro",
     "report-yaist",
@@ -381,6 +383,8 @@ pub const SCENES: &[&str] = &[
     "graphics-nvidia",
     "knowledge",
     "packagekit-lock",
+    "rancher",
+    "rancher-done",
     "report-disk-full",
     "report-distro",
     "report-yaist",
@@ -519,6 +523,26 @@ pub fn scene(name: &str, reg: &Registry, d: &Distro, first_id: u64) -> Option<Ve
             }
             vec![Entry::Command("/packages update-system".into()), e]
         }
+        // Asked from the panel (the README's applet shot): Rancher, waiting
+        // for Confirm.
+        "rancher" => vec![
+            Entry::User("install rancher on this machine".into()),
+            card(0, "containers.run_rancher", &[], &[], &[], PlanStatus::Pending),
+        ],
+        // Rancher is up: the address, user name and password to copy.
+        "rancher-done" => vec![
+            Entry::User("run rancher".into()),
+            card(
+                0,
+                "containers.run_rancher",
+                &[],
+                &["/usr/bin/docker run -d --restart=unless-stopped --name rancher -p 8443:443 --privileged rancher/rancher"],
+                &["Bootstrap Password: 6nr6zqxzdjvb78gpzp94dhpqb9dxpqjdnwlm6zfccztm4l9hzdlcw8"],
+                PlanStatus::Done(
+                    "Rancher runs on Rancher Desktop: open https://localhost:8443 (accept the self-signed certificate) and log in as `admin` with the bootstrap password `6nr6zqxzdjvb78gpzp94dhpqb9dxpqjdnwlm6zfccztm4l9hzdlcw8`. For testing only. Rancher's docs: https://ranchermanager.docs.rancher.com/".into(),
+                ),
+            ),
+        ],
         // ...and once done: what it changed.
         "update-done" => vec![
             Entry::Command("/packages update-system".into()),
