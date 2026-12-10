@@ -11,7 +11,6 @@ use std::time::Duration;
 use ksni::menu::{MenuItem, StandardItem};
 use ksni::TrayMethods;
 
-const ICON: &str = "org.opensuse.yaist";
 /// The panel's icon: the logo in one colour, which the desktop draws in
 /// the panel's text colour.
 const PANEL_ICON: &str = "org.opensuse.yaist-symbolic";
@@ -23,6 +22,9 @@ struct Applet {
     /// Pixmap for hosts that can't find the icon in the theme (a build
     /// that isn't installed).
     pixmap: Vec<ksni::Icon>,
+    /// Where the icon was last clicked, when the panel said: the menu's
+    /// Ask YAiST opens there too, as the menu brings no position.
+    last_click: Option<(i32, i32)>,
 }
 
 /// `yaist-gui` next to this binary (a build tree), else from `PATH`.
@@ -73,13 +75,13 @@ fn spawn(mut cmd: Command) -> Option<Child> {
     }
 }
 
-/// The compact window by the point (x, y) on the screen. A Wayland window
-/// can't place itself, so on Wayland it goes through XWayland when there
-/// is one; without, it opens wherever the desktop puts windows.
-fn launch_at(x: i32, y: i32) -> Option<Child> {
-    let at = format!("{x},{y}");
+/// The compact window by `at` (`X,Y` on the screen, or `top-right` of the
+/// primary display). A Wayland window can't place itself, so on Wayland it
+/// goes through XWayland when there is one; without, it opens wherever the
+/// desktop puts windows.
+fn launch_at(at: &str) -> Option<Child> {
     let mut cmd = Command::new(gui());
-    cmd.args(["--compact", "--at", &at]);
+    cmd.args(["--compact", "--at", at]);
     if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         if std::env::var_os("DISPLAY").is_none() {
             return launch(&["--compact"]);
@@ -110,8 +112,15 @@ impl Applet {
     /// Opens the conversation window, or asks the open one to close: it
     /// stays when it's working on something (see `yaist-gui --compact`).
     /// `at` is where the panel says the icon was clicked: the window
-    /// opens there, like the panel's own popups.
+    /// opens there, like the panel's own popups. Without (the menu, or
+    /// GNOME, which sends a position only for a double or middle click):
+    /// where the icon was last clicked, else the primary display's top
+    /// right corner, where GNOME keeps the icons. Wayland doesn't tell
+    /// where the pointer is.
     fn toggle(&mut self, at: Option<(i32, i32)>) {
+        if at.is_some() {
+            self.last_click = at;
+        }
         match self.running() {
             Some(child) => {
                 if let Ok(pid) = i32::try_from(child.id()) {
@@ -121,9 +130,9 @@ impl Applet {
                 }
             }
             None => {
-                self.chat = match at {
-                    Some((x, y)) => launch_at(x, y),
-                    None => launch(&["--compact"]),
+                self.chat = match self.last_click {
+                    Some((x, y)) => launch_at(&format!("{x},{y}")),
+                    None => launch_at("top-right"),
                 }
             }
         }
@@ -166,13 +175,6 @@ impl ksni::Tray for Applet {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
             StandardItem { label: "Ask YAiST".into(), activate: Box::new(|this: &mut Self| this.toggle(None)), ..Default::default() }.into(),
-            StandardItem {
-                label: "Open YAiST".into(),
-                icon_name: ICON.into(),
-                activate: Box::new(|_: &mut Self| drop(launch(&[]))),
-                ..Default::default()
-            }
-            .into(),
             MenuItem::Separator,
             StandardItem {
                 label: "Remove from panel".into(),
@@ -252,7 +254,7 @@ async fn main() {
         return;
     }
     let autostart = args.iter().any(|a| a == "--autostart");
-    let applet = Applet { chat: None, pixmap: pixmap() };
+    let applet = Applet { chat: None, pixmap: pixmap(), last_click: None };
     // At login the panel may come up after us: then wait for its tray
     // rather than give up.
     let handle = match applet.assume_sni_available(autostart).spawn().await {

@@ -5752,6 +5752,7 @@ dependencies = [
  "image",
  "libc",
  "serde_json",
+ "x11rb",
  "yaist-core",
  "yaist-ui",
 ]
