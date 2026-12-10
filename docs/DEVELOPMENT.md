@@ -163,6 +163,8 @@ screenshots, without the bar; changes don't run there either.
 | `graphics-nvidia` | the Graphics status of an NVIDIA laptop after a kernel update: no kernel module for the running kernel, a Secure Boot key waiting to be enrolled |
 | `knowledge` | a problem others had: the knowledge base's real answers for "black screen after nvidia update" and an assistant reply that keeps to their confidence |
 | `packagekit-lock` | PackageKit holds the zypper lock: stop it, or Retry |
+| `rancher` | "install rancher on this machine", asked from the panel: the Run Rancher card waiting for Confirm |
+| `rancher-done` | Rancher running: the address, user name and password, each with its own Copy |
 | `report-disk-full` | a Leap upgrade that ran out of disk space: "Probably not a bug", free space and continue |
 | `report-distro` | a package's `%post` script fails: "Report a Tumbleweed bug" suggested |
 | `report-yaist` | YAiST misreads zypper: "Report a YAiST issue" suggested |

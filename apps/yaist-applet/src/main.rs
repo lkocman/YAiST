@@ -12,6 +12,9 @@ use ksni::menu::{MenuItem, StandardItem};
 use ksni::TrayMethods;
 
 const ICON: &str = "org.opensuse.yaist";
+/// The panel's icon: the logo in one colour, which the desktop draws in
+/// the panel's text colour.
+const PANEL_ICON: &str = "org.opensuse.yaist-symbolic";
 const ICON_PNG: &[u8] = include_bytes!("../../../assets/icons/hicolor/64x64/apps/org.opensuse.yaist.png");
 
 struct Applet {
@@ -40,12 +43,27 @@ fn activation_token() -> Option<String> {
     })
 }
 
+/// The panel icon's directory in a build tree (`target/debug/` →
+/// `assets/icons/hicolor/scalable/apps`), before YAiST is installed. The
+/// directory with the file itself, not the theme above it: GNOME's
+/// AppIndicator extension searches only this path, without the theme's
+/// index.theme, so it finds loose files but not a theme's subfolders.
+fn icon_theme_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.parent()?.parent()?.join("assets/icons/hicolor/scalable/apps");
+    dir.join(format!("{PANEL_ICON}.svg")).is_file().then_some(dir)
+}
+
 fn launch(args: &[&str]) -> Option<Child> {
     let mut cmd = Command::new(gui());
     cmd.args(args);
     if let Some(token) = activation_token() {
         cmd.env("XDG_ACTIVATION_TOKEN", token);
     }
+    spawn(cmd)
+}
+
+fn spawn(mut cmd: Command) -> Option<Child> {
     match cmd.spawn() {
         Ok(child) => Some(child),
         Err(e) => {
@@ -53,6 +71,32 @@ fn launch(args: &[&str]) -> Option<Child> {
             None
         }
     }
+}
+
+/// The compact window by the point (x, y) on the screen. A Wayland window
+/// can't place itself, so on Wayland it goes through XWayland when there
+/// is one; without, it opens wherever the desktop puts windows.
+fn launch_at(x: i32, y: i32) -> Option<Child> {
+    let at = format!("{x},{y}");
+    let mut cmd = Command::new(gui());
+    cmd.args(["--compact", "--at", &at]);
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        if std::env::var_os("DISPLAY").is_none() {
+            return launch(&["--compact"]);
+        }
+        cmd.env_remove("WAYLAND_DISPLAY");
+    } else if let Some(token) = activation_token() {
+        cmd.env("XDG_ACTIVATION_TOKEN", token);
+    }
+    spawn(cmd)
+}
+
+/// The click's position, when the panel gives one: some send (0, 0).
+fn click(x: i32, y: i32) -> Option<(i32, i32)> {
+    if std::env::var_os("YAIST_APPLET_DEBUG").is_some() {
+        eprintln!("yaist-applet: clicked at {x},{y}");
+    }
+    (x > 0 || y > 0).then_some((x, y))
 }
 
 impl Applet {
@@ -65,7 +109,9 @@ impl Applet {
 
     /// Opens the conversation window, or asks the open one to close: it
     /// stays when it's working on something (see `yaist-gui --compact`).
-    fn toggle(&mut self) {
+    /// `at` is where the panel says the icon was clicked: the window
+    /// opens there, like the panel's own popups.
+    fn toggle(&mut self, at: Option<(i32, i32)>) {
         match self.running() {
             Some(child) => {
                 if let Ok(pid) = i32::try_from(child.id()) {
@@ -74,7 +120,12 @@ impl Applet {
                     unsafe { libc::kill(pid, libc::SIGUSR1) };
                 }
             }
-            None => self.chat = launch(&["--compact"]),
+            None => {
+                self.chat = match at {
+                    Some((x, y)) => launch_at(x, y),
+                    None => launch(&["--compact"]),
+                }
+            }
         }
     }
 }
@@ -89,7 +140,11 @@ impl ksni::Tray for Applet {
     }
 
     fn icon_name(&self) -> String {
-        ICON.into()
+        PANEL_ICON.into()
+    }
+
+    fn icon_theme_path(&self) -> String {
+        icon_theme_path().map(|p| p.display().to_string()).unwrap_or_default()
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
@@ -100,17 +155,17 @@ impl ksni::Tray for Applet {
         ksni::ToolTip { title: "YAiST".into(), description: "Ask about this computer".into(), ..Default::default() }
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
-        self.toggle();
+    fn activate(&mut self, x: i32, y: i32) {
+        self.toggle(click(x, y));
     }
 
-    fn secondary_activate(&mut self, _x: i32, _y: i32) {
-        self.toggle();
+    fn secondary_activate(&mut self, x: i32, y: i32) {
+        self.toggle(click(x, y));
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
-            StandardItem { label: "Ask YAiST".into(), activate: Box::new(|this: &mut Self| this.toggle()), ..Default::default() }.into(),
+            StandardItem { label: "Ask YAiST".into(), activate: Box::new(|this: &mut Self| this.toggle(None)), ..Default::default() }.into(),
             StandardItem {
                 label: "Open YAiST".into(),
                 icon_name: ICON.into(),

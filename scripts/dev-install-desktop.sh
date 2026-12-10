@@ -11,7 +11,7 @@ if [ "${1:-}" = "--remove" ]; then
     echo "removed"
     exit 0
 fi
-for icon in assets/icons/hicolor/*/apps/org.opensuse.yaist.*; do
+for icon in assets/icons/hicolor/*/apps/org.opensuse.yaist[.-]*; do
     install -D -m 0644 "$icon" "$ICONS/${icon#assets/icons/hicolor/}"
 done
 sed "s|^Exec=.*|Exec=$PWD/target/debug/yaist-gui|" packaging/org.opensuse.yaist.desktop | install -D -m 0644 /dev/stdin "$APPS/org.opensuse.yaist.desktop"

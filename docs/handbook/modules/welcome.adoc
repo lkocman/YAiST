@@ -172,7 +172,10 @@ fails, YAiST offers to prepare a bug report from it
 To ask something without opening the whole window, put YAiST in the
 desktop's panel: install the package `yaist-applet`. After the next login
 the YAiST logo sits in the panel. Click it and a small window opens with
-only the conversation (<<fig-applet>>); click the logo again and it closes.
+only the conversation (<<fig-applet>>), right under the logo, like the
+panel's own menus; click the logo again and it closes. In GNOME a single
+click opens the logo's menu: double-click the logo to open the window
+straight away, or choose *Ask YAiST* in the menu.
 
 [[fig-applet]]
 .Asking YAiST from the panel

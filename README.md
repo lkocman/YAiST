@@ -81,6 +81,14 @@ with what was run and its output already in it:
 
 ![A failed package install: hplip's %post script failed, with "Report a Tumbleweed bug" suggested and "Report a YAiST issue" next to it](docs/screenshots/report.png)
 
+**Ask from the panel.** With the `yaist-applet` package, the YAiST logo
+sits in the desktop's panel (Plasma, Xfce, or GNOME with the AppIndicator
+extension). Click it and a small window with only the conversation opens
+under it, like the panel's own menus. Here "install rancher on this
+machine" turns into the Run Rancher card, waiting for Confirm:
+
+![The YAiST logo in the GNOME top bar over a Christmas openSUSE wallpaper, with the small Ask YAiST window open under it: the end of the Run Rancher plan, its commands and description, with Confirm, Edit and Cancel](docs/screenshots/applet-rancher.png)
+
 **Familiar commands work too.** `zypper in fish`, `sudo systemctl restart
 sshd` or `zypper --releasever 16.1 dup` typed in the prompt give the same
 confirmation card as asking in plain language. Every card shows the terminal

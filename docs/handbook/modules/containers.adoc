@@ -390,8 +390,9 @@ To try Rancher itself, the server that manages Kubernetes clusters, *Run
 Rancher (single node)* starts it as one container on Rancher Desktop. It
 pulls the latest `rancher/rancher` image, starts it, waits for it to come
 up (a minute or two) and tells you where to open it,
-https://localhost:8443, and the *bootstrap password* to log in with,
-with a *Copy* button next to it. The user name is `admin`; on the first
+https://localhost:8443, and the *bootstrap password* to log in with.
+Under the message, the address, the user name and the password each have
+a line of their own with a *Copy* button. The user name is `admin`; on the first
 login Rancher asks you to set a new password.
 Your browser warns about the certificate the first time: Rancher made it
 itself. Run it again later to see the address and password again.
@@ -402,8 +403,10 @@ still isn't ready after five minutes, YAiST stops and tells you; once
 Rancher Desktop says it's ready, run *Run Rancher* again.
 
 The bootstrap password only works until your first login, where Rancher
-asks you to set your own. Running *Run Rancher* again later shows the
-address and the user name, and reminds you of that. Forgot your
+asks you to set your own. Running *Run Rancher* again while it runs shows
+the address and the user name, and points you to *Reset Rancher
+password* for when you forgot the password you set; the bootstrap
+password comes last, for when you haven't logged in yet. Forgot your
 password, or the bootstrap one doesn't work any more? *Reset Rancher
 password* gives `admin` a new one and shows it, with a *Copy* button
 (Rancher's own `reset-password`, run in its container). The old password
