@@ -9,6 +9,20 @@ An analysis of every topic on [forums.opensuse.org](https://forums.opensuse.org)
 - The most asked: Desktop, Boot, NVIDIA drivers, zypper update/dup failures, Disks, filesystems, encryption, mounting, Installation, Network, Release upgrades and Repositories and mirrors. The desktop theme is the broadest: titles that only name the desktop count towards it.
 - Rising with Leap 16: **Release upgrades** (+41%), **SELinux / AppArmor** (+25%), **Printers and scanners** (+19%), **YaST gone, Cockpit, Myrlyn** (+12%). Falling: displays (-52%), building and development, obs packaging (-51%), virtualization and containers (-49%), immutable (-43%).
 
+## Since the census
+
+Each month a GitHub workflow (`.github/workflows/forum-trends.yml`) runs `scripts/forum-report.py trends` on the month that just ended and opens an issue, "Forum trends: YYYY-MM": topics per theme against the month before, the most active threads, and the titles no theme matches. After reading the hot threads, someone updates the knowledge base and [coverage.toml](coverage.toml) by hand and closes the issue.
+
+**1–13 December 2026** (54 new support topics; done by hand before the workflow existed). Hot topics:
+
+- **The Plasma Login Manager** replacing SDDM on Tumbleweed (end of November) and Slowroll (December): six threads, about 5,000 views. How to switch and back, why some land at a text login, autologin, and removing Xorg afterwards. [Desktop](../knowledge-base/desktop.md), [Login](../knowledge-base/login.md).
+- **A full EFI system partition** with systemd-boot and snapper, and systemd-boot not defaulting to the newest kernel. [Boot](../knowledge-base/boot.md).
+- **NVIDIA 620.73 on Leap 16.1** held back while its kernel module catches up. [NVIDIA](../knowledge-base/nvidia.md).
+- Leap 16 without YaST: a Samba share, adding a printer, Cockpit as a web page. [Sharing](../knowledge-base/sharing.md), [Printing](../knowledge-base/printing.md).
+- An update routine for Tumbleweed newcomers, Packman updating every hour, repository keys that return after deletion. [Updates](../knowledge-base/updates.md), [Repositories](../knowledge-base/repos.md).
+
+The theme rules learned `PLM`, "login manager", `pgp`, "volume" and "update routine"; the census table below still uses the counts of 2 December.
+
 ## Every theme
 
 Topics per year run from December to November. A topic can belong to several themes. *Solved* is the share with an accepted answer. Coverage: ✅ YAiST actions do it · 🟡 they diagnose it or do part of it · 📖 the knowledge base explains it · ❌ not covered yet ([coverage.toml](coverage.toml), kept by hand). *Typical thread*: the most viewed topic of that theme alone.

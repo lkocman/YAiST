@@ -71,7 +71,10 @@ level it deserves.
 ## Adding or updating pages
 
 The threads come from `scripts/forum-report.py` (see
-[the forum analysis](../forums/README.md)). Keep to the page layout: a
+[the forum analysis](../forums/README.md)). On the 1st of each month CI
+(`.github/workflows/forum-trends.yml`) opens an issue, "Forum trends:
+YYYY-MM", with the month's most active threads: the ones to read for new
+or updated answers. Keep to the page layout: a
 short intro with the theme's topic count, then per question what causes
 it, what fixed it, caveats, "In YAiST", the threads, and the confidence
 line.

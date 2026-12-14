@@ -21,7 +21,7 @@ gap = "Session choice (Wayland/X11), autologin, resetting a broken Plasma config
 [login]
 level = "helps"
 yaist = "Troubleshoot: boot log; Snapshots: roll back"
-gap = "Display manager and session switch, autologin"
+gap = "Switching the login manager (SDDM ↔ Plasma Login Manager, with display-manager-legacy out of the way), autologin"
 
 [display]
 level = "helps"

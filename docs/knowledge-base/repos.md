@@ -63,3 +63,13 @@ In YAiST: Kernel and boot → Boot by default with the entry from Kernel and boo
 Threads: [No GUI on boot with new kernel 6.12 and CUDA repository](https://forums.opensuse.org/t/181277)
 
 Confidence: low (answered by the poster, not confirmed, December 2024); reviewed: no
+
+## Two repository keys come back every time I delete them (Leap 16.0)
+
+A known bug (boo#1291447): keys removed with `rpm -e gpg-pubkey-…` were imported again on the next refresh. Removing them with `rpmkeys --delete <key id>` made them stay gone.
+
+In YAiST: "Repositories → List repositories" shows which repositories are enabled; deleting a key is not yet an action.
+
+Threads: [Specific repo keys (actually 2): re-appearing always after deletion](https://forums.opensuse.org/t/197484)
+
+Confidence: medium (accepted (the bug link), workaround from a moderator; Leap 16.0, November 2026); reviewed: no

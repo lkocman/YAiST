@@ -77,3 +77,13 @@ In YAiST: Snapshots → Roll back; Graphics → Hold driver version locks the NV
 Threads: [Nvidia 580.76 drivers cause system freeze or app crash when launching steam games](https://forums.opensuse.org/t/187543)
 
 Confidence: medium (accepted, answered by a newer member, Tumbleweed 2025; version-specific example); reviewed: no
+
+## An NVIDIA update (Leap 16.1, 620.73) is held back, or its kernel module isn't available yet
+
+The user-space packages come straight from NVIDIA's repository, while the kernel module (`nvidia-open-driver-G07-signed-kmp-*`) goes through openSUSE's build and QA first, so for a few days the versions differ. With the meta packages (`nvidia-userspace-meta-G07` and the kmp meta package) zypper holds the update back ("will NOT be installed") until both match: that is expected, just wait. Installing the newer user-space packages by hand gives a driver that doesn't load and no graphical login. For going back to an older branch (620 to 595) the thread gave no tested steps.
+
+In YAiST: "Graphics → Graphics status" says when the kernel module and the user-space versions don't match; "Graphics → Hold driver version" keeps a working driver until you release it.
+
+Threads: [620.73 nvidia-open-driver-G07-signed-kmp-default not available](https://forums.opensuse.org/t/197541), [NVidia zypper upgrade question](https://forums.opensuse.org/t/197554), [How to downgrade nvidia from 620 to 595](https://forums.opensuse.org/t/197575)
+
+Confidence: medium (accepted, from newer members; Leap 16.1, December 2026); reviewed: no
