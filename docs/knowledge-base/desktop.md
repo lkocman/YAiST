@@ -26,15 +26,35 @@ Threads: [Black screen with cursor (X11 and Wayland, KDE Plasma)](https://forums
 
 Confidence: medium (accepted, answered by a moderator, Tumbleweed 2024; lowered because the thread does not say which step helped); reviewed: no
 
-## Where is the Plasma Login Manager after the Plasma 6.6 update?
+## How do I switch from SDDM to the Plasma Login Manager, and back?
 
-In February 2026 Tumbleweed got Plasma 6.6, but the new Plasma Login Manager (the replacement for SDDM) was not packaged yet: the package in the build service failed to build with missing users and groups. SDDM stays the login manager until the package ships; check the forum thread for the current state, as this may have changed since.
+Since the end of November 2026 Tumbleweed ships the Plasma Login Manager (package `plasma6-login-manager`, service `plasmalogin.service`); Slowroll got it with its December sync. It is KDE's own login screen, a fork of SDDM, and it runs on Wayland only. Switching is optional: SDDM is not deprecated and stays in Tumbleweed. To switch, install the package and point `display-manager.service` at it; to go back, do the same for SDDM. Use `systemctl enable --force`, not `update-alternatives`: the old alternatives mechanism is what left several people at a text login. If the next boot still shows the old login screen or a text console, the leftover `display-manager-legacy.service` (from `xdm`) may be enabled; disable it.
 
-In YAiST: Packages → Search shows whether it is available now.
+```sh
+sudo zypper in plasma6-login-manager
+sudo systemctl enable --force plasmalogin.service
+sudo reboot
+# back to SDDM:
+sudo systemctl enable --force sddm.service
+```
 
-Threads: [Plasma Login Manager - Missing Package?](https://forums.opensuse.org/t/191875)
+Caveats: in December 2026 the Plasma Login Manager does not yet turn the screen off while nobody is logged in (planned for Plasma 6.9), has no user avatars or fast user switching, and its look is set in System Settings → Login Screen (SDDM themes don't apply; "Apply Plasma Settings" copies yours). Some laptops with AMD graphics got a black screen after typing the password; SDDM kept working there. Don't pull the package from `home:` repositories onto Slowroll; wait for the official one. Removing Xorg afterwards is optional and has its own catch (next answer).
 
-Confidence: medium (accepted, answered by a moderator with 3 likes, but time-bound: only true in February 2026); reviewed: no
+In YAiST: not yet: no action switches the login manager. "Graphics → Graphics status" shows the session type (Wayland or X11); "Snapshots → Roll back" undoes a switch that left no login screen.
+
+Threads: [Plasma-login-manager arrived. KDE without Xorg!](https://forums.opensuse.org/t/197479), [PLM assistance required](https://forums.opensuse.org/t/197636), [PLM on Slowroll](https://forums.opensuse.org/t/197635)
+
+Confidence: medium (13 likes, from an experienced member, steps confirmed by moderators and by others who switched; not accepted; Tumbleweed and Slowroll, December 2026); reviewed: no
+
+## I removed Xorg and SDDM, and the next `zypper dup` brings them back
+
+After switching to the Plasma Login Manager some people removed `xorg-x11-*` and `sddm*`; the next big update reinstalled them, because patterns and recommended packages still pull them in. What stopped it was a package lock (`sudo zypper al 'xorg-x11-*' 'sddm*'`). Experienced members advise against the clean-up altogether: it frees about 50 MB, XWayland and many applications still need the X11 libraries (`libX11`, `libxcb`), the X11 session of other desktops (IceWM, older Xfce) disappears with the server, and a lock can block a later update. Keep a snapshot before removing desktop packages.
+
+In YAiST: "Snapshots → Create snapshot" first; "Packages → Remove" removes packages (and those that depend on them), and "Snapshots → Roll back" brings a desktop back. Package locks are not yet an action.
+
+Threads: [How to cleanup xorg](https://forums.opensuse.org/t/197690), [Plasma-login-manager arrived. KDE without Xorg!](https://forums.opensuse.org/t/197479)
+
+Confidence: medium (not accepted; the advice has 7 likes from an experienced member; Tumbleweed, December 2026); reviewed: no
 
 ## How do I find out which GPU Wayland uses on a laptop with two GPUs?
 

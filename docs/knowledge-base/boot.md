@@ -71,3 +71,23 @@ In YAiST: not yet: changing disk and file system UUIDs.
 Threads: [Understanding UEFI boot drives](https://forums.opensuse.org/t/182168), [How to change GUIDs on a cloned drive](https://forums.opensuse.org/t/182225)
 
 Confidence: low (Leap 15.5 end of life, risky procedure, newer members, no likes); reviewed: no
+
+## The EFI system partition fills up with systemd-boot (or grub2-bls) and snapper
+
+With systemd-boot and grub2-bls every kernel and initrd lives on the EFI system partition (ESP), and snapshots can keep older kernels' entries alive, so an ESP sized for classic GRUB (100–500 MB) fills up until a kernel update fails. A moderator's advice: 1–2 GB for the ESP, 2–4 GB with Btrfs and snapshots. To free space now: remove kernels you no longer need, and look at the initrd size (in one thread they were almost four times as large on one machine as on another; removing and locking `plymouth` shrank them a lot, at the cost of the boot splash). With classic `grub2-efi` the kernels stay in `/boot` on the root filesystem and the ESP doesn't fill; a long-time member stays with it for that reason.
+
+In YAiST: "Kernel and boot → Boot overview" shows the boot loader and warns when the ESP is nearly full; "Kernel and boot → Remove old kernels" frees space there.
+
+Threads: [ESP filling up on systemd-boot + snapper? A field guide](https://forums.opensuse.org/t/197612)
+
+Confidence: medium (not accepted; advice from moderators and experienced members, each with a like; Tumbleweed, December 2026); reviewed: no
+
+## systemd-boot doesn't start the newest kernel by default
+
+After a kernel update the boot menu kept pointing at an older kernel. At the systemd-boot menu, select the entry and press `d` to make it the default. One member's commands fixed it for the asker: `sdbootutil add-all-kernels`, then `sdbootutil set-default <entry>.conf` with an entry name from `sdbootutil list-kernels`. Normally the newest kernel becomes the default by itself; this happens now and then.
+
+In YAiST: "Kernel and boot → Kernels" lists the entries and "Kernel and boot → Boot by default" sets one.
+
+Threads: [Systemd bootloader does not default to most recent kernel](https://forums.opensuse.org/t/197609)
+
+Confidence: medium (not accepted; the asker confirmed the sdbootutil commands worked; Tumbleweed, December 2026); reviewed: no

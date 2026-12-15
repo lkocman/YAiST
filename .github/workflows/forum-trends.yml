@@ -1,0 +1,46 @@
+name: Forum trends
+
+# On the 1st of each month, crawl forums.opensuse.org (public JSON API, no
+# login) and open an issue "Forum trends: YYYY-MM" for the month that just
+# ended: topics per theme against the month before, the most active
+# threads, and the topics no theme matches. A person (or an agent) reads
+# the hot threads, updates docs/knowledge-base/ and docs/forums/coverage.toml,
+# and closes the issue. See docs/forums/README.md.
+
+on:
+  schedule:
+    - cron: "37 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  trends:
+    name: Report forum trends
+    if: github.repository == 'lkocman/YAiST'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Crawl the last two months
+        id: crawl
+        run: |
+          end=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%F)
+          start=$(date -u -d "$end" +%Y-%m-01)
+          since=$(date -u -d "$start -1 month -2 days" +%F)   # trends compares with as many days before
+          echo "month=${start:0:7}" >> "$GITHUB_OUTPUT"
+          python3 -I scripts/forum-report.py crawl "$RUNNER_TEMP/forum" "$since"
+          python3 -I scripts/forum-report.py trends "$RUNNER_TEMP/forum" "$start" "$end" docs/forums/coverage.toml > report.md
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MONTH: ${{ steps.crawl.outputs.month }}
+        run: |
+          title="Forum trends: $MONTH"
+          number=$(gh issue list --state all --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$title" --label documentation --body-file report.md
+          fi

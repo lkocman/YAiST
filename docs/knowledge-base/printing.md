@@ -47,3 +47,13 @@ In YAiST: helps: "Printers → Add printer" (driverless IPP) and "Printers → T
 Threads: [Setting up a printer in KDE on Leap 16 Alpha](https://forums.opensuse.org/t/184485)
 
 Confidence: medium (accepted, answerer a leader, asker confirmed; the answer is a question and written for the alpha); reviewed: no
+
+## Where do I add a printer on Leap 16 now that YaST is gone (Kyocera and others)?
+
+Cockpit is a web page, not a menu entry: open http://localhost:9090/ in a browser (only reachable from your own computer by default), or install `cockpit-client-launcher` for a window of its own. For printers, CUPS's own web page at http://localhost:631/admin ("Add Printer", with the root password) or the desktop's printer settings do the job once the vendor's driver package is installed. Many current printers work driverless (IPP Everywhere) without any vendor driver.
+
+In YAiST: "Printers → Find printers" lists the printers on the network and USB, "Printers → Add printer" sets one up, "Printers → Test page" checks it.
+
+Threads: [Help setting up a Kyocera printer on Leap 16](https://forums.opensuse.org/t/197582)
+
+Confidence: medium (not accepted; answers with 2 likes each, one from a moderator; Leap 16, December 2026); reviewed: no

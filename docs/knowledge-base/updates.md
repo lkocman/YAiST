@@ -47,3 +47,23 @@ In YAiST: Packages → Remove then Packages → Update system.
 Threads: [Stuck in a Problem Loop when Trying to Update to Tumbleweed Snapshot 20251013](https://forums.opensuse.org/t/188952)
 
 Confidence: high (accepted, asker confirmed, answer has 5 likes, Tumbleweed October 2025); reviewed: no
+
+## How often should I update Tumbleweed, and with what?
+
+Experienced members' routine: `sudo zypper dup` (or Myrlyn, which downloads everything before it installs anything) every few days to two weeks, then `flatpak update`, then reboot. After a very large update, refresh and run it once more: packages published during a long update arrive on the second run. A few times a year a new GCC or glibc rebuilds nearly everything (1,000+ packages, several GB in Discover's estimate, far less to download); that is normal. Discover is fine for updating as long as no third-party repositories are enabled; with Packman or others, use zypper or Myrlyn, which explain conflicts. If you want it automatic, Kalpa (or Aeon) updates itself into a new snapshot.
+
+In YAiST: "Packages → Update system" runs `zypper dup` on Tumbleweed (transactional-update on immutable systems); "Packages → Available updates" lists packages, patches and Flatpak apps.
+
+Threads: [How to set up a proper update routine?](https://forums.opensuse.org/t/197719), [First big update on opensuse tumbleweed](https://forums.opensuse.org/t/197688)
+
+Confidence: medium (not accepted; experienced members, up to 6 likes; Tumbleweed, December 2026); reviewed: no
+
+## The update applet shows Packman updates every hour
+
+Packman is a small team of volunteers and sometimes publishes rebuilds many times a day; the applet just reports them. Nothing is wrong and checking for updates doesn't affect your browsing. If the churn bothers you: most people use Packman only for codecs, and Flatpak apps bring their own, or you can switch the codecs back to openSUSE's builds and disable Packman.
+
+In YAiST: "Gaming & media → Codecs back to openSUSE" switches the codecs back from Packman; "Repositories → Disable" turns Packman off.
+
+Threads: [Packman pestering with updates each hour since last 2 days](https://forums.opensuse.org/t/197614)
+
+Confidence: medium (not accepted; experienced member with 2 likes; Leap 16.1, December 2026); reviewed: no

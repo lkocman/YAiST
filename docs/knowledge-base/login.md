@@ -49,3 +49,29 @@ In YAiST: "AI assistant → Assistant readiness" shows the GPUs and the switchin
 Threads: [SDDM and AMD + NVIDIA GPU](https://forums.opensuse.org/t/195987), [SDDM not launching at startup](https://forums.opensuse.org/t/183841)
 
 Confidence: low (accepted but no confirmed fix for SDDM; workarounds only); reviewed: no
+
+## After switching to the Plasma Login Manager I land at a text login (localhost login:)
+
+Usually the old display manager service is still the one systemd starts, or the switch was made with `update-alternatives`, which no longer decides which login screen runs. What helped: disable `display-manager-legacy.service` and enable the new one with `--force`, then reboot; `startplasma-wayland` from the text login starts Plasma in the meantime. If the login screen still doesn't come up, `journalctl -b -u plasmalogin.service` shows why. In one thread the cause was never found (the logs showed KWin failing to get a graphics device) and the asker reinstalled; in another, going back to SDDM with `sudo systemctl enable --force sddm.service` was the way out.
+
+```sh
+sudo systemctl disable display-manager-legacy.service
+sudo systemctl enable --force plasmalogin.service
+sudo reboot
+```
+
+In YAiST: "Troubleshoot → Boot log" shows the login manager's errors; "Snapshots → Roll back" returns to the system from before the switch. Switching the login manager is not yet an action.
+
+Threads: [Plasma Login Manager Assistance](https://forums.opensuse.org/t/197516), [PLM assistance required](https://forums.opensuse.org/t/197636)
+
+Confidence: low (accepted answer is a reinstall; the service steps come from experienced members and a moderator but did not fix either asker's system; Tumbleweed, December 2026); reviewed: no
+
+## Automatic login doesn't work on Tumbleweed (I get a bare session or the login screen again)
+
+Set automatic login where the login manager reads it: in System Settings → Login Screen, choose your user for automatic login and make Plasma (Wayland) the default session. The old YaST sysconfig setting for autologin is deprecated and no longer applies; with it set, one asker got a bare session instead of Plasma.
+
+In YAiST: not yet: no action sets automatic login.
+
+Threads: [Autologin not working](https://forums.opensuse.org/t/197500)
+
+Confidence: medium (not accepted; answered by a moderator, tried in a VM by an experienced member with 1 like; Tumbleweed, November 2026); reviewed: no
