@@ -152,6 +152,8 @@ pub(crate) struct Card {
     /// The kernel driver bound to it (nvidia, nouveau, amdgpu, i915, xe…),
     /// None when none is (nomodeset, or the module failed to load).
     pub driver: Option<String>,
+    /// Its PCI address as sysfs names it, "0000:03:00.0".
+    pub pci: String,
 }
 
 /// The graphics cards, from /sys/bus/pci (also those no driver took), named
@@ -159,9 +161,15 @@ pub(crate) struct Card {
 pub(crate) fn cards() -> Vec<Card> {
     let lspci =
         std::process::Command::new("/usr/bin/lspci").arg("-mm").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    let names = parse_lspci(&lspci);
+    cards_in(Path::new("/sys"), &lspci)
+}
+
+/// The graphics cards under `sys` (/sys, or a made-up tree in tests), in
+/// PCI address order: the order scripts/llm-server.sh walks them in too.
+pub(crate) fn cards_in(sys: &Path, lspci: &str) -> Vec<Card> {
+    let names = parse_lspci(lspci);
     let mut found = Vec::new();
-    let Ok(dir) = std::fs::read_dir("/sys/bus/pci/devices") else { return found };
+    let Ok(dir) = std::fs::read_dir(sys.join("bus/pci/devices")) else { return found };
     let mut entries: Vec<_> = dir.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
@@ -174,10 +182,10 @@ pub(crate) fn cards() -> Vec<Card> {
         let Some(vendor) = Vendor::from_pci(&read("vendor")) else { continue };
         let device = u16::from_str_radix(read("device").trim().trim_start_matches("0x"), 16).unwrap_or(0);
         let driver = std::fs::read_link(dev.join("driver")).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
-        let slot = e.file_name().to_string_lossy().into_owned();
-        let slot = slot.strip_prefix("0000:").unwrap_or(&slot).to_owned();
-        let name = names.iter().find(|(s, _)| *s == slot).map(|(_, n)| n.clone()).unwrap_or_else(|| vendor.name().to_owned());
-        found.push(Card { vendor, device, name, driver });
+        let pci = e.file_name().to_string_lossy().into_owned();
+        let slot = pci.strip_prefix("0000:").unwrap_or(&pci);
+        let name = names.iter().find(|(s, _)| s == slot).map(|(_, n)| n.clone()).unwrap_or_else(|| vendor.name().to_owned());
+        found.push(Card { vendor, device, name, driver, pci });
     }
     found
 }
@@ -197,18 +205,6 @@ fn parse_lspci(text: &str) -> Vec<(String, String)> {
             Some((f[0].trim().to_owned(), format!("{} {}", vendor.name(), f[3])))
         })
         .collect()
-}
-
-/// One entry per vendor, for the Gaming & media checklist and the AI
-/// assistant: what is in the computer, not which card is which.
-pub(crate) fn gpus() -> Vec<(Vendor, String)> {
-    let mut found: Vec<(Vendor, String)> = Vec::new();
-    for c in cards() {
-        if !found.iter().any(|(v, _)| *v == c.vendor) {
-            found.push((c.vendor, c.name));
-        }
-    }
-    found
 }
 
 /// Which NVIDIA drivers a card can use, from its PCI device id. The ranges
@@ -728,7 +724,13 @@ mod tests {
     }
 
     fn nvidia_card(device: u16, driver: Option<&str>) -> Card {
-        Card { vendor: Vendor::Nvidia, device, name: "NVIDIA GA106 [GeForce RTX 3060]".into(), driver: driver.map(Into::into) }
+        Card {
+            vendor: Vendor::Nvidia,
+            device,
+            name: "NVIDIA GA106 [GeForce RTX 3060]".into(),
+            driver: driver.map(Into::into),
+            pci: "0000:01:00.0".into(),
+        }
     }
 
     fn find<'a>(rows: &'a [[String; 3]], item: &str) -> Option<&'a [String; 3]> {
@@ -803,7 +805,7 @@ mod tests {
     #[test]
     fn the_driver_for_the_cards() {
         let tw = Distro { rolling: true, ..Default::default() };
-        let intel = Card { vendor: Vendor::Intel, device: 0x3e9b, name: "Intel".into(), driver: Some("i915".into()) };
+        let intel = Card { vendor: Vendor::Intel, device: 0x3e9b, name: "Intel".into(), driver: Some("i915".into()), pci: "0000:00:02.0".into() };
         let (rpms, nvidia) = driver_needs(&[intel.clone(), nvidia_card(0x1f95, None)], &tw).unwrap();
         assert!(nvidia && rpms.contains(&"libvulkan_intel-32bit"));
         // A Fermi card alone: nothing NVIDIA has for it.
@@ -866,7 +868,7 @@ mod tests {
         assert!(find(&r, "driver hold").is_none());
 
         // AMD only: Vulkan, nothing NVIDIA.
-        let amd = Card { vendor: Vendor::Amd, device: 0x73df, name: "AMD Navi 22".into(), driver: Some("amdgpu".into()) };
+        let amd = Card { vendor: Vendor::Amd, device: 0x73df, name: "AMD Navi 22".into(), driver: Some("amdgpu".into()), pci: "0000:03:00.0".into() };
         let f = Facts { cards: vec![amd], vulkan_missing: vec!["libvulkan_radeon"], ..Default::default() };
         let r = rows(&f);
         assert!(find(&r, "vulkan").is_some_and(|r| r[1] == "missing"));
