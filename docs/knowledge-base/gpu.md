@@ -56,7 +56,7 @@ For Firefox on a GTX 16 series the user could not find `nvidia-vaapi-driver` in 
 
 What people tried: compiling nvidia-vaapi-driver; setting the firmware display mode to dGPU (high power use) or dynamic; GDM instead of SDDM. Both open.
 
-In YAiST: "AI assistant → Set up" installs the NVIDIA driver and switcheroo-control for two-GPU computers; "Troubleshoot → Collect logs logs (Graphics)".
+In YAiST: "AI assistant → Set up" installs the NVIDIA driver; "Troubleshoot → Collect logs logs (Graphics)".
 
 Threads: [Hardware video acceleration in Firefox, GeForce 16](https://forums.opensuse.org/t/183970), [SDDM and AMD + NVIDIA GPU](https://forums.opensuse.org/t/195987)
 

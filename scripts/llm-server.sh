@@ -1,8 +1,7 @@
 #!/bin/bash
 # Runs llama.cpp's server. The packaged llama-server (llamacpp with
 # libggml-vulkan) comes first: it uses the host's Vulkan drivers, NVIDIA's
-# included, and on computers with two GPUs it starts through switcherooctl on
-# the discrete one. Without it, the server runs in a rootless podman
+# included, and on computers with two GPUs it runs on the discrete one. Without it, the server runs in a rootless podman
 # container, which only sees Mesa GPUs through /dev/dri. The model is
 # downloaded on first start.
 #
@@ -28,6 +27,12 @@
 # most laptops and sometimes fails. The alias gets "@cpu" so YAiST can show
 # that it runs in CPU mode. YAIST_LLM_DEVICE=gpu overrides this, for example
 # on strong integrated GPUs. Keep in step with crates/yaist-modules/src/assistant.rs.
+#
+# Two GPUs: the server gets the environment switcherooctl would give it for
+# the discrete card (DRI_PRIME for Mesa, NVIDIA's PRIME offload variables),
+# set here so switcheroo-control isn't needed. switcherooctl -g 1 isn't used:
+# it means "not the default GPU", and on desktops the discrete card drives the
+# screen and is the default, so it would pick the integrated one.
 set -euo pipefail
 
 MODEL="${YAIST_MODEL:-unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M}"
@@ -51,7 +56,8 @@ else
     server_args=(-hf "$MODEL" --jinja -c "$CTX" "${KV[@]}" --cache-reuse 256)
 fi
 
-# The vendor of a discrete GPU llama.cpp can use: "nvidia" or "amd", or nothing.
+# A discrete GPU llama.cpp can use, as "<vendor> <PCI address>" ("amd
+# 0000:03:00.0"; the vendor is nvidia or amd), or nothing.
 usable_discrete_gpu() {
     local card dev driver vram
     for card in /sys/class/drm/card[0-9]*; do
@@ -62,26 +68,17 @@ usable_discrete_gpu() {
         case $(<"$dev/vendor") in
         0x10de)
             # nouveau has no usable Vulkan on most cards
-            [ "$driver" = nvidia ] && { echo nvidia; return; } ;;
+            [ "$driver" = nvidia ] && { echo "nvidia $(basename "$(readlink -f "$dev")")"; return; } ;;
         0x1002)
             # An APU reports only its small carve-out as VRAM.
             vram=$(cat "$dev/mem_info_vram_total" 2>/dev/null || echo 0)
-            [ "$driver" = amdgpu ] && [ "$vram" -ge $((4 << 30)) ] && { echo amd; return; } ;;
+            [ "$driver" = amdgpu ] && [ "$vram" -ge $((4 << 30)) ] && { echo "amd $(basename "$(readlink -f "$dev")")"; return; } ;;
         esac
     done
     return 0
 }
 
-gpu_count() {
-    local n=0 card
-    for card in /sys/class/drm/card[0-9]*; do
-        [[ $card == *-* ]] && continue
-        [ -e "$card/device/vendor" ] && n=$((n + 1))
-    done
-    echo "$n"
-}
-
-dgpu=$(usable_discrete_gpu)
+read -r dgpu dgpu_pci <<<"$(usable_discrete_gpu)" || true
 case "${YAIST_LLM_DEVICE:-auto}" in
 cpu) cpu=1 ;;
 gpu) cpu=0 ;;
@@ -93,27 +90,27 @@ cpu_mode() {
     ALIAS="$ALIAS@cpu"
 }
 
+# The discrete GPU first, as switcherooctl would: Mesa's Vulkan device-select
+# layer takes DRI_PRIME (and with FORCE_DEFAULT_DEVICE shows only that card),
+# the NVIDIA layer hides the other GPUs. llama.cpp's Vulkan backend prefers
+# discrete GPUs anyway; this keeps an integrated one out of the way.
+gpu_env=()
+case $dgpu in
+nvidia) gpu_env=(__NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only __GLX_VENDOR_LIBRARY_NAME=nvidia) ;;
+amd)
+    slot=${dgpu_pci//[:.]/_}
+    gpu_env=(DRI_PRIME="pci-$slot" MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE=1)
+    ;;
+esac
+
 if [ "${YAIST_LLM_PODMAN:-0}" != 1 ] && command -v llama-server >/dev/null; then
-    launch=()
     if [ "$cpu" = 1 ]; then
         cpu_mode
-    elif [ "$(gpu_count)" -ge 2 ]; then
-        # switcherooctl puts the default (integrated) GPU first, so -g 1 is
-        # the discrete one. When its service isn't running it starts the
-        # command without a word on the default GPU, so check first.
-        if ! command -v switcherooctl >/dev/null; then
-            echo "llm-server: two GPUs but switcheroo-control isn't installed; the model would run on the integrated one." >&2
-            echo "            Set it up in YAiST (AI assistant → Set up), or: sudo zypper install switcheroo-control" >&2
-            exit 1
-        fi
-        if ! busctl --system status net.hadess.SwitcherooControl >/dev/null 2>&1; then
-            echo "llm-server: switcheroo-control isn't running; the model would run on the integrated GPU." >&2
-            echo "            Start it: sudo systemctl enable --now switcheroo-control" >&2
-            exit 1
-        fi
-        launch=(switcherooctl -g 1)
+    elif [ -n "$dgpu" ]; then
+        echo "llm-server: running the model on the $dgpu GPU at $dgpu_pci." >&2
+        export "${gpu_env[@]}"
     fi
-    exec "${launch[@]}" llama-server "${server_args[@]}" --alias "$ALIAS" --host 127.0.0.1 --port "$PORT"
+    exec llama-server "${server_args[@]}" --alias "$ALIAS" --host 127.0.0.1 --port "$PORT"
 fi
 
 if [ -n "$MODEL_FILE" ]; then
@@ -130,6 +127,9 @@ if [ "$cpu" = 1 ]; then
     cpu_mode
 elif [ -e /dev/dri ]; then
     gpu=(--device /dev/dri)
+    if [ "$dgpu" = amd ]; then
+        for e in "${gpu_env[@]}"; do gpu+=(-e "$e"); done
+    fi
 fi
 
 exec podman run --rm --name yaist-llm \

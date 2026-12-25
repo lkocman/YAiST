@@ -1,35 +1,33 @@
 //! What the local AI assistant needs from this computer: a GPU with a working
-//! Vulkan driver, and on laptops with two GPUs a way to run it on the
+//! Vulkan driver, and on computers with two GPUs a way to run it on the
 //! discrete one. AMD and Intel work with Mesa as installed; NVIDIA needs its
 //! driver (nouveau has no usable Vulkan on most cards, so llama.cpp falls back
-//! to the integrated GPU or the CPU). The launcher starts llama-server through
-//! `switcherooctl -g 1`, which only takes effect while switcheroo-control runs.
+//! to the integrated GPU or the CPU). On computers with two GPUs the launcher
+//! points llama-server at the discrete one itself, with the environment
+//! switcherooctl would set (DRI_PRIME, or NVIDIA's PRIME offload variables):
+//! switcheroo-control isn't needed, and on desktops, where the discrete card
+//! drives the screen and is the default, `switcherooctl -g 1` would pick the
+//! integrated one.
 //!
 //! Without a usable discrete GPU the launcher runs the model on the CPU
 //! rather than the integrated GPU (CPU mode): slower, but it works on any
 //! computer that meets the minimum below. Below the minimum the assistant
 //! isn't offered; YAiST says so once and works without it.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::Result;
 use yaist_core::{ActionSpec, Context, Distro, ModuleSpec, Output, Registry, Risk, Table};
-use zbus::OwnedVariant;
 
-use crate::graphics::{self, Vendor};
-use crate::media;
-use crate::{packages, systemd};
+use crate::graphics::{self, Card, Vendor};
+use crate::{media, packages};
 
 const RUNTIME: &[&str] = &["llamacpp", "libggml-vulkan"];
-const SWITCHEROO: &str = "switcheroo-control";
-const SWITCHEROO_UNIT: &str = "switcheroo-control.service";
-const SWITCHEROO_BUS: &str = "net.hadess.SwitcherooControl";
 
 const STATUS: ActionSpec = ActionSpec {
     id: "assistant.status",
     title: "Assistant readiness",
-    description: "Check whether this computer can run the local AI assistant: the minimum memory and processor, whether it runs on the GPU or in the slower CPU mode, the GPUs, the NVIDIA driver, GPU switching (switcheroo-control) on computers with two GPUs, and the llama.cpp runtime.",
+    description: "Check whether this computer can run the local AI assistant: the minimum memory and processor, whether it runs on the GPU or in the slower CPU mode, the GPUs and which one the model uses, the NVIDIA driver, and the llama.cpp runtime.",
     risk: Risk::Read,
     params: &[],
 };
@@ -37,7 +35,8 @@ const STATUS: ActionSpec = ActionSpec {
 const SET_UP: ActionSpec = ActionSpec {
     id: "assistant.set_up",
     title: "Set up",
-    description: "Prepare this computer for the local AI assistant: the NVIDIA driver on NVIDIA cards (needs a reboot), switcheroo-control on computers with two GPUs so the assistant runs on the discrete GPU rather than the integrated one, and llama.cpp with its Vulkan backend.",
+    description:
+        "Prepare this computer for the local AI assistant: the NVIDIA driver on NVIDIA cards (needs a reboot) and llama.cpp with its Vulkan backend.",
     risk: Risk::Change,
     params: &[],
 };
@@ -47,14 +46,6 @@ enum Driver {
     Loaded,
     /// Installed but not running yet: nouveau still holds the card.
     NeedsReboot,
-    Missing,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-enum Switching {
-    /// Running; the GPU `switcherooctl -g 1` picks.
-    Running(Option<String>),
-    Stopped,
     Missing,
 }
 
@@ -104,36 +95,30 @@ fn avx2() -> Option<bool> {
 /// AMD card with memory of its own (an APU reports only a small carve-out).
 /// Without one the launcher runs in CPU mode. Keep in step with
 /// `usable_discrete_gpu` in scripts/llm-server.sh.
-fn usable_discrete_gpu() -> Option<Vendor> {
-    let dir = std::fs::read_dir("/sys/class/drm").ok()?;
-    for e in dir.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        if !name.starts_with("card") || name.contains('-') {
-            continue;
-        }
-        let dev = e.path().join("device");
-        let vendor = std::fs::read_to_string(dev.join("vendor")).unwrap_or_default();
-        let driver = std::fs::read_link(dev.join("driver")).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
-        match (vendor.trim(), driver.as_deref()) {
-            ("0x10de", Some("nvidia")) => return Some(Vendor::Nvidia),
-            ("0x1002", Some("amdgpu")) => {
-                let vram: u64 = std::fs::read_to_string(dev.join("mem_info_vram_total")).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
-                if vram >= 4 << 30 {
-                    return Some(Vendor::Amd);
-                }
-            }
-            _ => {}
-        }
+fn usable_discrete_gpu(cards: &[Card]) -> Option<&Card> {
+    cards.iter().find(|c| usable(c, vram(&c.pci)))
+}
+
+fn usable(c: &Card, vram: u64) -> bool {
+    match (c.vendor, c.driver.as_deref()) {
+        (Vendor::Nvidia, Some("nvidia")) => true,
+        (Vendor::Amd, Some("amdgpu")) => vram >= 4 << 30,
+        _ => false,
     }
-    None
+}
+
+/// The card's own memory in bytes, as amdgpu reports it; 0 otherwise.
+fn vram(pci: &str) -> u64 {
+    std::fs::read_to_string(Path::new("/sys/bus/pci/devices").join(pci).join("mem_info_vram_total"))
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0)
 }
 
 struct Readiness {
-    gpus: Vec<(Vendor, String)>,
+    cards: Vec<Card>,
     /// `None` without an NVIDIA card.
     nvidia: Option<Driver>,
-    /// `None` with a single GPU: nothing to choose between.
-    switching: Option<Switching>,
     runtime: bool,
 }
 
@@ -154,28 +139,25 @@ pub fn register(reg: &mut Registry) {
             "grep -E 'MemTotal' /proc/meminfo; nproc; grep -c avx2 /proc/cpuinfo".into(),
             "lspci | grep -iE 'vga|3d'".into(),
             "lsmod | grep -E '^(nvidia|nouveau)'".into(),
-            "switcherooctl list".into(),
-            format!("rpm -q {} {SWITCHEROO}", RUNTIME.join(" ")),
+            format!("rpm -q {}", RUNTIME.join(" ")),
         ]
     });
     // What this computer needs, as set_up decides it: the NVIDIA driver
-    // only with an NVIDIA card whose driver isn't loaded, switcheroo only
-    // with two GPUs.
+    // only with an NVIDIA card whose driver isn't loaded.
     reg.shell(SET_UP.id, |_, d| {
         if crate::handbook::writing() {
             return setup_recipe(d, Hardware::Any);
         }
-        let gpus = graphics::gpus();
-        let nvidia = gpus.iter().any(|(v, _)| *v == Vendor::Nvidia) && !Path::new("/sys/module/nvidia").exists();
-        setup_recipe(d, Hardware::This { nvidia, two_gpus: gpus.len() >= 2 })
+        let nvidia = graphics::cards().iter().any(|c| c.vendor == Vendor::Nvidia) && !Path::new("/sys/module/nvidia").exists();
+        setup_recipe(d, Hardware::This { nvidia })
     });
 }
 
 /// Whose set-up a recipe shows.
 #[derive(Clone, Copy)]
 enum Hardware {
-    /// This computer: an NVIDIA card that needs its driver, two GPUs.
-    This { nvidia: bool, two_gpus: bool },
+    /// This computer: whether it has an NVIDIA card that needs its driver.
+    This { nvidia: bool },
     /// Any computer (the handbook): every step, each saying when it applies.
     Any,
 }
@@ -183,9 +165,9 @@ enum Hardware {
 /// The set-up in the terminal.
 fn setup_recipe(d: &Distro, hw: Hardware) -> Vec<String> {
     let z = if d.transactional { "sudo transactional-update --continue run zypper" } else { "sudo zypper" };
-    let (nvidia, two_gpus, any) = match hw {
-        Hardware::This { nvidia, two_gpus } => (nvidia, two_gpus, false),
-        Hardware::Any => (true, true, true),
+    let (nvidia, any) = match hw {
+        Hardware::This { nvidia } => (nvidia, false),
+        Hardware::Any => (true, true),
     };
     let mut cmds = Vec::new();
     if nvidia {
@@ -194,16 +176,12 @@ fn setup_recipe(d: &Distro, hw: Hardware) -> Vec<String> {
         cmds.push(format!("{z} install {nv} && {z} refresh-services && {z} install-new-recommends{when}"));
     }
     cmds.push(format!("{z} install {}", RUNTIME.join(" ")));
-    if two_gpus {
-        let when = if any { "   # only with two GPUs: picks the one for the model" } else { "   # picks the GPU for the model" };
-        cmds.push(format!("{z} install {SWITCHEROO} && sudo systemctl enable --now {SWITCHEROO_UNIT}{when}"));
-    }
     cmds
 }
 
 async fn readiness(ctx: &Context) -> Readiness {
-    let gpus = graphics::gpus();
-    let nvidia = if !gpus.iter().any(|(v, _)| *v == Vendor::Nvidia) {
+    let cards = graphics::cards();
+    let nvidia = if !cards.iter().any(|c| c.vendor == Vendor::Nvidia) {
         None
     } else if Path::new("/sys/module/nvidia").exists() {
         Some(Driver::Loaded)
@@ -212,38 +190,11 @@ async fn readiness(ctx: &Context) -> Readiness {
     } else {
         Some(Driver::Missing)
     };
-    let switching = if gpus.len() < 2 {
-        None
-    } else if switcheroo_running(ctx).await {
-        Some(Switching::Running(discrete_gpu(ctx).await))
-    } else if media::rpm_installed(ctx, SWITCHEROO).await {
-        Some(Switching::Stopped)
-    } else {
-        Some(Switching::Missing)
-    };
     let mut runtime = Path::new("/usr/bin/llama-server").exists();
     for p in RUNTIME {
         runtime &= media::rpm_installed(ctx, p).await;
     }
-    Readiness { gpus, nvidia, switching, runtime }
-}
-
-/// switcheroo-control isn't started on demand over D-Bus, only at boot by
-/// graphical.target: ask whether it is on the bus now.
-async fn switcheroo_running(ctx: &Context) -> bool {
-    ctx.call::<_, bool>("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", &(SWITCHEROO_BUS,), false)
-        .await
-        .unwrap_or(false)
-}
-
-/// The GPU `switcherooctl -g 1` launches on: the first that isn't the
-/// default, as switcherooctl puts the default one first.
-async fn discrete_gpu(ctx: &Context) -> Option<String> {
-    let gpus: Vec<HashMap<String, OwnedVariant>> =
-        ctx.property(SWITCHEROO_BUS, "/net/hadess/SwitcherooControl", SWITCHEROO_BUS, "GPUs").await.ok()?;
-    let is_default = |g: &HashMap<String, OwnedVariant>| g.get("Default").and_then(|v| bool::try_from(v).ok()).unwrap_or(false);
-    let gpu = gpus.iter().find(|g| !is_default(g))?;
-    gpu.get("Name").and_then(|v| v.try_clone().ok()).and_then(|v| String::try_from(v).ok())
+    Readiness { cards, nvidia, runtime }
 }
 
 async fn status(ctx: &Context) -> Result<Output> {
@@ -255,19 +206,19 @@ async fn status(ctx: &Context) -> Result<Output> {
         if short.is_some() { "not met".into() } else { "met".into() },
         short.unwrap_or_else(|| "At least 8 GB of memory and 4 processor threads (AVX2 on x86-64)".into()),
     ]);
-    let (mode, detail) = match usable_discrete_gpu() {
-        Some(_) => ("gpu", "The assistant runs on the discrete GPU"),
+    let (mode, detail) = match usable_discrete_gpu(&r.cards) {
+        Some(c) => ("gpu", format!("The assistant runs on {}", c.name)),
         None => (
             "cpu",
-            "No usable discrete GPU: the assistant runs on the processor, more slowly (the first reply can take up to half a minute). On NVIDIA cards, Set up installs the driver that makes the GPU usable",
+            "No usable discrete GPU: the assistant runs on the processor, more slowly (the first reply can take up to half a minute). On NVIDIA cards, Set up installs the driver that makes the GPU usable".into(),
         ),
     };
-    t.push(vec!["mode".into(), mode.into(), detail.into()]);
-    let names: Vec<&str> = r.gpus.iter().map(|(_, n)| n.as_str()).collect();
+    t.push(vec!["mode".into(), mode.into(), detail]);
+    let names: Vec<&str> = r.cards.iter().map(|c| c.name.as_str()).collect();
     t.push(vec![
         "gpu".into(),
-        if r.gpus.is_empty() { "none".into() } else { "found".into() },
-        if r.gpus.is_empty() { "No GPU found".into() } else { names.join(", ") },
+        if r.cards.is_empty() { "none".into() } else { "found".into() },
+        if r.cards.is_empty() { "No GPU found".into() } else { names.join(", ") },
     ]);
     if let Some(d) = r.nvidia {
         let (state, detail) = match d {
@@ -276,15 +227,6 @@ async fn status(ctx: &Context) -> Result<Output> {
             Driver::Missing => ("missing", "Without it the assistant can't use the NVIDIA card and runs on the processor"),
         };
         t.push(vec!["nvidia driver".into(), state.into(), detail.into()]);
-    }
-    if let Some(s) = &r.switching {
-        let (state, detail) = match s {
-            Switching::Running(Some(name)) => ("running", format!("The assistant runs on {name}")),
-            Switching::Running(None) => ("running", "switcheroo-control reports a single GPU".into()),
-            Switching::Stopped => ("stopped", "switcheroo-control is installed but not running: the assistant starts on the integrated GPU".into()),
-            Switching::Missing => ("missing", "Two GPUs; switcheroo-control lets the assistant start on the discrete one".into()),
-        };
-        t.push(vec!["gpu switching".into(), state.into(), detail]);
     }
     t.push(vec![
         "runtime".into(),
@@ -295,7 +237,6 @@ async fn status(ctx: &Context) -> Result<Output> {
 }
 
 async fn set_up(ctx: &Context) -> Result<Output> {
-    let d = &ctx.distro;
     let r = readiness(ctx).await;
     let mut done = Vec::new();
     let mut reboot = r.nvidia == Some(Driver::NeedsReboot);
@@ -308,27 +249,15 @@ async fn set_up(ctx: &Context) -> Result<Output> {
     if !r.runtime {
         rpms.extend(RUNTIME);
     }
-    if r.switching == Some(Switching::Missing) {
-        rpms.push(SWITCHEROO);
-    }
     if !rpms.is_empty() {
         packages::install_rpms(ctx, &rpms).await?;
         done.push(rpms.join(", "));
-    }
-    if matches!(r.switching, Some(Switching::Stopped | Switching::Missing)) {
-        if d.transactional && r.switching == Some(Switching::Missing) {
-            // In the new snapshot; the preset enables it there.
-            reboot = true;
-        } else {
-            systemd::enable(ctx, SWITCHEROO_UNIT, true).await?;
-            done.push(format!("started {SWITCHEROO}"));
-        }
     }
     if done.is_empty() && !reboot {
         return Ok(Output::Done("Nothing to do: this computer is ready for the assistant".into()));
     }
     let mut msg = if done.is_empty() { "Nothing new to install".to_owned() } else { format!("Set up {}", done.join("; ")) };
-    if reboot || d.transactional {
+    if reboot || ctx.distro.transactional {
         msg.push_str(". Reboot to finish, then start the assistant");
     }
     Ok(Output::Done(msg))
@@ -341,13 +270,31 @@ mod tests {
     #[test]
     fn the_recipe_fits_the_hardware() {
         let leap = Distro::from_os_release("ID=opensuse-leap\nVERSION_ID=16.1\n", false);
-        let plain = setup_recipe(&leap, Hardware::This { nvidia: false, two_gpus: false }).join("\n");
-        assert!(!plain.contains("NVIDIA") && !plain.contains(SWITCHEROO), "{plain}");
-        let laptop = setup_recipe(&leap, Hardware::This { nvidia: true, two_gpus: true }).join("\n");
-        assert!(laptop.contains("openSUSE-repos-Leap-NVIDIA") && laptop.contains(SWITCHEROO_UNIT), "{laptop}");
+        let plain = setup_recipe(&leap, Hardware::This { nvidia: false }).join("\n");
+        assert!(!plain.contains("NVIDIA") && plain.contains("libggml-vulkan"), "{plain}");
+        let laptop = setup_recipe(&leap, Hardware::This { nvidia: true }).join("\n");
+        assert!(laptop.contains("openSUSE-repos-Leap-NVIDIA"), "{laptop}");
         assert!(!laptop.contains("# NVIDIA:"), "a real command, not a comment");
         let book = setup_recipe(&leap, Hardware::Any).join("\n");
-        assert!(book.contains("only with an NVIDIA card") && book.contains("only with two GPUs"), "{book}");
+        assert!(book.contains("only with an NVIDIA card") && !book.contains("switcheroo"), "{book}");
+    }
+
+    fn card(vendor: Vendor, driver: &str, name: &str) -> Card {
+        Card { vendor, device: 0, name: name.into(), driver: Some(driver.into()), pci: "0000:00:00.0".into() }
+    }
+
+    #[test]
+    fn the_discrete_gpu() {
+        // Ryzen 7 7700 with a Radeon RX 6800: both AMD, the iGPU only has
+        // its carve-out.
+        let igpu = card(Vendor::Amd, "amdgpu", "AMD Raphael");
+        let rx6800 = card(Vendor::Amd, "amdgpu", "AMD Navi 21 [Radeon RX 6800]");
+        assert!(!usable(&igpu, 512 << 20));
+        assert!(usable(&rx6800, 16 << 30));
+        // NVIDIA only with its driver, whatever memory sysfs reports.
+        assert!(usable(&card(Vendor::Nvidia, "nvidia", "NVIDIA"), 0));
+        assert!(!usable(&card(Vendor::Nvidia, "nouveau", "NVIDIA"), 0));
+        assert!(!usable(&card(Vendor::Intel, "i915", "Intel"), 0));
     }
 
     const GIB: u64 = 1024 * 1024;

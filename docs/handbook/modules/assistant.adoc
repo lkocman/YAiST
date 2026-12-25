@@ -77,11 +77,11 @@ through Vulkan:
   cards, so the model falls back to the integrated GPU or the processor:
   slow, and sometimes failing. When the driver is installed but doesn't
   start, <<graphics-status>> says why.
-* *Laptops with two GPUs*, typically Intel with NVIDIA, use the weaker
-  integrated one by default to save battery. The assistant should run on
-  the stronger one. openSUSE's `switcheroo-control` service tells
-  programs which GPU is which, and YAiST starts the model on the
-  discrete GPU through it.
+* *Computers with two GPUs*, such as a laptop with Intel and NVIDIA
+  graphics or a desktop whose processor has graphics of its own next to
+  a graphics card, run the model on the discrete GPU, the stronger one.
+  YAiST picks it by itself; nothing needs to be installed for that, and
+  it doesn't matter which card your screen is connected to.
 
 [[assistant-requirements]]
 ==== Minimum and recommended hardware
@@ -164,16 +164,16 @@ answers every request with an error about the context size.
 
 Open *AI assistant* in the sidebar. The panel says whether the computer
 meets the minimum (<<assistant-requirements>>) and whether the assistant
-runs on the GPU or in CPU mode (<<assistant-cpu-mode>>). It lists the GPUs
-and says for each requirement whether it is met: the NVIDIA driver
-(loaded, installed but waiting for a reboot, or missing), GPU switching on
-computers with two GPUs, and the llama.cpp runtime.
+runs on the GPU, naming the card, or in CPU mode (<<assistant-cpu-mode>>).
+It lists the GPUs and says for each requirement whether it is met: the
+NVIDIA driver (loaded, installed but waiting for a reboot, or missing) and
+the llama.cpp runtime.
 
 // BEGIN GENERATED assistant.status -- written by `yaist docs` from the module's code; edit the code, not this block
 [[assistant.status]]
 [.operation]
 ****
-Check whether this computer can run the local AI assistant: the minimum memory and processor, whether it runs on the GPU or in the slower CPU mode, the GPUs, the NVIDIA driver, GPU switching (switcheroo-control) on computers with two GPUs, and the llama.cpp runtime.
+Check whether this computer can run the local AI assistant: the minimum memory and processor, whether it runs on the GPU or in the slower CPU mode, the GPUs and which one the model uses, the NVIDIA driver, and the llama.cpp runtime.
 
 *Runs:* straight away; it only reads the system.
 
@@ -183,8 +183,7 @@ Check whether this computer can run the local AI assistant: the minimum memory a
 grep -E 'MemTotal' /proc/meminfo; nproc; grep -c avx2 /proc/cpuinfo
 lspci | grep -iE 'vga|3d'
 lsmod | grep -E '^(nvidia|nouveau)'
-switcherooctl list
-rpm -q llamacpp libggml-vulkan switcheroo-control
+rpm -q llamacpp libggml-vulkan
 ----
 ****
 // END GENERATED
@@ -194,8 +193,7 @@ rpm -q llamacpp libggml-vulkan switcheroo-control
 
 *Set up* installs and starts what the readiness check found missing, and
 nothing else: the NVIDIA driver repository and driver on NVIDIA cards,
-`switcheroo-control` on computers with two GPUs, and llama.cpp with its
-Vulkan backend. The plan card shows the whole recipe; whatever the
+and llama.cpp with its Vulkan backend. The plan card shows the whole recipe; whatever the
 computer already has is skipped, and running it on a ready computer does
 nothing.
 
@@ -210,7 +208,7 @@ reboot: the driver should say *loaded*.
 [[assistant.set_up]]
 [.operation]
 ****
-Prepare this computer for the local AI assistant: the NVIDIA driver on NVIDIA cards (needs a reboot), switcheroo-control on computers with two GPUs so the assistant runs on the discrete GPU rather than the integrated one, and llama.cpp with its Vulkan backend.
+Prepare this computer for the local AI assistant: the NVIDIA driver on NVIDIA cards (needs a reboot) and llama.cpp with its Vulkan backend.
 
 *Runs:* after you confirm. YAiST, or the assistant, first shows a plan with the commands it stands for.
 
@@ -219,7 +217,6 @@ Prepare this computer for the local AI assistant: the NVIDIA driver on NVIDIA ca
 ----
 sudo zypper install openSUSE-repos-Tumbleweed-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # only with an NVIDIA card: its driver
 sudo zypper install llamacpp libggml-vulkan
-sudo zypper install switcheroo-control && sudo systemctl enable --now switcheroo-control.service   # only with two GPUs: picks the one for the model
 ----
 
 .In the terminal, on Leap 16.0
@@ -227,7 +224,6 @@ sudo zypper install switcheroo-control && sudo systemctl enable --now switcheroo
 ----
 sudo zypper install openSUSE-repos-Leap-NVIDIA && sudo zypper refresh-services && sudo zypper install-new-recommends   # only with an NVIDIA card: its driver
 sudo zypper install llamacpp libggml-vulkan
-sudo zypper install switcheroo-control && sudo systemctl enable --now switcheroo-control.service   # only with two GPUs: picks the one for the model
 ----
 
 .In the terminal, on Leap 16.1 Immutable
@@ -235,7 +231,6 @@ sudo zypper install switcheroo-control && sudo systemctl enable --now switcheroo
 ----
 sudo transactional-update --continue run zypper install openSUSE-repos-Leap-NVIDIA && sudo transactional-update --continue run zypper refresh-services && sudo transactional-update --continue run zypper install-new-recommends   # only with an NVIDIA card: its driver
 sudo transactional-update --continue run zypper install llamacpp libggml-vulkan
-sudo transactional-update --continue run zypper install switcheroo-control && sudo systemctl enable --now switcheroo-control.service   # only with two GPUs: picks the one for the model
 ----
 ****
 // END GENERATED
