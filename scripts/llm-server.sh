@@ -57,22 +57,25 @@ else
 fi
 
 # A discrete GPU llama.cpp can use, as "<vendor> <PCI address>" ("amd
-# 0000:03:00.0"; the vendor is nvidia or amd), or nothing.
+# 0000:03:00.0"; the vendor is nvidia or amd), or nothing. The first in PCI
+# address order, as the readiness panel names it (usable_discrete_gpu and
+# graphics::cards_in in crates/yaist-modules); the argument is the sysfs root,
+# /sys unless a test gives a made-up one.
 usable_discrete_gpu() {
-    local card dev driver vram
-    for card in /sys/class/drm/card[0-9]*; do
-        [[ $card == *-* ]] && continue
-        dev=$card/device
-        [ -e "$dev/vendor" ] || continue
-        driver=$(basename "$(readlink -f "$dev/driver")")
-        case $(<"$dev/vendor") in
+    local sys=${1:-/sys} dev driver vram
+    local LC_ALL=C # glob order: bytewise, like the Rust side's sort
+    for dev in "$sys"/bus/pci/devices/*; do
+        # Display controllers: VGA (0x0300), 3D (0x0302), other (0x0380).
+        [[ $(cat "$dev/class" 2>/dev/null) == 0x03* ]] || continue
+        driver=$(basename "$(readlink "$dev/driver" 2>/dev/null)")
+        case $(cat "$dev/vendor" 2>/dev/null) in
         0x10de)
             # nouveau has no usable Vulkan on most cards
-            [ "$driver" = nvidia ] && { echo "nvidia $(basename "$(readlink -f "$dev")")"; return; } ;;
+            [ "$driver" = nvidia ] && { echo "nvidia ${dev##*/}"; return; } ;;
         0x1002)
             # An APU reports only its small carve-out as VRAM.
             vram=$(cat "$dev/mem_info_vram_total" 2>/dev/null || echo 0)
-            [ "$driver" = amdgpu ] && [ "$vram" -ge $((4 << 30)) ] && { echo "amd $(basename "$(readlink -f "$dev")")"; return; } ;;
+            [ "$driver" = amdgpu ] && [ "$vram" -ge $((4 << 30)) ] && { echo "amd ${dev##*/}"; return; } ;;
         esac
     done
     return 0

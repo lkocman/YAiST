@@ -161,9 +161,15 @@ pub(crate) struct Card {
 pub(crate) fn cards() -> Vec<Card> {
     let lspci =
         std::process::Command::new("/usr/bin/lspci").arg("-mm").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    let names = parse_lspci(&lspci);
+    cards_in(Path::new("/sys"), &lspci)
+}
+
+/// The graphics cards under `sys` (/sys, or a made-up tree in tests), in
+/// PCI address order: the order scripts/llm-server.sh walks them in too.
+pub(crate) fn cards_in(sys: &Path, lspci: &str) -> Vec<Card> {
+    let names = parse_lspci(lspci);
     let mut found = Vec::new();
-    let Ok(dir) = std::fs::read_dir("/sys/bus/pci/devices") else { return found };
+    let Ok(dir) = std::fs::read_dir(sys.join("bus/pci/devices")) else { return found };
     let mut entries: Vec<_> = dir.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
     for e in entries {

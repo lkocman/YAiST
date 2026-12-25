@@ -93,10 +93,12 @@ fn avx2() -> Option<bool> {
 
 /// A discrete GPU llama.cpp can use: NVIDIA with its driver loaded, or an
 /// AMD card with memory of its own (an APU reports only a small carve-out).
-/// Without one the launcher runs in CPU mode. Keep in step with
-/// `usable_discrete_gpu` in scripts/llm-server.sh.
-fn usable_discrete_gpu(cards: &[Card]) -> Option<&Card> {
-    cards.iter().find(|c| usable(c, vram(&c.pci)))
+/// Without one the launcher runs in CPU mode. The first in PCI address
+/// order (`cards` comes from graphics::cards_in under `sys`), as
+/// `usable_discrete_gpu` in scripts/llm-server.sh picks it: keep the two in
+/// step, `panel_and_launcher_pick_the_same_card` checks they agree.
+fn usable_discrete_gpu<'a>(sys: &Path, cards: &'a [Card]) -> Option<&'a Card> {
+    cards.iter().find(|c| usable(c, vram(sys, &c.pci)))
 }
 
 fn usable(c: &Card, vram: u64) -> bool {
@@ -108,11 +110,8 @@ fn usable(c: &Card, vram: u64) -> bool {
 }
 
 /// The card's own memory in bytes, as amdgpu reports it; 0 otherwise.
-fn vram(pci: &str) -> u64 {
-    std::fs::read_to_string(Path::new("/sys/bus/pci/devices").join(pci).join("mem_info_vram_total"))
-        .ok()
-        .and_then(|v| v.trim().parse().ok())
-        .unwrap_or(0)
+fn vram(sys: &Path, pci: &str) -> u64 {
+    std::fs::read_to_string(sys.join("bus/pci/devices").join(pci).join("mem_info_vram_total")).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
 }
 
 struct Readiness {
@@ -206,7 +205,7 @@ async fn status(ctx: &Context) -> Result<Output> {
         if short.is_some() { "not met".into() } else { "met".into() },
         short.unwrap_or_else(|| "At least 8 GB of memory and 4 processor threads (AVX2 on x86-64)".into()),
     ]);
-    let (mode, detail) = match usable_discrete_gpu(&r.cards) {
+    let (mode, detail) = match usable_discrete_gpu(Path::new("/sys"), &r.cards) {
         Some(c) => ("gpu", format!("The assistant runs on {}", c.name)),
         None => (
             "cpu",
@@ -295,6 +294,63 @@ mod tests {
         assert!(usable(&card(Vendor::Nvidia, "nvidia", "NVIDIA"), 0));
         assert!(!usable(&card(Vendor::Nvidia, "nouveau", "NVIDIA"), 0));
         assert!(!usable(&card(Vendor::Intel, "i915", "Intel"), 0));
+    }
+
+    /// A made-up /sys: AMD cards at the given PCI addresses with their VRAM
+    /// in GiB, and DRM's card0, card1… in the order given, which need not be
+    /// the PCI order.
+    fn fake_sys(name: &str, cards: &[(&str, u64)]) -> std::path::PathBuf {
+        let sys = std::env::temp_dir().join(format!("yaist-sys-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&sys);
+        let amdgpu = sys.join("bus/pci/drivers/amdgpu");
+        std::fs::create_dir_all(&amdgpu).unwrap();
+        std::fs::create_dir_all(sys.join("class/drm")).unwrap();
+        for (i, (pci, gib)) in cards.iter().enumerate() {
+            let dev = sys.join("bus/pci/devices").join(pci);
+            std::fs::create_dir_all(&dev).unwrap();
+            std::fs::write(dev.join("class"), "0x030000\n").unwrap();
+            std::fs::write(dev.join("vendor"), "0x1002\n").unwrap();
+            std::fs::write(dev.join("device"), "0x73bf\n").unwrap();
+            std::fs::write(dev.join("mem_info_vram_total"), format!("{}\n", gib << 30)).unwrap();
+            std::os::unix::fs::symlink(&amdgpu, dev.join("driver")).unwrap();
+            std::fs::create_dir_all(sys.join(format!("class/drm/card{i}"))).unwrap();
+            std::os::unix::fs::symlink(&dev, sys.join(format!("class/drm/card{i}/device"))).unwrap();
+        }
+        sys
+    }
+
+    /// What scripts/llm-server.sh's usable_discrete_gpu says under `sys`.
+    fn launcher_pick(sys: &Path) -> String {
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/llm-server.sh");
+        let text = std::fs::read_to_string(script).unwrap();
+        let start = text.find("usable_discrete_gpu() {").unwrap();
+        let end = start + text[start..].find("\n}\n").unwrap() + 3;
+        let out = std::process::Command::new("bash")
+            .arg("-c")
+            .arg(format!("{}\nusable_discrete_gpu \"$1\"", &text[start..end]))
+            .arg("bash")
+            .arg(sys)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+
+    #[test]
+    fn panel_and_launcher_pick_the_same_card() {
+        // Two usable cards, DRM's card0 at the higher PCI address: both
+        // take the first by PCI address, 03:00.0.
+        let sys = fake_sys("two", &[("0000:09:00.0", 8), ("0000:03:00.0", 16)]);
+        let cards = graphics::cards_in(&sys, "");
+        assert_eq!(usable_discrete_gpu(&sys, &cards).map(|c| c.pci.as_str()), Some("0000:03:00.0"));
+        assert_eq!(launcher_pick(&sys), "amd 0000:03:00.0");
+        // An APU's carve-out first by PCI address: both skip it.
+        let apu = fake_sys("apu", &[("0000:09:00.0", 16), ("0000:03:00.0", 1)]);
+        let cards = graphics::cards_in(&apu, "");
+        assert_eq!(usable_discrete_gpu(&apu, &cards).map(|c| c.pci.as_str()), Some("0000:09:00.0"));
+        assert_eq!(launcher_pick(&apu), "amd 0000:09:00.0");
+        let _ = std::fs::remove_dir_all(sys);
+        let _ = std::fs::remove_dir_all(apu);
     }
 
     const GIB: u64 = 1024 * 1024;
