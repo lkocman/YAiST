@@ -18,6 +18,7 @@ use crate::theme::{self, Tokens};
 use crate::widgets::{self, Kind};
 
 const SIDEBAR_W: f32 = 264.0;
+const SIDEBAR_RAIL_W: f32 = 60.0;
 /// The module page never gets narrower than this; the conversation gives way.
 const MIN_PAGE_W: f32 = 440.0;
 /// The app icon (SVG, sharp at any scale), shown next to the wordmark.
@@ -110,6 +111,8 @@ pub struct App {
     /// `--compact`: only the conversation, in a small window. The flag is
     /// set when yaist-applet's icon is clicked again (close, unless busy).
     compact: Option<&'static AtomicBool>,
+    /// Whether the left modules sidebar is collapsed to a narrow rail.
+    sidebar_collapsed: bool,
 }
 
 /// A card on the Get involved page.
@@ -229,6 +232,7 @@ impl App {
             reading: None,
             seen: 0,
             compact,
+            sidebar_collapsed: false,
         }
     }
 
@@ -367,10 +371,18 @@ impl eframe::App for App {
             .exact_size(theme::FOOTER_H)
             .resizable(false)
             .show(ui, |ui| footer(ui, &v));
-        egui::Panel::left("modules").frame(Frame::new().fill(t.bg)).exact_size(SIDEBAR_W).resizable(false).show(ui, |ui| self.sidebar(ui, &v));
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::B)) {
+            self.sidebar_collapsed = !self.sidebar_collapsed;
+        }
+        let sidebar_w = if self.sidebar_collapsed { SIDEBAR_RAIL_W } else { SIDEBAR_W };
+        egui::Panel::left("modules")
+            .frame(Frame::new().fill(t.bg))
+            .exact_size(sidebar_w)
+            .resizable(false)
+            .show(ui, |ui| self.sidebar(ui, &v, sidebar_w));
         // The module page keeps room to work in, also with big text: the
         // conversation gets narrower first.
-        let widest = (ctx.content_rect().width() - SIDEBAR_W - MIN_PAGE_W).clamp(300.0, 760.0);
+        let widest = (ctx.content_rect().width() - sidebar_w - MIN_PAGE_W).clamp(300.0, 760.0);
         // The demo shows the conversation as wide as it goes, for an
         // audience; a panel of its own, so the usual width comes back after.
         if v.demo.as_ref().is_some_and(|d| d.step.is_some()) || self.reading.is_some() {
@@ -626,17 +638,34 @@ fn wordmark(ui: &mut Ui, size: f32) {
 // ---- sidebar -------------------------------------------------------------------------------------
 
 impl App {
-    fn sidebar(&mut self, ui: &mut Ui, v: &View) {
+    fn sidebar(&mut self, ui: &mut Ui, v: &View, sidebar_w: f32) {
         let t = Tokens::get(ui.ctx());
         let full = ui.max_rect();
         ui.painter().vline(full.right() - 0.5, full.y_range(), t.hairline());
-        ui.add_space(22.0);
-        ui.horizontal(|ui| {
+        let width = sidebar_w - 1.0;
+        if self.sidebar_collapsed {
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.add_space(((width - 28.0) / 2.0).max(0.0));
+                if sidebar_toggle(ui, true).clicked() {
+                    self.sidebar_collapsed = false;
+                }
+            });
+            ui.add_space(12.0);
+        } else {
             ui.add_space(22.0);
-            widgets::eyebrow(ui, &format!("{:02}", v.modules.len()), "Modules");
-        });
-        ui.add_space(14.0);
-        let width = SIDEBAR_W - 1.0;
+            ui.horizontal(|ui| {
+                ui.add_space(22.0);
+                widgets::eyebrow(ui, &format!("{:02}", v.modules.len()), "Modules");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(14.0);
+                    if sidebar_toggle(ui, false).clicked() {
+                        self.sidebar_collapsed = true;
+                    }
+                });
+            });
+            ui.add_space(14.0);
+        }
         let top = ui.cursor().top();
         ui.painter().hline(full.left()..=full.left() + width, top, t.hairline());
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.module_list(ui, v, width));
@@ -645,8 +674,9 @@ impl App {
     fn module_list(&mut self, ui: &mut Ui, v: &View, width: f32) {
         let t = Tokens::get(ui.ctx());
         ui.spacing_mut().item_spacing.y = 0.0;
+        let row_h = if self.sidebar_collapsed { 46.0 } else { 58.0 };
         for (i, m) in v.modules.iter().enumerate() {
-            let (rect, resp) = ui.allocate_exact_size(vec2(width, 58.0), egui::Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(vec2(width, row_h), egui::Sense::click());
             let selected = i == v.selected;
             let p = ui.painter();
             if selected || resp.hovered() {
@@ -657,28 +687,59 @@ impl App {
             }
             p.hline(rect.x_range(), rect.bottom() - 0.5, t.hairline());
             let galley = widgets::caps(ui, &format!("{:02}", i), theme::HUD_SIZE, theme::mono_bold(), theme::HUD_SPACING, t.invert_fg);
-            let tag = egui::Rect::from_min_size(rect.min + vec2(22.0, 10.0), galley.size() + vec2(14.0, 8.0));
-            p.rect_filled(tag, CornerRadius::ZERO, t.module(i));
-            p.galley_with_override_text_color(tag.center() - galley.size() / 2.0, galley, t.invert_fg);
-            p.text(
-                egui::pos2(tag.right() + 12.0, tag.center().y),
-                egui::Align2::LEFT_CENTER,
-                m.spec.title,
-                FontId::new(15.0, theme::semibold()),
-                if selected { t.ink_strong } else { t.ink },
-            );
-            p.text(
-                egui::pos2(rect.left() + 22.0, rect.top() + 42.0),
-                egui::Align2::LEFT_CENTER,
-                m.spec.tagline,
-                FontId::new(12.0, egui::FontFamily::Proportional),
-                t.muted,
-            );
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                self.acts.push(Act::Select(i));
+            let tag_size = galley.size() + vec2(14.0, 8.0);
+            if self.sidebar_collapsed {
+                let tag = egui::Rect::from_center_size(rect.center(), tag_size);
+                p.rect_filled(tag, CornerRadius::ZERO, t.module(i));
+                p.galley_with_override_text_color(tag.center() - galley.size() / 2.0, galley, t.invert_fg);
+                let resp = resp.on_hover_text(format!("{} — {}", m.spec.title, m.spec.tagline)).on_hover_cursor(egui::CursorIcon::PointingHand);
+                if resp.clicked() {
+                    self.acts.push(Act::Select(i));
+                }
+            } else {
+                let tag = egui::Rect::from_min_size(rect.min + vec2(22.0, 10.0), tag_size);
+                p.rect_filled(tag, CornerRadius::ZERO, t.module(i));
+                p.galley_with_override_text_color(tag.center() - galley.size() / 2.0, galley, t.invert_fg);
+                p.text(
+                    egui::pos2(tag.right() + 12.0, tag.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    m.spec.title,
+                    FontId::new(15.0, theme::semibold()),
+                    if selected { t.ink_strong } else { t.ink },
+                );
+                p.text(
+                    egui::pos2(rect.left() + 22.0, rect.top() + 42.0),
+                    egui::Align2::LEFT_CENTER,
+                    m.spec.tagline,
+                    FontId::new(12.0, egui::FontFamily::Proportional),
+                    t.muted,
+                );
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    self.acts.push(Act::Select(i));
+                }
             }
         }
     }
+}
+
+/// Square chevron button that collapses or expands the modules sidebar.
+fn sidebar_toggle(ui: &mut Ui, collapsed: bool) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
+    let hovered = resp.hovered();
+    let (fill, stroke, ink) = if hovered { (t.invert_bg, Stroke::NONE, t.invert_fg) } else { (t.sunken, t.hairline(), t.muted) };
+    let p = ui.painter();
+    p.rect(rect, CornerRadius::ZERO, fill, stroke, egui::StrokeKind::Inside);
+    let c = rect.center();
+    let dir = if collapsed { 1.0 } else { -1.0 };
+    let tip = c + vec2(2.5 * dir, 0.0);
+    let top = c + vec2(-2.5 * dir, -4.5);
+    let bot = c + vec2(-2.5 * dir, 4.5);
+    let s = Stroke::new(1.5, ink);
+    p.line_segment([top, tip], s);
+    p.line_segment([tip, bot], s);
+    resp.on_hover_text(if collapsed { "Expand sidebar (Ctrl+B)" } else { "Collapse sidebar (Ctrl+B)" })
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 // ---- module page ---------------------------------------------------------------------------------

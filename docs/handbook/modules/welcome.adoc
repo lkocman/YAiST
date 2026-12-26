@@ -36,7 +36,9 @@ The sidebar:: One entry, or *module*, for each part of the system. Each
 chapter of this handbook covers one module, under the same name. The
 modules most people need come first: *Get involved*, the way into the
 openSUSE community, then *Troubleshoot* when something is wrong, then
-updates, upgrades, booting and snapshots.
+updates, upgrades, booting and snapshots. Click the arrow at the top of
+the sidebar (or press kbd:[Ctrl+B]) to collapse it to a narrow strip of
+module numbers and leave more room for the panel and conversation.
 The panel:: What the selected module shows: a table of users, snapshots or
 firewall rules, with buttons for what you can do. Buttons on a row act on
 that row. A long table, such as the list of updates, scrolls with the rest
