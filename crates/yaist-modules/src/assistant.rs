@@ -94,8 +94,8 @@ fn avx2() -> Option<bool> {
 /// A discrete GPU llama.cpp can use: NVIDIA with its driver loaded, or an
 /// AMD card with memory of its own (an APU reports only a small carve-out).
 /// Without one the launcher runs in CPU mode. The first in PCI address
-/// order (`cards` comes from graphics::cards_in under `sys`), as
-/// `usable_discrete_gpu` in scripts/llm-server.sh picks it: keep the two in
+/// order (`cards` comes from graphics::cards_in under `sys`), as the native
+/// launcher picks it (the Podman container skips NVIDIA). Keep the two in
 /// step, `panel_and_launcher_pick_the_same_card` checks they agree.
 fn usable_discrete_gpu<'a>(sys: &Path, cards: &'a [Card]) -> Option<&'a Card> {
     cards.iter().find(|c| usable(c, vram(sys, &c.pci)))
@@ -320,16 +320,17 @@ mod tests {
     }
 
     /// What scripts/llm-server.sh's usable_discrete_gpu says under `sys`.
-    fn launcher_pick(sys: &Path) -> String {
+    fn launcher_pick(sys: &Path, backend: &str) -> String {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/llm-server.sh");
         let text = std::fs::read_to_string(script).unwrap();
         let start = text.find("usable_discrete_gpu() {").unwrap();
         let end = start + text[start..].find("\n}\n").unwrap() + 3;
         let out = std::process::Command::new("bash")
             .arg("-c")
-            .arg(format!("{}\nusable_discrete_gpu \"$1\"", &text[start..end]))
+            .arg(format!("{}\nusable_discrete_gpu \"$1\" \"$2\"", &text[start..end]))
             .arg("bash")
             .arg(sys)
+            .arg(backend)
             .output()
             .unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -343,14 +344,29 @@ mod tests {
         let sys = fake_sys("two", &[("0000:09:00.0", 8), ("0000:03:00.0", 16)]);
         let cards = graphics::cards_in(&sys, "");
         assert_eq!(usable_discrete_gpu(&sys, &cards).map(|c| c.pci.as_str()), Some("0000:03:00.0"));
-        assert_eq!(launcher_pick(&sys), "amd 0000:03:00.0");
+        assert_eq!(launcher_pick(&sys, "native"), "amd 0000:03:00.0");
         // An APU's carve-out first by PCI address: both skip it.
         let apu = fake_sys("apu", &[("0000:09:00.0", 16), ("0000:03:00.0", 1)]);
         let cards = graphics::cards_in(&apu, "");
         assert_eq!(usable_discrete_gpu(&apu, &cards).map(|c| c.pci.as_str()), Some("0000:09:00.0"));
-        assert_eq!(launcher_pick(&apu), "amd 0000:09:00.0");
+        assert_eq!(launcher_pick(&apu, "native"), "amd 0000:09:00.0");
         let _ = std::fs::remove_dir_all(sys);
         let _ = std::fs::remove_dir_all(apu);
+    }
+
+    #[test]
+    fn podman_skips_nvidia_and_keeps_looking_for_amd() {
+        let sys = fake_sys("mixed", &[("0000:03:00.0", 8), ("0000:09:00.0", 8)]);
+        let first = sys.join("bus/pci/devices/0000:03:00.0");
+        let nvidia = sys.join("bus/pci/drivers/nvidia");
+        std::fs::create_dir_all(&nvidia).unwrap();
+        std::fs::write(first.join("vendor"), "0x10de\n").unwrap();
+        std::fs::remove_file(first.join("driver")).unwrap();
+        std::os::unix::fs::symlink(nvidia, first.join("driver")).unwrap();
+
+        assert_eq!(launcher_pick(&sys, "native"), "nvidia 0000:03:00.0");
+        assert_eq!(launcher_pick(&sys, "podman"), "amd 0000:09:00.0");
+        std::fs::remove_dir_all(sys).unwrap();
     }
 
     const GIB: u64 = 1024 * 1024;
