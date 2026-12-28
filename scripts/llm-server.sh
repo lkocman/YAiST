@@ -58,11 +58,11 @@ fi
 
 # A discrete GPU llama.cpp can use, as "<vendor> <PCI address>" ("amd
 # 0000:03:00.0"; the vendor is nvidia or amd), or nothing. The first in PCI
-# address order, as the readiness panel names it (usable_discrete_gpu and
-# graphics::cards_in in crates/yaist-modules); the argument is the sysfs root,
-# /sys unless a test gives a made-up one.
+# address order among cards the backend can use. The first argument is the
+# sysfs root, the second selects native or Podman. Tests can pass a
+# made-up sysfs tree instead of /sys.
 usable_discrete_gpu() {
-    local sys=${1:-/sys} dev driver vram
+    local sys=${1:-/sys} backend=${2:-native} dev driver vram
     local LC_ALL=C # glob order: bytewise, like the Rust side's sort
     for dev in "$sys"/bus/pci/devices/*; do
         # Display controllers: VGA (0x0300), 3D (0x0302), other (0x0380).
@@ -70,6 +70,8 @@ usable_discrete_gpu() {
         driver=$(basename "$(readlink "$dev/driver" 2>/dev/null)")
         case $(cat "$dev/vendor" 2>/dev/null) in
         0x10de)
+            # The container only sees Mesa GPUs. Keep looking for an AMD card.
+            [ "$backend" = podman ] && continue
             # nouveau has no usable Vulkan on most cards
             [ "$driver" = nvidia ] && { echo "nvidia ${dev##*/}"; return; } ;;
         0x1002)
@@ -81,7 +83,11 @@ usable_discrete_gpu() {
     return 0
 }
 
-read -r dgpu dgpu_pci <<<"$(usable_discrete_gpu)" || true
+backend=podman
+if [ "${YAIST_LLM_PODMAN:-0}" != 1 ] && command -v llama-server >/dev/null; then
+    backend=native
+fi
+read -r dgpu dgpu_pci <<<"$(usable_discrete_gpu /sys "$backend")" || true
 case "${YAIST_LLM_DEVICE:-auto}" in
 cpu) cpu=1 ;;
 gpu) cpu=0 ;;
@@ -106,7 +112,7 @@ amd)
     ;;
 esac
 
-if [ "${YAIST_LLM_PODMAN:-0}" != 1 ] && command -v llama-server >/dev/null; then
+if [ "$backend" = native ]; then
     if [ "$cpu" = 1 ]; then
         cpu_mode
     elif [ -n "$dgpu" ]; then
@@ -121,11 +127,7 @@ if [ -n "$MODEL_FILE" ]; then
     exit 1
 fi
 
-# The container only sees Mesa GPUs, so NVIDIA's driver doesn't count here.
 gpu=()
-if [ "${YAIST_LLM_DEVICE:-auto}" = auto ] && [ "$dgpu" != amd ]; then
-    cpu=1
-fi
 if [ "$cpu" = 1 ]; then
     cpu_mode
 elif [ -e /dev/dri ]; then

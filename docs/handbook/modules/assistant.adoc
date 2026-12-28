@@ -83,6 +83,10 @@ through Vulkan:
   YAiST picks it by itself; nothing needs to be installed for that, and
   it doesn't matter which card your screen is connected to.
 
+When the model server runs in the Podman container, it cannot use the
+NVIDIA driver. On a computer with both NVIDIA and AMD graphics, it
+looks for a usable AMD card before falling back to CPU mode.
+
 [[assistant-requirements]]
 ==== Minimum and recommended hardware
 
