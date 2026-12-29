@@ -32,7 +32,7 @@ pub struct ToolCall {
 pub struct Reply {
     pub content: String,
     pub tool_calls: Vec<ToolCall>,
-    /// The assistant message as returned, for the conversation history.
+    /// The assistant message for history, including any fallback tool call IDs.
     pub message: Value,
     /// How fast the model read the prompt and wrote the answer, when the
     /// server says (llama.cpp's `timings`).
@@ -143,32 +143,44 @@ impl LlmClient {
         if !status.is_success() {
             bail!("model server returned {status}: {}", v["error"]["message"].as_str().unwrap_or(""));
         }
-        let message = v["choices"][0]["message"].clone();
+        Self::parse_reply(&v)
+    }
+
+    fn parse_reply(v: &Value) -> Result<Reply> {
+        let mut message = v["choices"][0]["message"].clone();
         if message.is_null() {
             return Err(anyhow!("model server returned no message"));
         }
         let content = message["content"].as_str().unwrap_or("").trim().to_owned();
-        let tool_calls = message["tool_calls"]
-            .as_array()
-            .map(|calls| {
-                calls
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| {
-                        let raw = c["function"]["arguments"].as_str().unwrap_or("{}");
-                        let arguments = match serde_json::from_str::<Value>(raw) {
-                            Ok(Value::Object(m)) => Ok(m),
-                            _ => Err(raw.to_owned()),
-                        };
-                        ToolCall {
-                            id: c["id"].as_str().map(str::to_owned).unwrap_or_else(|| format!("call_{i}")),
-                            name: c["function"]["name"].as_str().unwrap_or("").to_owned(),
-                            arguments,
+        let mut tool_calls = Vec::new();
+        if let Some(calls) = message.get_mut("tool_calls").and_then(Value::as_array_mut) {
+            // A result refers to its call by ID on the next turn. Reserve even
+            // the IDs later in this reply before filling gaps in the history.
+            let reserved: std::collections::HashSet<_> = calls.iter().filter_map(|c| c["id"].as_str().map(str::to_owned)).collect();
+            let mut next = 0;
+            for call in calls {
+                if !call.is_object() {
+                    bail!("model server returned a malformed tool call");
+                }
+                let id = match call["id"].as_str() {
+                    Some(id) if !id.is_empty() => id.to_owned(),
+                    _ => loop {
+                        let id = format!("call_{next}");
+                        next += 1;
+                        if !reserved.contains(&id) {
+                            call["id"] = json!(id);
+                            break id;
                         }
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+                    },
+                };
+                let raw = call["function"]["arguments"].as_str().unwrap_or("{}");
+                let arguments = match serde_json::from_str::<Value>(raw) {
+                    Ok(Value::Object(m)) => Ok(m),
+                    _ => Err(raw.to_owned()),
+                };
+                tool_calls.push(ToolCall { id, name: call["function"]["name"].as_str().unwrap_or("").to_owned(), arguments });
+            }
+        }
         Ok(Reply { content, tool_calls, message, speed: Speed::from_timings(&v["timings"]) })
     }
 }
@@ -176,6 +188,38 @@ impl LlmClient {
 #[cfg(test)]
 mod tests {
     use super::{ModelInfo, Speed};
+
+    #[test]
+    fn fallback_ids_match_history_and_do_not_shadow_server_ids() {
+        let calls = serde_json::json!([
+            {"function": {"name": "graphics__status", "arguments": "{}"}},
+            {"id": "call_0", "function": {"name": "upgrade__latest", "arguments": "{}"}},
+            {"id": null, "function": {"name": "packages__search", "arguments": "{\"query\":\"vim\"}"}}
+        ]);
+        let reply =
+            super::LlmClient::parse_reply(&serde_json::json!({"choices": [{"message": {"role": "assistant", "tool_calls": calls}}]})).unwrap();
+        assert_eq!(reply.tool_calls.len(), 3);
+        assert_eq!(reply.tool_calls[1].id, "call_0");
+        let mut ids = std::collections::HashSet::new();
+        for (i, call) in reply.tool_calls.iter().enumerate() {
+            assert_eq!(reply.message["tool_calls"][i]["id"], call.id);
+            assert!(ids.insert(&call.id));
+        }
+    }
+
+    #[test]
+    fn malformed_call_returns_an_error() {
+        let response = serde_json::json!({"choices": [{"message": {"tool_calls": [42]}}]});
+        assert!(super::LlmClient::parse_reply(&response).is_err());
+    }
+
+    #[test]
+    fn plain_reply_keeps_its_original_message() {
+        let message = serde_json::json!({"role": "assistant", "content": "Hello"});
+        let reply = super::LlmClient::parse_reply(&serde_json::json!({"choices": [{"message": message}]})).unwrap();
+        assert!(reply.tool_calls.is_empty());
+        assert_eq!(reply.message, message);
+    }
 
     #[test]
     fn llama_cpp_timings() {
