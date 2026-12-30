@@ -11,6 +11,10 @@ can be undone by booting the system as it was before. On openSUSE the
 installer turns them on when the system is on btrfs, but they can be
 missing: snapper was removed, or its configuration deleted.
 
+YAiST uses snapper's `root` configuration. If you type a `snapper` command
+with `-c` or `--config` for another configuration, YAiST stops and tells
+you. Use snapper in a terminal for other configurations.
+
 The Snapshots panel starts with a big switch that shows the state:
 
 * *On*: snapper takes a snapshot before and after every software change,

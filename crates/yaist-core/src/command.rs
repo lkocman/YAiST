@@ -132,9 +132,19 @@ pub fn translate(line: &str) -> Result<String> {
     };
     let mut args: Vec<&str> = Vec::new();
     let mut skip = false;
-    for a in rest {
+    for (i, a) in rest.iter().enumerate() {
         if std::mem::take(&mut skip) {
             continue;
+        }
+        // Snapshot actions always use root. Never drop a different configuration.
+        if *tool == "snapper" {
+            let config = match *a {
+                "-c" | "--config" => Some(rest.get(i + 1).copied().unwrap_or("")),
+                _ => a.strip_prefix("--config=").or_else(|| a.strip_prefix("-c")),
+            };
+            if config.is_some_and(|name| name != "root") {
+                bail!("YAiST only supports the root snapper configuration");
+            }
         }
         if a.starts_with('-') {
             skip = valued.contains(a);
@@ -536,6 +546,15 @@ mod tests {
         assert!(!is_tool_command("install fish please"));
         assert!(!is_tool_command("/packages install fish"));
         assert!(translate("zypper frobnicate").is_err());
+    }
+
+    #[test]
+    fn snapper_only_accepts_the_root_config() {
+        for line in ["snapper -c home delete 42", "snapper --config=home list", "snapper -chome list", "snapper -c root -c home list", "snapper -c"] {
+            assert!(translate(line).is_err(), "{line}");
+        }
+        assert_eq!(translate("snapper -c root delete 42").unwrap(), "/snapshots delete 42");
+        assert_eq!(translate("snapper --config=root list").unwrap(), "/snapshots list");
     }
 
     #[test]
