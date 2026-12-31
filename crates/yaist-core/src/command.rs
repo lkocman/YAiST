@@ -204,7 +204,12 @@ pub fn translate(line: &str) -> Result<String> {
             }
             "status" => {
                 need(1, "a range like 42..0")?;
-                format!("/snapshots changes {}", q(args[0].split("..").next().unwrap_or("")))
+                let number = match args[0].split_once("..") {
+                    Some((n, "0")) => n,
+                    Some(_) => bail!("YAiST can only compare a snapshot with the running system, e.g. snapper status 42..0"),
+                    None => args[0],
+                };
+                format!("/snapshots changes {}", q(number))
             }
             _ => return Err(unknown()),
         },
@@ -507,6 +512,13 @@ mod tests {
         raw.insert("port".into(), "80".into());
         raw.insert("command".into(), "rm -rf /".into());
         assert!(OPEN.validate(&raw).is_err());
+    }
+
+    #[test]
+    fn snapper_status_only_compares_with_the_running_system() {
+        assert!(translate("snapper status 42..43").is_err());
+        assert!(translate("snapper status 42..").is_err());
+        assert_eq!(translate("snapper status 42").unwrap(), "/snapshots changes 42");
     }
 
     #[test]
