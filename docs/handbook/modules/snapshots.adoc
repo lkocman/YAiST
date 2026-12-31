@@ -128,7 +128,9 @@ df -h /
 
 === Changes since
 
-// TODO(handbook): when and why to use this, then how it looks in YAiST.
+To see which files have changed since snapshot 42, type `snapper status 42..0`
+in YAiST. The `0` means the running system. To compare two saved snapshots,
+run `snapper status 42..43` in a terminal instead.
 
 // BEGIN GENERATED snapshots.changes -- written by `yaist docs` from the module's code; edit the code, not this block
 [[snapshots.changes]]
