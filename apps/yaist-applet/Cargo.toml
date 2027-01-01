@@ -11,6 +11,6 @@ libc = { workspace = true }
 # The panel icon over the StatusNotifierItem protocol (KDE Plasma, Xfce's
 # Status Tray, GNOME with the AppIndicator extension). Its zbus 5 is already
 # in the tree through accesskit.
-ksni = { version = "0.3", default-features = false, features = ["tokio"] }
+ksni = { version = "0.4", default-features = false, features = ["tokio"] }
 tokio = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["png"] }
